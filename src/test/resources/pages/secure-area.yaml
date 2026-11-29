@@ -1,0 +1,5 @@
+url: /secure
+elements:
+  Heading: css=div.example h2
+  Logout button: css=a[href='/logout']
+  Message: id=flash

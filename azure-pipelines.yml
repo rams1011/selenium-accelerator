@@ -1,0 +1,120 @@
+# UI tests on a Selenium Grid in Docker (Azure DevOps). One job per browser, run in parallel.
+#
+#   push to main / pull request -> Chrome, TestNG + Cucumber
+#   nightly (weekdays 02:00 UTC) -> same, on main
+#   manual run -> pick suite, browsers, environment, tags, threads
+#
+# Secret: add a secret pipeline variable APP_PASSWORD, then uncomment the "env:" lines
+# marked APP_PASSWORD below. (Secret variables are never passed to scripts automatically.)
+
+trigger:
+  branches:
+    include: [main]
+
+pr:
+  branches:
+    include: ["*"]
+
+schedules:
+  - cron: "0 2 * * 1-5"
+    displayName: Nightly
+    branches:
+      include: [main]
+    always: true
+
+parameters:
+  - name: suite
+    displayName: Suite
+    type: string
+    default: both
+    values: [both, testng, bdd]
+  - name: browsers
+    displayName: Browsers
+    type: object
+    default: [chrome]          # e.g. [chrome, firefox, edge]
+  - name: testEnv
+    displayName: Config environment (empty = default)
+    type: string
+    default: " "
+  - name: tags
+    displayName: Cucumber tag expression (e.g. @smoke)
+    type: string
+    default: " "
+  - name: threads
+    displayName: Parallel browsers per job
+    type: string
+    default: "4"
+
+variables:
+  MAVEN_CACHE_FOLDER: $(Pipeline.Workspace)/.m2/repository
+  MAVEN_OPTS: -Dmaven.repo.local=$(MAVEN_CACHE_FOLDER)
+  COMPOSE_FILE: docker/docker-compose.grid.yml
+
+jobs:
+  - ${{ each browser in parameters.browsers }}:
+      - job: ui_${{ browser }}
+        displayName: UI tests (${{ browser }})
+        timeoutInMinutes: 60
+        pool:
+          vmImage: ubuntu-latest
+        variables:
+          UI_GRID_URL: http://localhost:4444
+          UI_BROWSER: ${{ browser }}
+          UI_HEADLESS: "false"
+          UI_ENV: ${{ trim(parameters.testEnv) }}
+        steps:
+          - task: Cache@2
+            displayName: Cache Maven repository
+            inputs:
+              key: 'maven | "$(Agent.OS)" | pom.xml'
+              restoreKeys: 'maven | "$(Agent.OS)"'
+              path: $(MAVEN_CACHE_FOLDER)
+
+          - script: echo "##vso[task.setvariable variable=JAVA_HOME]$(JAVA_HOME_21_X64)"
+            displayName: Use JDK 21
+
+          - script: docker compose up -d --wait selenium-hub ${{ browser }}
+            displayName: Start Selenium Grid (${{ browser }})
+
+          - ${{ if ne(parameters.suite, 'bdd') }}:
+              - script: |
+                  mvn -B test -Dthreads=${{ parameters.threads }} -Dmaven.test.failure.ignore=true
+                  mkdir -p target/reports/testng && cp -r target/surefire-reports/. target/reports/testng/
+                displayName: TestNG suite
+                # env:
+                #   UI_APP_PASSWORD: $(APP_PASSWORD)
+
+          - ${{ if ne(parameters.suite, 'testng') }}:
+              - script: |
+                  args=(-B test -Pbdd "-Dthreads=${{ parameters.threads }}" -Dmaven.test.failure.ignore=true)
+                  if [ -n "${TAGS// /}" ]; then args+=("-Dcucumber.filter.tags=${TAGS}"); fi
+                  mvn "${args[@]}"
+                  mkdir -p target/reports/bdd && cp -r target/surefire-reports/. target/reports/bdd/
+                displayName: Cucumber suite
+                env:
+                  TAGS: ${{ parameters.tags }}
+                  # UI_APP_PASSWORD: $(APP_PASSWORD)
+
+          - script: docker compose logs --no-color > target/grid.log 2>&1 || true
+            displayName: Grid logs
+            condition: always()
+
+          - task: PublishTestResults@2
+            displayName: Publish test results
+            condition: always()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: target/reports/**/TEST-*.xml
+              testRunTitle: UI tests (${{ browser }})
+              failTaskOnFailedTests: true
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish results
+            condition: always()
+            inputs:
+              targetPath: target
+              artifact: results-${{ browser }}-$(System.JobAttempt)
+
+          - script: docker compose down || true
+            displayName: Stop Selenium Grid
+            condition: always()

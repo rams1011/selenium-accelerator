@@ -1,0 +1,6 @@
+url: /javascript_alerts
+elements:
+  JS Alert button: text=Click for JS Alert
+  JS Confirm button: text=Click for JS Confirm
+  JS Prompt button: text=Click for JS Prompt
+  Result: id=result

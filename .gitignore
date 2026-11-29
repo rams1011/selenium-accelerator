@@ -1,0 +1,20 @@
+# Build output, reports, logs
+target/
+allure-report/
+allure-results/
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local secrets / overrides (never commit real credentials)
+*.local.properties
+.env

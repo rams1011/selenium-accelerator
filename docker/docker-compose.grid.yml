@@ -1,0 +1,86 @@
+# Selenium Grid 4 (hub + Chrome, Firefox and Edge nodes), plus an optional test-runner container.
+#
+#   Grid only (run tests from your machine or a CI agent):
+#     docker compose -f docker/docker-compose.grid.yml up -d --wait
+#     mvn test -Dgrid.url=http://localhost:4444
+#     docker compose -f docker/docker-compose.grid.yml down
+#
+#   One browser only:     docker compose -f docker/docker-compose.grid.yml up -d --wait selenium-hub chrome
+#   More sessions/node:   MAX_SESSIONS=4 docker compose -f docker/docker-compose.grid.yml up -d --wait
+#   More nodes:           docker compose -f docker/docker-compose.grid.yml up -d --wait --scale chrome=3
+#
+#   Everything in containers (Grid + tests), exit code = test result:
+#     docker compose -f docker/docker-compose.grid.yml --profile tests up --build --exit-code-from tests
+#     TEST_ARGS="-Pbdd -Dcucumber.filter.tags=@smoke" BROWSER=firefox docker compose ... (same command)
+#
+#   Watch a browser live: Grid UI http://localhost:4444 -> session -> camera icon (password: secret)
+#
+# Keep SELENIUM_TAG on the same Selenium version as selenium.version in pom.xml.
+
+x-node: &node
+  shm_size: 2gb
+  depends_on:
+    selenium-hub:
+      condition: service_healthy
+  environment: &node-env
+    SE_EVENT_BUS_HOST: selenium-hub
+    SE_EVENT_BUS_PUBLISH_PORT: "4442"
+    SE_EVENT_BUS_SUBSCRIBE_PORT: "4443"
+    SE_NODE_MAX_SESSIONS: ${MAX_SESSIONS:-2}
+    SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
+    SE_NODE_SESSION_TIMEOUT: "300"
+    SE_VNC_NO_PASSWORD: "false"
+    SE_SCREEN_WIDTH: "1920"
+    SE_SCREEN_HEIGHT: "1080"
+  restart: unless-stopped
+
+services:
+  selenium-hub:
+    image: selenium/hub:${SELENIUM_TAG:-4.27.0-20241204}
+    container_name: selenium-hub
+    ports:
+      - "4442:4442"
+      - "4443:4443"
+      - "4444:4444"
+    environment:
+      SE_SESSION_REQUEST_TIMEOUT: "300"
+      SE_SESSION_RETRY_INTERVAL: "2"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:4444/status | grep -q '\"ready\": *true' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  chrome:
+    <<: *node
+    image: selenium/node-chrome:${SELENIUM_TAG:-4.27.0-20241204}
+
+  firefox:
+    <<: *node
+    image: selenium/node-firefox:${SELENIUM_TAG:-4.27.0-20241204}
+
+  edge:
+    <<: *node
+    image: selenium/node-edge:${SELENIUM_TAG:-4.27.0-20241204}
+
+  # Runs the test suite against the Grid from inside the compose network.
+  # Results land in ./target on the host (surefire, allure-results, cucumber reports).
+  tests:
+    profiles: ["tests"]
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    depends_on:
+      selenium-hub:
+        condition: service_healthy
+    environment:
+      UI_GRID_URL: http://selenium-hub:4444
+      UI_HEADLESS: "false"            # Grid nodes have a virtual display; keep it visible for VNC/video
+      UI_BROWSER: ${BROWSER:-chrome}
+      UI_ENV: ${TEST_ENV:-}
+      UI_APP_PASSWORD: ${APP_PASSWORD:-}
+    # TEST_ARGS examples: "-Pbdd", "-Pbdd -Dcucumber.filter.tags=@smoke", "-Dgroups=smoke"
+    command: ["sh", "-c", "mvn -B test -Dthreads=${THREADS:-4} ${TEST_ARGS:-}"]
+    volumes:
+      - ../target:/work/target

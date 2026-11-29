@@ -1,0 +1,29 @@
+<#
+.SYNOPSIS
+  Scans a web page and writes an object-repository YAML file for the Cucumber steps.
+
+.EXAMPLE
+  .\generate-page.ps1 --url /login --name Login
+.EXAMPLE
+  .\generate-page.ps1 --url /checkout --name Checkout --interactive
+.EXAMPLE
+  .\generate-page.ps1 --url https://myapp.test/orders --name Orders --scope "#main" -Denv=qa
+.EXAMPLE
+  .\generate-page.ps1 --help
+#>
+# Not 'Stop': in Windows PowerShell 5.1 that turns the generator's own error messages (stderr) into a script crash.
+$ErrorActionPreference = 'Continue'
+Push-Location $PSScriptRoot
+try {
+    # Compile once and cache the dependency classpath; both are skipped quickly when nothing changed.
+    mvn -q -B compile dependency:build-classpath "-Dmdep.outputFile=target/classpath.txt" "-Dmdep.includeScope=runtime"
+    if ($LASTEXITCODE -ne 0) { throw "Maven build failed" }
+
+    $classpath = "target/classes;" + (Get-Content target/classpath.txt -Raw).Trim()
+    # jdk.net.unixdomain.tmpdir: avoids a JDK-on-Windows socket error when TEMP has an unusual path.
+    & java "-Djdk.net.unixdomain.tmpdir=$PSScriptRoot\target" -cp $classpath com.accelerator.generator.PageGenerator @args
+    exit $LASTEXITCODE
+}
+finally {
+    Pop-Location
+}

@@ -1,0 +1,9 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- Cucumber suite: mvn test -Pbdd. Scenarios run in parallel, data-provider-thread-count browsers at a time. -->
+<suite name="Accelerator BDD Suite" data-provider-thread-count="4">
+    <test name="Features">
+        <classes>
+            <class name="com.example.runners.CucumberRunner"/>
+        </classes>
+    </test>
+</suite>
