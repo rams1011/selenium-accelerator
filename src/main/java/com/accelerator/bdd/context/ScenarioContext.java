@@ -4,7 +4,6 @@ import com.accelerator.bdd.repository.LocatorParser;
 import com.accelerator.bdd.repository.ObjectRepository;
 import com.accelerator.bdd.repository.PageDefinition;
 import com.accelerator.core.SmartElement;
-import org.openqa.selenium.By;
 
 import java.util.HashMap;
 import java.util.List;
@@ -67,37 +66,34 @@ public final class ScenarioContext {
      */
     public SmartElement element(String reference) {
         String ref = reference.trim();
-        String key = (page == null ? "" : page.name()) + "|" + ref;
-        return elements.computeIfAbsent(key, k -> build(ref));
+        Definition def = definition(ref);
+        // Locators may contain ${placeholders} (e.g. "the inbox row for ${requestNo}"); they are resolved now,
+        // and the resolved text is part of the cache key so a changed variable gives a fresh element.
+        List<String> resolved = def.locators.stream().map(ValueResolver::resolve).toList();
+        String key = (page == null ? "" : page.name()) + "|" + ref + "|" + String.join("\u0001", resolved);
+        return elements.computeIfAbsent(key, k -> toSmartElement(def.name, resolved));
     }
 
-    private SmartElement build(String ref) {
-        int sep = ref.indexOf(" > ");
-        if (sep > 0) {
-            PageDefinition other = ObjectRepository.page(ref.substring(0, sep));
-            String name = ref.substring(sep + 3).trim();
-            if (other.has(name)) {
-                return toSmartElement(other.name() + " > " + name, other.locators(name));
-            }
-            throw unknown(name, other);
-        }
-        if (page != null && page.has(ref)) {
-            return toSmartElement(ref, page.locators(ref));
-        }
-        PageDefinition common = ObjectRepository.common();
-        if (common.has(ref)) {
-            return toSmartElement(ref, common.locators(ref));
+    private record Definition(String name, List<String> locators) {
+    }
+
+    private Definition definition(String ref) {
+        var found = ObjectRepository.find(page, ref);
+        if (found.isPresent()) {
+            return new Definition(found.get().name(), found.get().locators());
         }
         if (LocatorParser.isExplicitLocator(ref)) {
-            return SmartElement.of(ref, LocatorParser.parse(ref));
+            return new Definition(ref, List.of(ref));
+        }
+        int sep = ref.indexOf(" > ");
+        if (sep > 0) {
+            throw ObjectRepository.unknown(ref.substring(sep + 3).trim(), ObjectRepository.page(ref.substring(0, sep)));
         }
         throw unknown(ref, page);
     }
 
     private static SmartElement toSmartElement(String name, List<String> locators) {
-        By primary = LocatorParser.parse(locators.get(0));
-        By[] fallbacks = locators.stream().skip(1).map(LocatorParser::parse).toArray(By[]::new);
-        return SmartElement.of(name, primary, fallbacks);
+        return ObjectRepository.toSmartElement(name, locators);
     }
 
     private static IllegalArgumentException unknown(String ref, PageDefinition p) {

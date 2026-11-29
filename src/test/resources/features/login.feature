@@ -30,6 +30,20 @@ Feature: Login
       | wronguser | SuperSecretPassword! | Your username is invalid! |
       | tomsmith  | wrongpassword        | Your password is invalid! |
 
+  Scenario Outline: Invalid login from the data file: <case>
+    # The values live in testdata/logins.csv; Examples only list which rows to run.
+    Given I use the test data "<case>" from "testdata/logins.csv"
+    And I am on the "Login" page
+    When I enter "${username}" into "Username"
+    And I enter the secret "${password}" into "Password"
+    And I press "Enter" in "Password"
+    Then "Message" should contain the text "${expectedError}"
+
+    Examples:
+      | case           |
+      | wrong-user     |
+      | wrong-password |
+
   @regression
   Scenario: Project-specific step built on top of the generic library
     Given I am logged in as the default user

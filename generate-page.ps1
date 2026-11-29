@@ -16,10 +16,12 @@ $ErrorActionPreference = 'Continue'
 Push-Location $PSScriptRoot
 try {
     # Compile once and cache the dependency classpath; both are skipped quickly when nothing changed.
-    mvn -q -B compile dependency:build-classpath "-Dmdep.outputFile=target/classpath.txt" "-Dmdep.includeScope=runtime"
+    # test-compile + test scope: the project's config/default.properties (base.url ...) lives in test resources.
+    mvn -q -B test-compile dependency:build-classpath "-Dmdep.outputFile=target/classpath.txt" "-Dmdep.includeScope=test"
     if ($LASTEXITCODE -ne 0) { throw "Maven build failed" }
 
-    $classpath = "target/classes;" + (Get-Content target/classpath.txt -Raw).Trim()
+    # Works unchanged in the accelerator and in any project that depends on it.
+    $classpath = "target/test-classes;target/classes;" + (Get-Content target/classpath.txt -Raw).Trim()
     # jdk.net.unixdomain.tmpdir: avoids a JDK-on-Windows socket error when TEMP has an unusual path.
     & java "-Djdk.net.unixdomain.tmpdir=$PSScriptRoot\target" -cp $classpath com.accelerator.generator.PageGenerator @args
     exit $LASTEXITCODE

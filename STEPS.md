@@ -42,6 +42,8 @@ All `Then` checks retry until they pass or `timeout.explicit` (default 15 s) run
 | `When I fill in the following:` + two-column table | Types into text fields, selects in `<select>`, ticks checkboxes and radios with `true`/`false`. |
 | `When I press "Enter"` / `When I press "Tab" in "Search"` | Key names: Enter, Tab, Escape, Arrow_Down, Page_Up, ... |
 | `When I select "Option 2" from "Dropdown"` | Native `<select>`, or a custom dropdown (clicks it open, then clicks the option text). |
+| `When I select the option containing "PRJ-ORBIT" from "Project"` | First option whose text contains the value; waits for options that load from an API. |
+| `When I set the value "${today+14:yyyy-MM-dd}" into "Departure date"` | Sets the value directly and fires input/change events (React, Vue and Angular forms see it). Use it for date, time and range inputs, where typed keys depend on the browser's locale. |
 | `When I check "..."` / `When I uncheck "..."` | Only clicks if the box is not already in the wanted state. |
 | `When I upload the file "src/test/resources/files/a.pdf" to "File input"` | |
 
@@ -51,6 +53,7 @@ All `Then` checks retry until they pass or `timeout.explicit` (default 15 s) run
 |---|
 | `When I wait for "Spinner" to disappear` |
 | `When I wait for "Result" to be visible` |
+| `When I refresh the page until "New task" is visible` (for work the server finishes in the background on pages that don't update themselves) |
 | `When I wait 2 seconds` (fixed pause, a last resort) |
 
 ## Checks
@@ -63,7 +66,7 @@ All `Then` checks retry until they pass or `timeout.explicit` (default 15 s) run
 | `Then "Heading" should have the text "Secure Area"` (exact, trimmed) |
 | `Then "Message" should contain the text "logged in"` |
 | `Then "Result" should match the pattern "Order #\d+"` (regex) |
-| `Then "Email" should have the value "a@b.com"` / `Then "Email" should be empty` |
+| `Then "Email" should have the value "a@b.com"` / `Then "Email" should be empty` / `should not be empty` |
 | `Then "Link" should have the attribute "href" with value "/help"` |
 | `Then there should be 4 "Table rows"` (number of matching elements) |
 | `Then the page should contain "..."` / `should not contain "..."` |
@@ -85,9 +88,19 @@ All `Then` checks retry until they pass or `timeout.explicit` (default 15 s) run
 | `When I store the text of "Order number" as "orderId"` |
 | `When I store the value of "Email" as "email"` |
 | `When I store the attribute "href" of "Invoice link" as "invoiceUrl"` |
+| `When I store the current url as "orderUrl"` (come back later with `When I open the url "${orderUrl}"`) |
 | `When I set the variable "user" to "${random.email}"` |
 
 Use a stored value later with `${orderId}`.
+
+## Test data files
+
+| Step | Notes |
+|---|---|
+| `Given I use the test data "wrong-user" from "testdata/logins.csv"` | Finds the row whose first column is `wrong-user`, and stores every column as a variable: `${username}`, `${password}`, ... |
+| `Given I use the test data "flight" from "testdata/bookings.xlsx#Desk" as "flight"` | Same, stored as `${flight.vendor}`, ...; `#Desk` picks an Excel sheet. |
+
+CSV, Excel, JSON and YAML files work (see the README's *Data-driven tests* section). In a Scenario Outline, list only the row keys in `Examples` and keep the values in the file.
 
 ## Placeholders
 
@@ -126,6 +139,13 @@ Element lookup order in a step:
 3. an inline locator written straight into the step, e.g. `When I click "css=.btn-primary"`
 
 To use an element from another page without switching, write `"Page > Element"`.
+
+Locators can contain placeholders, which are resolved when the step runs. Use them for the row, card or link that belongs to the record the scenario created:
+
+```yaml
+Order row:
+  - "xpath=//tr[td[normalize-space()='${orderId}']]"
+```
 
 If a name isn't found, the error lists every element defined on the current page.
 

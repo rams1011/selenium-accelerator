@@ -192,12 +192,63 @@ function baseName(el, kind) {
   return name || cap(kind);
 }
 
+/** Nearest page region that names itself: aria-label, a landmark element (aside, nav, header, main, footer) or a role. */
+function landmark(el) {
+  for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+    const tag = n.tagName.toLowerCase();
+    const label = n.getAttribute('aria-label');
+    if (label && label.length <= 40) {
+      return { css: attrCss(tag, 'aria-label', label), xpath: '//' + tag + '[@aria-label=' + xlit(label) + ']' };
+    }
+    if (['aside', 'nav', 'header', 'main', 'footer', 'dialog'].includes(tag) && q(tag).length === 1) {
+      return { css: tag, xpath: '//' + tag };
+    }
+    const role = n.getAttribute('role');
+    if (['dialog', 'navigation', 'banner', 'main', 'tablist', 'toolbar', 'group'].includes(role) && q('[role=' + role + ']').length === 1) {
+      return { css: '[role=' + role + ']', xpath: '//*[@role=' + xlit(role) + ']' };
+    }
+  }
+  return null;
+}
+
+/**
+ * Cards, rows and list items holding records (3+ siblings alike, text with a number such as "TR-2026-50059")
+ * are data, not page structure. Navigation (sidebar, nav, header, tabs, menus) is never treated as data.
+ */
+function isRepeatedItem(el) {
+  if (el.closest('aside, nav, header, footer, [role=navigation], [role=tablist], [role=menu], [role=menubar]')) return false;
+  const par = el.parentElement;
+  if (!par) return false;
+  const sig = n => n.tagName + '.' + Array.from(n.classList).filter(c => !/^(active|selected|on|is-)/.test(c)).sort().join('.');
+  const mine = sig(el);
+  let alike = Array.from(par.children).filter(c => sig(c) === mine);
+  // the same card class elsewhere on the page counts too (kanban columns with one card each)
+  const classes = Array.from(el.classList).filter(stableClass);
+  if (alike.length < 3 && classes.length) {
+    alike = Array.from(q(el.tagName.toLowerCase() + classes.map(c => '.' + CSS.escape(c)).join(''))).filter(c => sig(c) === mine);
+  }
+  return alike.length >= 3 && alike.filter(c => /\d/.test(c.textContent || '')).length >= alike.length / 2;
+}
+
 function cssPath(el) {
   const parts = [];
   let n = el;
   let anchored = false;
   while (n && n.nodeType === 1 && n !== document.body && n !== document.documentElement) {
-    if (n !== el && stableId(n.id) && uniqueCss('#' + CSS.escape(n.id), n)) {
+    // SPA mount points (#root, #app, #__next) are on every page: anchor on something more specific when possible
+    const mountPoint = /^(root|app|__next|__nuxt)$/.test(n.id);
+    if (n !== el && !mountPoint && stableId(n.id) && uniqueCss('#' + CSS.escape(n.id), n)) {
+      parts.unshift('#' + CSS.escape(n.id));
+      anchored = true;
+      break;
+    }
+    const tagName = n.tagName.toLowerCase();
+    if (n !== el && ['aside', 'nav', 'header', 'main', 'footer'].includes(tagName) && q(tagName).length === 1) {
+      parts.unshift(tagName);
+      anchored = true;
+      break;
+    }
+    if (n !== el && mountPoint) {
       parts.unshift('#' + CSS.escape(n.id));
       anchored = true;
       break;
@@ -247,7 +298,18 @@ function candidates(el, kind) {
     const t = normText(el);
     if (t && t.length <= 50) {
       const xp = '//*[normalize-space()=' + xlit(t) + ' and not(*[normalize-space()=' + xlit(t) + '])]';
-      if (uniqueXpath(xp, el)) add('text', 'text=' + t, 'good');
+      if (uniqueXpath(xp, el)) {
+        add('text', 'text=' + t, 'good');
+      } else {
+        // Same text elsewhere (a heading and a link both saying "My trips"): qualify by tag, then by landmark.
+        const tagXp = '//' + tag + '[normalize-space()=' + xlit(t) + ']';
+        if (uniqueXpath(tagXp, el)) {
+          add('tag-text', 'xpath=' + tagXp, 'good');
+        } else {
+          const scope = landmark(el);
+          if (scope && uniqueXpath(scope.xpath + tagXp, el)) add('scoped-text', 'xpath=' + scope.xpath + tagXp, 'good');
+        }
+      }
     }
   }
   const ph = el.getAttribute('placeholder');
@@ -256,8 +318,15 @@ function candidates(el, kind) {
   // scoped attribute css, e.g. #login button[type='submit'] or a[href='/logout']
   if (tag === 'a') {
     const href = el.getAttribute('href');
-    if (href && href.length <= 80 && !/^(javascript:|#$)/i.test(href) && uniqueCss(attrCss('a', 'href', href), el)) {
-      add('href', 'css=' + attrCss('a', 'href', href), 'ok');
+    if (href && href.length <= 80 && !/^(javascript:|#$)/i.test(href) && !/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(href)) {
+      if (uniqueCss(attrCss('a', 'href', href), el)) {
+        add('href', 'css=' + attrCss('a', 'href', href), 'ok');
+      } else {
+        const scope = landmark(el);
+        if (scope && uniqueCss(scope.css + ' ' + attrCss('a', 'href', href), el)) {
+          add('href', 'css=' + scope.css + ' ' + attrCss('a', 'href', href), 'ok');
+        }
+      }
     }
   }
   const type = el.getAttribute('type');
@@ -335,6 +404,8 @@ for (const el of all) {
   if (clickables.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kind))) continue;
   // nested message areas (div.alert > p.alert-text): keep the outer one
   if (kind === 'message' && messages.some(m => m !== el && m.contains(el))) continue;
+  // repeated cards / rows are data; target them with a ${placeholder} locator instead
+  if (['button', 'link', 'heading', 'message'].includes(kind) && isRepeatedItem(el)) continue;
   const labelled = el.labels && el.labels.length && Array.from(el.labels).some(isVisible);
   // message areas are kept even while hidden or empty: they fill in after an action
   if (kind !== 'message' && !isVisible(el) && !(['checkbox', 'radio', 'file input'].includes(kind) && labelled)) continue;

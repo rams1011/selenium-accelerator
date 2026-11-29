@@ -2,7 +2,9 @@ package com.accelerator.bdd.steps;
 
 import com.accelerator.bdd.repository.LocatorParser;
 import com.accelerator.core.SmartElement;
+import com.accelerator.core.Verify;
 import com.accelerator.core.Waits;
+import org.openqa.selenium.support.ui.Select;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.When;
 import org.openqa.selenium.By;
@@ -59,6 +61,16 @@ public class ActionSteps extends StepSupport {
     @When("I enter the secret {string} into {string}")
     public void enterSecret(String text, String element) {
         el(element).typeSecret(v(text));
+    }
+
+    /**
+     * Sets an input's value directly and fires input/change events the way a user edit would, so React, Vue
+     * and Angular forms see it. Use it for date, time, range and colour inputs, where typed keys depend on the
+     * browser's locale. Dates use the HTML format: "2026-12-24", or "${today+14:yyyy-MM-dd}".
+     */
+    @When("I set the value {string} into {string}")
+    public void setValue(String value, String element) {
+        el(element).setValue(v(value));
     }
 
     @When("I append {string} to {string}")
@@ -121,20 +133,23 @@ public class ActionSteps extends StepSupport {
         }
     }
 
+    /**
+     * Selects the first option whose text contains the given text, e.g. "PRJ-ORBIT-MOB" matches
+     * "PRJ-ORBIT-MOB · Orbit mobile app (Orbit Bank)". Waits for options loaded later (from an API).
+     */
+    @When("I select the option containing {string} from {string}")
+    public void selectContaining(String part, String element) {
+        el(element).selectContaining(v(part));
+    }
+
     @When("I check {string}")
     public void check(String element) {
-        SmartElement box = el(element);
-        if (!box.isSelected()) {
-            box.click();
-        }
+        el(element).check();
     }
 
     @When("I uncheck {string}")
     public void uncheck(String element) {
-        SmartElement box = el(element);
-        if (box.isSelected()) {
-            box.click();
-        }
+        el(element).uncheck();
     }
 
     /** Path is relative to the project folder, e.g. "src/test/resources/files/sample.pdf". */
@@ -153,6 +168,24 @@ public class ActionSteps extends StepSupport {
     @When("I wait for {string} to disappear")
     public void waitGone(String element) {
         el(element).waitUntilInvisible();
+    }
+
+    /**
+     * For work the server finishes in the background (queues, events, jobs) on pages that do not update
+     * themselves: reloads the page every few seconds until the element shows up (up to 3 x timeout.explicit).
+     */
+    @When("I refresh the page until {string} is visible")
+    public void refreshUntilVisible(String element) {
+        SmartElement target = el(element);
+        long deadline = System.currentTimeMillis() + 3000L * com.accelerator.config.ConfigManager.explicitTimeout();
+        while (!target.isDisplayed(4)) {
+            if (System.currentTimeMillis() > deadline) {
+                throw new AssertionError("'" + target.name() + "' did not appear after refreshing for "
+                        + 3 * com.accelerator.config.ConfigManager.explicitTimeout() + "s");
+            }
+            driver().navigate().refresh();
+            Waits.pageReady();
+        }
     }
 
     /** Fixed pause. Prefer the "wait for" steps; use this only for things you cannot observe. */
@@ -176,6 +209,11 @@ public class ActionSteps extends StepSupport {
     @When("I store the attribute {string} of {string} as {string}")
     public void storeAttribute(String attribute, String element, String variable) {
         ctx().put(v(variable), el(element).getAttribute(v(attribute)));
+    }
+
+    @When("I store the current url as {string}")
+    public void storeUrl(String variable) {
+        ctx().put(v(variable), driver().getCurrentUrl());
     }
 
     @When("I set the variable {string} to {string}")

@@ -11,6 +11,9 @@ import java.util.Map;
 /**
  * Reads JSON test data from the classpath (src/test/resources/testdata/...).
  * Use {@link #asDataProvider(String)} straight from a TestNG @DataProvider.
+ *
+ * <p>Kept for existing tests. New tests should use {@link com.accelerator.data.TestData} with
+ * {@link com.accelerator.data.DataProviders} (CSV, Excel, JSON, YAML; rows mapped to typed parameters).
  */
 public final class TestDataReader {
 

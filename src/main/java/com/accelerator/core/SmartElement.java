@@ -163,6 +163,60 @@ public class SmartElement {
         return this;
     }
 
+    /**
+     * Selects the first option whose text contains {@code part}. Waits for the option to exist,
+     * for dropdowns whose options load from an API. Returns the full text of the chosen option.
+     */
+    public String selectContaining(String part) {
+        String[] chosen = new String[1];
+        Verify.eventually("'" + name + "' should have an option containing '" + part + "'", () -> {
+            for (WebElement option : new Select(locate(true)).getOptions()) {
+                if (option.getText().contains(part)) {
+                    return option.getText();
+                }
+            }
+            return null;
+        }, found -> (chosen[0] = found) != null);
+        selectByText(chosen[0]);
+        return chosen[0];
+    }
+
+    /**
+     * Sets the value directly and fires input, change and blur, so React, Vue and Angular forms see it.
+     * Use it for date, time and range inputs, where typed keys depend on the browser's locale.
+     */
+    public SmartElement setValue(String value) {
+        step("Set '" + name + "' to '" + value + "'", () -> retry(el -> {
+            js().executeScript(
+                    "const el = arguments[0], value = arguments[1];"
+                            + "const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype"
+                            + "  : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;"
+                            + "Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);"
+                            + "el.dispatchEvent(new Event('input', { bubbles: true }));"
+                            + "el.dispatchEvent(new Event('change', { bubbles: true }));"
+                            + "el.dispatchEvent(new Event('blur', { bubbles: true }));",
+                    el, value);
+            return null;
+        }, false));
+        return this;
+    }
+
+    /** Ticks a checkbox or radio; does nothing if it is already ticked. */
+    public SmartElement check() {
+        if (!isSelected()) {
+            click();
+        }
+        return this;
+    }
+
+    /** Unticks a checkbox; does nothing if it is already unticked. */
+    public SmartElement uncheck() {
+        if (isSelected()) {
+            click();
+        }
+        return this;
+    }
+
     public SmartElement hover() {
         step("Hover over '" + name + "'", () -> retry(el -> {
             new Actions(driver()).moveToElement(el).perform();

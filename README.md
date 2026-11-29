@@ -23,9 +23,10 @@ src/main/java/com/accelerator/      <- the accelerator (reusable library)
   bdd/hooks/BrowserHooks            browser per scenario, evidence on failure
   generator/PageGenerator           scans a page, writes its YAML (run via generate-page.ps1)
   listeners/                        TestNG logging, retry, Allure failure evidence
-  utils/TestDataReader              JSON test data -> TestNG DataProvider
-src/main/resources/config/          default.properties, qa.properties, ...
+  data/                             data-driven tests: CSV, Excel, JSON, YAML -> TestNG parameters or Cucumber variables
+src/main/resources/config/          accelerator-defaults.properties (framework defaults, in the jar)
 
+src/test/resources/config/          the samples' own default.properties, qa.properties
 src/test/java/com/example/          samples (against the-internet.herokuapp.com)
   pages/, tests/                    TestNG style
   steps/, runners/CucumberRunner    project-specific steps, Cucumber runner
@@ -33,6 +34,33 @@ src/test/resources/
   features/                         .feature files
   pages/                            object repository, one YAML per page
 ```
+
+## Using it in a project
+
+Install it once (`mvn install -DskipTests`), or publish it to your Maven repository. Then depend on it from a separate test project. `../traveldesk-ui-tests` is a complete example.
+
+```xml
+<dependency>
+  <groupId>com.accelerator</groupId>
+  <artifactId>selenium-accelerator</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+</dependency>
+<dependency>  <!-- Cucumber projects; use allure-testng for TestNG projects -->
+  <groupId>io.qameta.allure</groupId>
+  <artifactId>allure-cucumber7-jvm</artifactId>
+  <version>2.29.0</version>
+</dependency>
+```
+
+The project contains:
+
+- `src/test/resources/config/default.properties`, with at least `base.url`
+- `features/` and `pages/`
+- a runner whose glue is `com.accelerator.bdd` plus your own steps package
+- the surefire configuration (AspectJ agent, threads), copied from `../traveldesk-ui-tests/pom.xml`
+- a copy of `generate-page.ps1`, which works unchanged there
+
+Settings are layered: `accelerator-defaults.properties` (in the jar) < your `default.properties` < `config/<env>.properties` < `UI_*` env vars < `-D`.
 
 ## Run
 
@@ -105,6 +133,8 @@ Login button        button      good     text=Login  (+2)
   7. position (last resort, marked `# REVIEW`)
 
   Ids that look auto-generated (`ember123`, `:r1:`, UUIDs, long numbers) are skipped.
+  When the same text appears more than once (a "My trips" heading and a "My trips" link), the text locator is qualified by tag (`//a[...]`), then by the page region (`//aside//a[...]`), before falling back to position. Position-based paths start from a landmark such as `main` or `aside`, not from the SPA mount point (`#root`).
+- **Records are skipped.** Repeated cards, rows and list items whose text holds a number (`TR-2026-50059 · Hotel`) are data, not page structure. Target them with a placeholder locator such as `${requestNo}` (see [STEPS.md](STEPS.md#object-repository)).
 - **Each element gets up to 3 locators**, each with a different strategy, so the self-healing fallbacks don't all break from one UI change.
 - **Every locator is checked twice**: in the browser, and again through the same parser the steps use. A locator only goes in the file if it matches exactly one element.
 - **Message areas** (flash, toast, error, result, `role=alert`, `aria-live`) are captured even while hidden or empty, because they fill in after an action and are what tests assert on.
@@ -114,7 +144,9 @@ Login button        button      good     text=Login  (+2)
 | `--interactive` | Opens a visible browser and waits for Enter, so you can log in or open a dialog before the scan. |
 | `--scope "#main"` | Scan one container only (skip header, footer, nav). |
 | `--include fields,buttons` | Only some kinds: fields, buttons, links, tables, headings, messages. |
-| `--wait-for ".grid-loaded"` | Wait for an element before scanning (single-page apps). |
+| `--wait-for ".grid-loaded"` | Wait for an element before scanning. The generator also waits until the page stops changing, for single-page apps. |
+| `--click "text=Next"` | Click before scanning; repeat it to reach later wizard steps, tabs or dialogs. Combine with `--merge` to collect every step into one file. |
+| `--select id=user "Priya"` | Pick a dropdown option (by partial text) before scanning, e.g. a user or tenant switcher. |
 | `--merge` | The file exists: keep your renames and edits, and append only elements that aren't in it yet. |
 | `--force` | Overwrite the existing file. |
 | `--print` | Show the YAML without writing it. |
@@ -142,7 +174,75 @@ public class LoginPage extends BasePage {
 }
 ```
 
+Besides `click`, `type`, `selectByText` and the reads, `SmartElement` has:
+- `selectContaining("PRJ-ORBIT")`: picks the first option containing the text, and waits for options that load from an API.
+- `setValue("2026-12-01")`: for date, time and range inputs, where typed keys depend on the browser's locale. React, Vue and Angular forms see the change.
+- `check()` / `uncheck()`: click only if the box isn't already in that state.
+
+`BasePage.refreshUntilVisible(element)` reloads until the element appears. Use it for work the server finishes in the background. The Cucumber steps use these same methods. `../traveldesk-ui-tests` has a complete page-object suite (`mvn test -Ptestng`).
+
+**Locators from the YAML page files.** A page object can read its elements from the same `pages/<name>.yaml` files the Cucumber steps use, instead of declaring `By` locators. Then one file holds each locator, and the generator's output serves both styles:
+
+```java
+public class LoginPage extends BasePage {
+    @Override protected String pageFile() { return "Login"; }      // pages/login.yaml; its url becomes path()
+
+    private final SmartElement username = element("Username");
+    private final SmartElement login    = element("Login button");  // primary + fallbacks from the file
+
+    SmartElement row(String orderId) {                              // ${orderId} in the locator
+        return element("Order row", "orderId", orderId);
+    }
+}
+```
+
+Lookup is the same as in steps: the page's file, then `common.yaml`, and `"Other Page > Element"` for another page. An unknown name fails when the page object is created, and the error lists the known names. Outside a page class, use `ObjectRepository.element("Login", "Username", Map.of())`.
+
 When a fallback locator is used, the run logs a `SELF-HEAL` warning and marks the step in Allure, so the locator can be fixed before the fallback breaks too.
+
+## Data-driven tests
+
+Keep test data in files under `src/test/resources/testdata/`. CSV, Excel (`.xlsx`/`.xls`), JSON and YAML all work, and every format gives the same rows: column name to value.
+
+**TestNG**: each row is one run of the test, and rows run in parallel.
+
+```java
+@Test(dataProvider = "testData", dataProviderClass = DataProviders.class)
+@TestData(value = "testdata/logins.csv", where = "run=yes")
+public void invalidLogin(String caseName, String username, String password, String expectedError) { ... }
+
+@Test(dataProvider = "testData", dataProviderClass = DataProviders.class)
+@TestData("testdata/logins.xlsx#Invalid")            // one Excel sheet
+public void invalidLogin(LoginCase login) { ... }    // a record, filled from the columns by name
+```
+
+- **Parameters**: columns go to the parameters in order. Columns are matched by name instead if you compile with `-parameters`. Extra columns, such as notes, are ignored.
+- **Whole rows**: a single `Map` parameter gets the whole row. A single record or POJO parameter is filled by column name.
+- **Types**: values become the parameter's type: numbers, booleans, enums in any case (`send_back`), and dates. An empty cell gives `null` for these types and `""` for text.
+- **Filtering**: `where = "run=yes, env=qa"` keeps only the matching rows. Use `"testDataInOrder"` instead of `"testData"` to run the rows one after another.
+- **Placeholders**: cells can hold the same placeholders as feature files: `PNR${random.number:5}`, `${today+14}`, `${config:base.url}`, `${env:APP_PASSWORD}`. They are resolved when the row is read.
+- **Outside a data provider**: `DataSource.row("testdata/bookings.csv", "flight", Booking.class)` reads one row, found by its first column. `DataSource.rows(file)` reads them all.
+
+**Cucumber**: a step loads a row (found by its first column) into scenario variables:
+
+```gherkin
+Scenario Outline: Invalid login: <case>
+  Given I use the test data "<case>" from "testdata/logins.csv"
+  When I enter "${username}" into "Username"
+  ...
+  Examples:
+    | case           |
+    | wrong-user     |
+    | wrong-password |
+```
+
+With `... from "testdata/bookings.csv" as "flight"`, the columns are stored as `${flight.vendor}`, `${flight.totalCost}` and so on. Use this when a scenario loads several rows.
+
+**File details**
+- **CSV**: the first line is the header. Quoted fields may hold commas, and blank lines and lines starting with `#` are skipped.
+- **Excel**: the first row is the header. Cells are read as displayed (`9000`, not `9000.0`) and formulas are evaluated.
+- **JSON and YAML**: a list of objects, or an object of named objects. In the second case each name becomes the first column, `key`.
+- **Where files are found**: on the classpath first, then as a path relative to the project folder.
 
 ## Selenium Grid in Docker
 

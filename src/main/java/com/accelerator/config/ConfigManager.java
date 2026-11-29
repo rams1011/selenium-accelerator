@@ -5,15 +5,17 @@ import java.io.InputStream;
 import java.util.Properties;
 
 /**
- * Layered configuration: default.properties -> {env}.properties -> UI_* environment variables
- * -> JVM system properties. Select the environment with -Denv=qa or UI_ENV=qa.
+ * Layered configuration, later wins: accelerator-defaults.properties (jar) -> default.properties (project)
+ * -> {env}.properties -> UI_* environment variables -> JVM system properties.
+ * Select the environment with -Denv=qa or UI_ENV=qa.
  */
 public final class ConfigManager {
 
     private static final Properties PROPS = new Properties();
 
     static {
-        load("config/default.properties", true);
+        load("config/accelerator-defaults.properties", true);   // inside the accelerator jar
+        load("config/default.properties", false);              // the test project's own settings
         String env = System.getProperty("env", System.getenv().getOrDefault("UI_ENV", "")).trim();
         if (!env.isEmpty()) {
             load("config/" + env + ".properties", true);

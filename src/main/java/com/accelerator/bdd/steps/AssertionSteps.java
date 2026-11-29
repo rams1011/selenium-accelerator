@@ -85,6 +85,16 @@ public class AssertionSteps extends StepSupport {
         }, s -> s == null || s.isEmpty());
     }
 
+    /** The field has a value, or the element has text (e.g. filled in from a profile). */
+    @Then("{string} should not be empty")
+    public void notEmpty(String element) {
+        SmartElement e = el(element);
+        Verify.eventually("'" + e.name() + "' should not be empty", () -> {
+            String value = e.getValue();
+            return value != null && !value.isEmpty() ? value : e.getText();
+        }, s -> s != null && !s.isBlank());
+    }
+
     @Then("{string} should have the attribute {string} with value {string}")
     public void attributeIs(String element, String attribute, String expected) {
         SmartElement e = el(element);

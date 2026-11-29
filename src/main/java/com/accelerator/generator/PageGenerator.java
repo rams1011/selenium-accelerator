@@ -57,6 +57,13 @@ public final class PageGenerator {
                                    (default: all). "messages" = flash/toast/error/result areas,
                                    captured even while still hidden or empty.
               --wait-for <css>     Wait until this element is visible before scanning (SPAs).
+              --click <locator>    Click this before scanning; repeat for several clicks in order.
+                                   Reaches wizard steps, tabs and dialogs, e.g. --click "text=Next".
+                                   Combine with --merge to collect every step into one page file.
+              --select <locator> <text>
+                                   Pick the option containing <text> in a dropdown before scanning,
+                                   e.g. a user switcher: --select id=dev-user "Priya Nair".
+                                   --click and --select run in the order given.
               --max <n>            Maximum number of elements (default 150).
               --out <dir>          Output folder (default src/test/resources/pages).
               --merge              File exists: keep it as is and append only elements not yet in it.
@@ -121,6 +128,23 @@ public final class PageGenerator {
             if (o.waitFor != null) {
                 Waits.visible(By.cssSelector(o.waitFor));
             }
+            waitUntilStable(driver);
+            for (String[] action : o.actions) {
+                if (action[0].equals("click")) {
+                    System.out.println("Clicking " + action[1]);
+                    Waits.clickable(LocatorParser.parse(action[1])).click();
+                } else {
+                    System.out.println("Selecting '" + action[2] + "' in " + action[1]);
+                    org.openqa.selenium.support.ui.Select select =
+                            new org.openqa.selenium.support.ui.Select(Waits.visible(LocatorParser.parse(action[1])));
+                    String option = select.getOptions().stream().map(org.openqa.selenium.WebElement::getText)
+                            .filter(t -> t.contains(action[2])).findFirst()
+                            .orElseThrow(() -> new IllegalArgumentException("No option containing '" + action[2] + "' in " + action[1]));
+                    select.selectByVisibleText(option);
+                }
+                Waits.pageReady();
+                waitUntilStable(driver);
+            }
 
             ScanResult scan = scan(driver, o);
             List<Element> elements = verify(driver, scan.elements);
@@ -147,6 +171,29 @@ public final class PageGenerator {
             return 0;
         } finally {
             DriverManager.quit();
+        }
+    }
+
+    /**
+     * Single-page apps keep rendering after document.readyState is "complete" (data arrives from an API).
+     * Waits until the number of elements and the visible text stop changing for about a second (max 15 s).
+     */
+    private static void waitUntilStable(WebDriver driver) {
+        JavascriptExecutor js = (JavascriptExecutor) driver;
+        String probe = "return document.getElementsByTagName('*').length + ':' + document.body.innerText.length";
+        long deadline = System.currentTimeMillis() + 15_000;
+        String last = "";
+        int same = 0;
+        while (System.currentTimeMillis() < deadline && same < 4) {
+            String now = String.valueOf(js.executeScript(probe));
+            same = now.equals(last) ? same + 1 : 0;
+            last = now;
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
     }
 
@@ -376,6 +423,8 @@ public final class PageGenerator {
         int max = 150;
         Path outDir = Path.of("src", "test", "resources", "pages");
         final Map<String, String> systemProperties = new LinkedHashMap<>();
+        /** {"click", locator} or {"select", locator, option text}; run in order before the scan. */
+        final List<String[]> actions = new ArrayList<>();
 
         static Options parse(String[] args) {
             Options o = new Options();
@@ -396,6 +445,11 @@ public final class PageGenerator {
                     case "--name" -> o.name = value(args, ++i, a);
                     case "--scope" -> o.scope = value(args, ++i, a);
                     case "--wait-for" -> o.waitFor = value(args, ++i, a);
+                    case "--click" -> o.actions.add(new String[]{"click", value(args, ++i, a)});
+                    case "--select" -> {
+                        String locator = value(args, ++i, a);
+                        o.actions.add(new String[]{"select", locator, value(args, ++i, a)});
+                    }
                     case "--out" -> o.outDir = Path.of(value(args, ++i, a));
                     case "--max" -> o.max = Integer.parseInt(value(args, ++i, a));
                     case "--include" -> o.include = Arrays.stream(value(args, ++i, a).split(","))

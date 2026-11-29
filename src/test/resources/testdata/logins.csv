@@ -1,0 +1,6 @@
+# Login cases. Rows are found by the first column (case); run=no rows are left out by @TestData(where = "run=yes").
+case,username,password,expectedError,run
+wrong-user,wronguser,SuperSecretPassword!,Your username is invalid!,yes
+wrong-password,tomsmith,wrongpassword,Your password is invalid!,yes
+empty,,,Your username is invalid!,yes
+not-ready,someone,"pass,with,commas",Written but not run yet,no

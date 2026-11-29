@@ -1,5 +1,7 @@
 package com.accelerator.bdd.repository;
 
+import com.accelerator.bdd.context.ValueResolver;
+import com.accelerator.core.SmartElement;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
@@ -8,7 +10,12 @@ import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.openqa.selenium.By;
 
 /**
  * Loads page definitions from YAML files on the classpath: {@code pages/<page-name>.yaml}.
@@ -25,6 +32,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * </pre>
  *
  * An optional {@code pages/common.yaml} holds elements shared by every page (header, menu, footer).
+ *
+ * <p>Used by the Cucumber steps and by page objects ({@code BasePage.element("Login button")}), so both read
+ * the same locators.
  */
 public final class ObjectRepository {
 
@@ -33,7 +43,89 @@ public final class ObjectRepository {
     private static final Map<String, PageDefinition> CACHE = new ConcurrentHashMap<>();
     private static final PageDefinition EMPTY = new PageDefinition(COMMON, null, Map.of());
 
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]+)}");
+
     private ObjectRepository() {
+    }
+
+    /** An element found in the repository: the name used in reports, and its locators (primary first). */
+    public record Entry(String name, List<String> locators) {
+    }
+
+    /**
+     * Looks the element up on the page, then in common.yaml. "Other Page > Element" looks on another page.
+     * Empty if it isn't defined.
+     */
+    public static Optional<Entry> find(PageDefinition page, String reference) {
+        String ref = reference.trim();
+        int sep = ref.indexOf(" > ");
+        if (sep > 0) {
+            PageDefinition other = page(ref.substring(0, sep));
+            String name = ref.substring(sep + 3).trim();
+            return other.has(name)
+                    ? Optional.of(new Entry(other.name() + " > " + name, other.locators(name)))
+                    : Optional.empty();
+        }
+        if (page != null && page.has(ref)) {
+            return Optional.of(new Entry(ref, page.locators(ref)));
+        }
+        PageDefinition common = common();
+        if (common.has(ref)) {
+            return Optional.of(new Entry(ref, common.locators(ref)));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * A ready-to-use element from a page file, for page objects:
+     * {@code ObjectRepository.element("Approvals", "Request in inbox", Map.of("requestNo", no))}.
+     * Placeholders in the locators are filled from {@code values} first, then as in feature files
+     * ({@code ${config:...}}, {@code ${env:...}}, {@code ${today}}, ...).
+     *
+     * @throws IllegalArgumentException if the page or element isn't defined (the message lists the known names)
+     */
+    public static SmartElement element(String pageName, String elementName, Map<String, String> values) {
+        PageDefinition page = page(pageName);
+        Entry entry = find(page, elementName).orElseThrow(() -> unknown(elementName, page));
+        List<String> resolved = entry.locators().stream()
+                .map(locator -> fill(locator, values, entry.name()))
+                .toList();
+        return toSmartElement(entry.name(), resolved);
+    }
+
+    /** Builds a SmartElement: the first locator is the primary, the rest are fallbacks. */
+    public static SmartElement toSmartElement(String name, List<String> locators) {
+        By primary = LocatorParser.parse(locators.get(0));
+        By[] fallbacks = locators.stream().skip(1).map(LocatorParser::parse).toArray(By[]::new);
+        return SmartElement.of(name, primary, fallbacks);
+    }
+
+    /** Error for an element that isn't defined, listing what is. */
+    public static IllegalArgumentException unknown(String elementName, PageDefinition page) {
+        TreeSet<String> known = new TreeSet<>(page.elementNames());
+        known.addAll(common().elementNames());
+        return new IllegalArgumentException("Element '" + elementName + "' is not defined in pages/"
+                + fileName(page.name()) + ".yaml or pages/common.yaml. Known elements: " + known);
+    }
+
+    private static String fill(String locator, Map<String, String> values, String elementName) {
+        if (!locator.contains("${")) {
+            return locator;
+        }
+        Matcher m = PLACEHOLDER.matcher(locator);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String key = m.group(1).trim();
+            String replacement = values.containsKey(key) ? values.get(key) : m.group();
+            m.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(out);
+        try {
+            return ValueResolver.resolve(out.toString());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("The locator of '" + elementName + "' needs a value: " + locator
+                    + ". Pass it, e.g. element(\"" + elementName + "\", \"requestNo\", value).", e);
+        }
     }
 
     public static PageDefinition page(String pageName) {

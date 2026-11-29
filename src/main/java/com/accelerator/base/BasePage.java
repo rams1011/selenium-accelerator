@@ -1,11 +1,17 @@
 package com.accelerator.base;
 
+import com.accelerator.bdd.repository.ObjectRepository;
 import com.accelerator.config.ConfigManager;
+import com.accelerator.core.SmartElement;
 import com.accelerator.core.Waits;
 import com.accelerator.driver.DriverManager;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
+
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Parent of every page object. Gives navigation, page-ready waits and window/frame helpers
@@ -17,9 +23,56 @@ public abstract class BasePage {
         return DriverManager.getDriver();
     }
 
-    /** Relative path appended to base.url, e.g. "/login". Override in pages that can be opened directly. */
+    /**
+     * The page's file in the YAML object repository, e.g. "New Request" for pages/new-request.yaml.
+     * Override it to take locators (and the url) from the same files the Cucumber steps use:
+     * <pre>
+     *   protected String pageFile() { return "Login"; }
+     *   private final SmartElement login = element("Login button");
+     * </pre>
+     */
+    protected String pageFile() {
+        return null;
+    }
+
+    /**
+     * Relative path appended to base.url, e.g. "/login". Defaults to the {@code url} in the page file.
+     * Override in pages that can be opened directly and have no page file.
+     */
     protected String path() {
-        return "";
+        String file = pageFile();
+        if (file == null) {
+            return "";
+        }
+        String url = ObjectRepository.page(file).url();
+        return url == null ? "" : url;
+    }
+
+    /**
+     * An element from this page's YAML file, or from pages/common.yaml ("Other Page > Element" for another
+     * page). Unknown names fail when the page object is created, with the list of known names.
+     *
+     * @param placeholders name/value pairs for {@code ${...}} in the locators, e.g.
+     *                     {@code element("Request in inbox", "requestNo", "TR-2026-00123")}
+     */
+    protected SmartElement element(String name, String... placeholders) {
+        String file = pageFile();
+        if (file == null) {
+            throw new IllegalStateException(getClass().getSimpleName()
+                    + " has no page file: override pageFile() to read elements from pages/<name>.yaml");
+        }
+        return ObjectRepository.element(file, name, pairs(placeholders));
+    }
+
+    private static Map<String, String> pairs(String... keyValues) {
+        if (keyValues.length % 2 != 0) {
+            throw new IllegalArgumentException("Placeholders come in name/value pairs: " + Arrays.toString(keyValues));
+        }
+        Map<String, String> values = new HashMap<>();
+        for (int i = 0; i < keyValues.length; i += 2) {
+            values.put(keyValues[i], keyValues[i + 1]);
+        }
+        return values;
     }
 
     @SuppressWarnings("unchecked")
@@ -41,6 +94,23 @@ public abstract class BasePage {
     public void refresh() {
         driver().navigate().refresh();
         Waits.pageReady();
+    }
+
+    /**
+     * Reloads the page until the element shows up, for work the server finishes in the background on
+     * pages that don't update themselves. Gives up after 3 x timeout.explicit.
+     */
+    public void refreshUntilVisible(SmartElement element) {
+        int limit = 3 * ConfigManager.explicitTimeout();
+        long deadline = System.currentTimeMillis() + limit * 1000L;
+        Allure.step("Refresh until '" + element.name() + "' is visible", () -> {
+            while (!element.isDisplayed(4)) {
+                if (System.currentTimeMillis() > deadline) {
+                    throw new AssertionError("'" + element.name() + "' did not appear after refreshing for " + limit + "s");
+                }
+                refresh();
+            }
+        });
     }
 
     public void switchToFrame(String nameOrId) {
