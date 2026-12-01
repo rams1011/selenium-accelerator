@@ -1,14 +1,18 @@
 <configuration>
+    <!-- %msg with secrets masked (registered secret values and password=... style pairs) -->
+    <conversionRule conversionWord="msg" converterClass="com.accelerator.secrets.MaskingMessageConverter"/>
+
+    <!-- %X{test}: the test or scenario that logged the line, so parallel runs stay readable -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{20} - %msg%n</pattern>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{20} %X{test} - %msg%n</pattern>
         </encoder>
     </appender>
     <appender name="FILE" class="ch.qos.logback.core.FileAppender">
         <file>target/logs/execution.log</file>
         <append>false</append>
         <encoder>
-            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} %X{test} - %msg%n</pattern>
         </encoder>
     </appender>
 

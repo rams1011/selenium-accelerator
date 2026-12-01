@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    SpotBugs findings that are intended in a test framework. Keep this list short and explain each entry.
+-->
+<FindBugsFilter>
+    <!-- Page objects and records hand out SmartElements, lists and maps on purpose. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+    <!-- Test data and page files are read from paths the test project chooses. -->
+    <Match>
+        <Bug pattern="PATH_TRAVERSAL_IN"/>
+    </Match>
+</FindBugsFilter>

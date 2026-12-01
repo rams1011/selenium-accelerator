@@ -1,6 +1,7 @@
 package com.accelerator.bdd.steps;
 
 import com.accelerator.bdd.repository.LocatorParser;
+import com.accelerator.core.FormFiller;
 import com.accelerator.core.SmartElement;
 import com.accelerator.core.Verify;
 import com.accelerator.core.Waits;
@@ -85,25 +86,13 @@ public class ActionSteps extends StepSupport {
 
     /**
      * Fills several fields at once. Two columns: element name | value.
-     * Native selects are selected, checkboxes are ticked/unticked with "true"/"false", everything else is typed.
+     * Selects pick the option with that text (waiting for options that load later), checkboxes are ticked or
+     * unticked with true/false, date and time inputs are set directly, everything else is typed.
      */
     @When("I fill in the following:")
     public void fillIn(DataTable table) {
         for (Map.Entry<String, String> row : table.asMap(String.class, String.class).entrySet()) {
-            SmartElement field = el(row.getKey());
-            String value = v(row.getValue() == null ? "" : row.getValue());
-            WebElement raw = field.element();
-            String tag = raw.getTagName();
-            String type = raw.getDomAttribute("type");
-            if ("select".equalsIgnoreCase(tag)) {
-                field.selectByText(value);
-            } else if ("checkbox".equalsIgnoreCase(type) || "radio".equalsIgnoreCase(type)) {
-                if (Boolean.parseBoolean(value) != field.isSelected()) {
-                    field.click();
-                }
-            } else {
-                field.type(value);
-            }
+            FormFiller.set(el(row.getKey()), v(row.getValue() == null ? "" : row.getValue()));
         }
     }
 

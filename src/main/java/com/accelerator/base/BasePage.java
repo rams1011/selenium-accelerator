@@ -2,6 +2,7 @@ package com.accelerator.base;
 
 import com.accelerator.bdd.repository.ObjectRepository;
 import com.accelerator.config.ConfigManager;
+import com.accelerator.core.FormFiller;
 import com.accelerator.core.SmartElement;
 import com.accelerator.core.Waits;
 import com.accelerator.driver.DriverManager;
@@ -11,7 +12,9 @@ import org.openqa.selenium.WebDriver;
 
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Parent of every page object. Gives navigation, page-ready waits and window/frame helpers
@@ -62,6 +65,29 @@ public abstract class BasePage {
                     + " has no page file: override pageFile() to read elements from pages/<name>.yaml");
         }
         return ObjectRepository.element(file, name, pairs(placeholders));
+    }
+
+    /**
+     * Fills this page's form from one row of test data: a record, a POJO or a Map (e.g. a {@code DataSource} row).
+     * Columns are matched to element names in the page file, ignoring case, spaces and kind words, so
+     * {@code departOn} fills "Depart on" and {@code hotelNeeded} fills "Hotel needed checkbox". Empty values are
+     * skipped and columns that match no element are ignored. See {@link FormFiller} for how each kind is set.
+     * <pre>
+     *   record Booking(String project, String purpose, String fromCity, LocalDate departOn) {}
+     *   new NewRequestPage().open().fillFrom(booking);
+     * </pre>
+     */
+    @SuppressWarnings("unchecked")
+    public <T extends BasePage> T fillFrom(Object data) {
+        String file = pageFile();
+        if (file == null) {
+            throw new IllegalStateException(getClass().getSimpleName()
+                    + " has no page file: override pageFile() to fill elements from pages/<name>.yaml");
+        }
+        Set<String> names = new LinkedHashSet<>(ObjectRepository.page(file).elementNames());
+        names.addAll(ObjectRepository.common().elementNames());
+        FormFiller.fill(data, names, name -> element(name));
+        return (T) this;
     }
 
     private static Map<String, String> pairs(String... keyValues) {

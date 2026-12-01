@@ -310,8 +310,32 @@ public final class DataSource {
 
     // ---------------------------------------------------------------- helpers
 
+    /** Resolves placeholders in every text value, including values nested in YAML/JSON maps and lists. */
+    @SuppressWarnings("unchecked")
     private static void resolvePlaceholders(Map<String, Object> row) {
-        row.replaceAll((column, value) -> value instanceof String s && s.contains("${") ? ValueResolver.resolve(s) : value);
+        row.replaceAll((column, value) -> resolved(value));
+        // Columns named like secrets (password, token, ...) are masked in reports and logs.
+        row.forEach((column, value) -> {
+            if (value instanceof String s) {
+                com.accelerator.secrets.SecretMasker.registerIfSecret(column, s);
+            }
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object resolved(Object value) {
+        if (value instanceof String s && s.contains("${")) {
+            return ValueResolver.resolve(s);
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>((Map<String, Object>) map);
+            copy.replaceAll((k, v) -> resolved(v));
+            return copy;
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(DataSource::resolved).toList();
+        }
+        return value;
     }
 
     private static InputStream open(String file) throws IOException {

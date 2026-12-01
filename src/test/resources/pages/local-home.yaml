@@ -1,0 +1,12 @@
+# Local test site (com.example.local.LocalSite): home page, items, shadow DOM.
+url: /home.html
+elements:
+  Signed in as: id=who
+  Sign out button: id=sign-out
+  Items link: id=items-link
+  Download link: id=download
+  Item: css=#items li
+  No items message: id=empty
+  Items status: id=status
+  Shadow sign out button: shadow=app-shell >> user-menu >> button.sign-out
+  Shadow result: id=result

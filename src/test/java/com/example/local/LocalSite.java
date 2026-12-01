@@ -1,0 +1,137 @@
+package com.example.local;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * A tiny web application for the framework's own browser tests, so they need no outside site:
+ * pages from src/test/resources/site, a sign-in that sets a session cookie, an API and a file download.
+ */
+public final class LocalSite {
+
+    public static final String USER = "ada";
+    public static final String PASSWORD = "Local-Pass-42";
+
+    private static HttpServer server;
+    private static final Map<String, String> SESSIONS = new ConcurrentHashMap<>();
+    /** Number of successful sign-ins through the form, to check that sessions are reused. */
+    public static final AtomicInteger SIGN_INS = new AtomicInteger();
+
+    private LocalSite() {
+    }
+
+    public static synchronized String start() throws IOException {
+        if (server == null) {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.setExecutor(Executors.newFixedThreadPool(8));
+            server.createContext("/", LocalSite::handle);
+            server.start();
+        }
+        return url();
+    }
+
+    public static String url() {
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    public static synchronized void stop() {
+        if (server != null) {
+            server.stop(0);
+            server = null;
+        }
+    }
+
+    private static void handle(HttpExchange ex) throws IOException {
+        String path = ex.getRequestURI().getPath();
+        try {
+            switch (path) {
+                case "/login" -> login(ex);
+                case "/api/me" -> me(ex);
+                case "/api/items" -> send(ex, 200, "application/json",
+                        "[{\"name\":\"Real item 1\"},{\"name\":\"Real item 2\"}]");
+                case "/files/report.csv" -> {
+                    ex.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"report-2026.csv\"");
+                    send(ex, 200, "text/csv", "id,name\n1,Ada\n2,Grace\n");
+                }
+                default -> page(ex, path.equals("/") ? "/home.html" : path);
+            }
+        } finally {
+            ex.close();
+        }
+    }
+
+    private static void login(HttpExchange ex) throws IOException {
+        Map<String, String> form = form(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+        if (USER.equals(form.get("username")) && PASSWORD.equals(form.get("password"))) {
+            String token = UUID.randomUUID().toString();
+            SESSIONS.put(token, USER);
+            SIGN_INS.incrementAndGet();
+            ex.getResponseHeaders().add("Set-Cookie", "session=" + token + "; Path=/; HttpOnly");
+            ex.getResponseHeaders().add("Location", "/home.html");
+            ex.sendResponseHeaders(302, -1);
+        } else {
+            ex.getResponseHeaders().add("Location", "/login.html?error=1");
+            ex.sendResponseHeaders(302, -1);
+        }
+    }
+
+    private static void me(HttpExchange ex) throws IOException {
+        String cookie = ex.getRequestHeaders().getFirst("Cookie");
+        String user = null;
+        if (cookie != null) {
+            for (String part : cookie.split(";")) {
+                String[] kv = part.trim().split("=", 2);
+                if (kv.length == 2 && kv[0].equals("session")) {
+                    user = SESSIONS.get(kv[1]);
+                }
+            }
+        }
+        if (user == null) {
+            send(ex, 401, "application/json", "{\"error\":\"not signed in\"}");
+        } else {
+            send(ex, 200, "application/json", "{\"user\":\"" + user + "\"}");
+        }
+    }
+
+    private static void page(HttpExchange ex, String path) throws IOException {
+        try (InputStream in = LocalSite.class.getClassLoader().getResourceAsStream("site" + path)) {
+            if (in == null || path.contains("..")) {
+                send(ex, 404, "text/plain", "not found");
+                return;
+            }
+            send(ex, 200, path.endsWith(".html") ? "text/html; charset=utf-8" : "text/plain", new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+    private static void send(HttpExchange ex, int status, String type, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().add("Content-Type", type);
+        ex.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+        if (bytes.length > 0) {
+            ex.getResponseBody().write(bytes);
+        }
+    }
+
+    private static Map<String, String> form(String body) {
+        Map<String, String> out = new HashMap<>();
+        for (String pair : body.split("&")) {
+            String[] kv = pair.split("=", 2);
+            if (kv.length == 2) {
+                out.put(URLDecoder.decode(kv[0], StandardCharsets.UTF_8), URLDecoder.decode(kv[1], StandardCharsets.UTF_8));
+            }
+        }
+        return out;
+    }
+}

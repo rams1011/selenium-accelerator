@@ -280,11 +280,33 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 
 **Results from several browsers in one report:** each Allure result is tagged with its browser (a parameter, plus the Suites grouping), so the same test from Chrome and Firefox shows up as two results instead of one overwriting the other.
 
+## Production features
+
+| Need | How | Settings |
+|---|---|---|
+| Secrets | `Secrets.get("app.password")`, `${secret:app.password}` in features. Read from `-D`/`UI_*` env vars, a secrets folder, HashiCorp Vault or your own `SecretProvider`. | `secrets.providers`, `secrets.dir`, `vault.*` |
+| Masking | Secrets, `typeSecret` text, secret-named config keys and data columns (`password`, `token`, ...) show as `******` in Allure, page sources and logs. | `report.mask.keys` |
+| Test users and sign-in | `Auth.signInAs("admin")`, `Given I sign in as user "admin"`. Signs in through the UI once per user, then copies the session into later browsers. TOTP one-time codes for MFA accounts. | `users.<alias>.username`, secrets `users.<alias>.password` / `.totp`, `auth.*` |
+| Test data through the API | `ApiClient.create().post(...)`, `Cleanup.register("Delete x", () -> ...)` runs after the test, newest first. Steps: `I call the API "POST" "/api/x" with:`, `I delete "/api/x/${id}" through the API after the scenario`. | `api.base.url`, `api.token` (secret), `api.header.*` |
+| Unique names | `${run.id}`, `RunContext.uniqueName("order")` | `run.id` (CI build number) |
+| Flaky tests | A pass after a retry is marked flaky in Allure and listed in `target/run-summary.md`. `@Quarantined(reason = "JIRA-1", until = "2027-01-31")`, `quarantine.tests`, or `@quarantine` turn failures into skips until the date. | `retry.count`, `quarantine.tests` |
+| Logs | Each Allure result has its own "Test log"; console lines show the test name. | |
+| Run summary | `target/run-summary.md` and `.json`; posted to Slack or Teams. | `notify.webhook.url` (secret), `notify.on`, `report.url` |
+| Cloud browsers | `grid.url` = the provider's hub, options as `cap.*`: `cap.bstack:options.os=Windows`, `cap.sauce:options.accessKey=${secret:sauce.key}`. Safari supported. | `cap.*`, `grid.skip.status.check` |
+| Mobile emulation | Chrome/Edge: `mobile.emulation=Pixel 7` or `390x844@3`. | `mobile.emulation` |
+| Downloads | `Downloads.waitFor("orders-*.csv")`: each browser has its own folder; works on Grid. | `timeout.download` |
+| Network stubs | `Network.stubJson("/api/orders", 200, "[]")`, `Network.block("analytics")` (Chrome/Edge). | |
+| Two users at once | `DriverManager.switchTo("approver")`, `inBrowser("approver", () -> ...)`; step `I switch to the browser "approver"`. | |
+| Tabs | `DriverManager.openTab("/reports")`, `switchToTab("Reports")`. | |
+| Shadow DOM | `shadow=app-shell >> user-menu >> button.sign-out` in page files and steps. | |
+
+The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=true` (unit tests, browser tests against a local site, SpotBugs, coverage). See `RELEASING.md` for versions and publishing, and `CHANGELOG.md` for what changed.
+
 ## Notes
 
 - Only one Allure adapter is active per run (TestNG by default, Cucumber with `-Pbdd`). Otherwise each scenario would be reported twice.
 - Chrome and Edge password-manager and breach-warning popups are disabled. They swallow clicks after a login.
-- Keep real secrets out of files: use `${env:APP_PASSWORD}` in features or pass `-Dapp.password=...`.
+- Keep real secrets out of files: use `${secret:app.password}` in features, `UI_APP_PASSWORD` in CI, or a secret store.
 
 ## Roadmap
 
@@ -292,5 +314,6 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 2. ~~Page YAML generator~~ (done)
 3. Fingerprint-based self-healing (score attributes, text and position instead of fixed fallbacks)
 4. ~~CI templates and Docker Grid~~ (done)
-5. API hooks for test data setup and teardown
+5. ~~API hooks for test data setup and teardown~~ (done)
 6. AI-assisted test generation from manual test cases
+7. Accessibility checks (axe-core), visual comparison, a Maven archetype for new projects

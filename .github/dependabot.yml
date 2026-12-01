@@ -1,0 +1,39 @@
+# Weekly update PRs for Maven dependencies, plugins and GitHub Actions.
+# Selenium, browsers and drivers move fast: staying current avoids CDP mismatches and broken drivers.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    groups:
+      selenium:
+        patterns: ["org.seleniumhq.selenium:*"]
+      jackson:
+        patterns: ["com.fasterxml.jackson*"]
+      reporting:
+        patterns: ["io.qameta.allure:*", "org.aspectj:*"]
+      bdd:
+        patterns: ["io.cucumber:*"]
+    ignore:
+      # Major upgrades change APIs used by every test project: do them deliberately, in a planned release.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # Test-runner image (docker/Dockerfile) and Selenium Grid images (docker/docker-compose.grid.yml).
+  # Keep the Grid tag on the same Selenium version as selenium.version in pom.xml.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
+    directory: /docker
+    schedule:
+      interval: weekly

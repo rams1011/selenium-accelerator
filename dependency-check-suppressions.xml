@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    False positives from the OWASP dependency check (mvn verify -Psecurity).
+    Each suppression needs a reason and, ideally, an expiry date so it is reviewed again:
+    <suppress until="2027-06-30Z">
+        <notes>Why this does not apply to us</notes>
+        <packageUrl regex="true">^pkg:maven/group/artifact@.*$</packageUrl>
+        <cve>CVE-0000-00000</cve>
+    </suppress>
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+</suppressions>

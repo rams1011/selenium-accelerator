@@ -99,6 +99,10 @@ public final class PageGenerator {
         }
         // Selenium's CDP version warnings are noise for a one-off scan.
         java.util.logging.Logger.getLogger("org.openqa.selenium").setLevel(java.util.logging.Level.SEVERE);
+        // SmartElement reports actions as Allure steps; outside a test there is no test case to attach them to.
+        if (org.slf4j.LoggerFactory.getLogger("io.qameta.allure") instanceof ch.qos.logback.classic.Logger allure) {
+            allure.setLevel(ch.qos.logback.classic.Level.OFF);
+        }
         // Must happen before ConfigManager is first touched.
         o.systemProperties.forEach(System::setProperty);
         if (System.getProperty("headless") == null) {
@@ -135,12 +139,13 @@ public final class PageGenerator {
                     Waits.clickable(LocatorParser.parse(action[1])).click();
                 } else {
                     System.out.println("Selecting '" + action[2] + "' in " + action[1]);
-                    org.openqa.selenium.support.ui.Select select =
-                            new org.openqa.selenium.support.ui.Select(Waits.visible(LocatorParser.parse(action[1])));
-                    String option = select.getOptions().stream().map(org.openqa.selenium.WebElement::getText)
-                            .filter(t -> t.contains(action[2])).findFirst()
-                            .orElseThrow(() -> new IllegalArgumentException("No option containing '" + action[2] + "' in " + action[1]));
-                    select.selectByVisibleText(option);
+                    // Options often arrive from an API after the select itself is shown: wait for a match.
+                    try {
+                        com.accelerator.core.SmartElement.of(action[1], LocatorParser.parse(action[1]))
+                                .selectContaining(action[2]);
+                    } catch (AssertionError e) {
+                        throw new IllegalArgumentException("No option containing '" + action[2] + "' in " + action[1]);
+                    }
                 }
                 Waits.pageReady();
                 waitUntilStable(driver);

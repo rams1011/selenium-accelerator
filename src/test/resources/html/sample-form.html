@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sample form</title></head>
+<body>
+<main>
+  <h1>Booking</h1>
+  <label>Traveller <input id="traveller" type="text"></label>
+  <label>Project <select id="project"><option value="">Choose</option></select></label>
+  <label>From city <input id="from-city" type="text"></label>
+  <label>To city <input id="to-city" type="text"></label>
+  <label>Depart on <input id="depart-on" type="date"></label>
+  <label>Hotel needed <input id="hotel-needed" type="checkbox" checked></label>
+  <label>Cab needed <input id="cab-needed" type="checkbox"></label>
+  <fieldset>
+    <legend>Class</legend>
+    <label><input type="radio" name="cls" id="cls-economy" value="economy"> Economy</label>
+    <label><input type="radio" name="cls" id="cls-business" value="business"> Business</label>
+  </fieldset>
+  <label>Notes <textarea id="notes">old note</textarea></label>
+  <button id="save" type="button">Save</button>
+</main>
+<script>
+  // Options arrive later, as they would from an API.
+  setTimeout(() => {
+    for (const [value, text] of [['ORB', 'Orbit (ORB-01)'], ['NOV', 'Nova (NOV-02)']]) {
+      document.getElementById('project').add(new Option(text, value));
+    }
+  }, 800);
+</script>
+</body>
+</html>

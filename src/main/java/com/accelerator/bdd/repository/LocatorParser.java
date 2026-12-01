@@ -10,6 +10,7 @@ import org.openqa.selenium.By;
  *   xpath=//button[1]      link=Sign out        partialLink=Sign
  *   class=btn              tag=h1               text=Submit         (exact visible text)
  *   contains=Welcome       (visible text contains)
+ *   shadow=app-shell >> user-menu >> button.sign-out   (CSS through shadow roots of web components)
  *   //div[@id='x']         (starts with / or ( -> xpath)
  *   button[type=submit]    (anything else -> css)
  * </pre>
@@ -26,7 +27,7 @@ public final class LocatorParser {
             return value.startsWith("//") || value.startsWith("(//");
         }
         return switch (value.substring(0, eq).trim().toLowerCase()) {
-            case "id", "name", "css", "xpath", "link", "partiallink", "class", "tag", "text", "contains" -> true;
+            case "id", "name", "css", "xpath", "link", "partiallink", "class", "tag", "text", "contains", "shadow" -> true;
             default -> false;
         };
     }
@@ -58,6 +59,9 @@ public final class LocatorParser {
                     // deepest element with exactly this text (so <li><button>X</button></li> gives the button)
                     return By.xpath("//*[normalize-space()=" + xpathLiteral(target)
                             + " and not(*[normalize-space()=" + xpathLiteral(target) + "])]");
+                case "shadow":
+                    // inside web components: shadow=host >> inner-host >> button
+                    return new ShadowBy(target);
                 case "contains":
                     return By.xpath("//*[contains(normalize-space(),"
                             + xpathLiteral(target) + ") and not(*[contains(normalize-space()," + xpathLiteral(target) + ")])]");

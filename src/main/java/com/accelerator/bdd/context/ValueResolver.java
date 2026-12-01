@@ -15,6 +15,8 @@ import java.util.regex.Pattern;
  *   ${orderId}              variable stored earlier with "I store ... as "orderId""
  *   ${config:base.url}      value from configuration
  *   ${env:USER_PASSWORD}    environment variable (keep secrets out of feature files)
+ *   ${secret:app.password}  from the secret stores in secrets.providers; masked in reports and logs
+ *   ${run.id}               the same id for the whole run, e.g. for naming and cleaning up test data
  *   ${random.email}         unique e-mail address
  *   ${random.uuid}          UUID
  *   ${random.alpha:8}       8 random letters
@@ -56,7 +58,15 @@ public final class ValueResolver {
             return required(ConfigManager.get(token.substring(7)), token);
         }
         if (token.startsWith("env:")) {
-            return required(System.getenv(token.substring(4)), token);
+            String value = required(System.getenv(token.substring(4)), token);
+            com.accelerator.secrets.SecretMasker.registerIfSecret(token, value);
+            return value;
+        }
+        if (token.startsWith("secret:")) {
+            return com.accelerator.secrets.Secrets.get(token.substring(7).trim());
+        }
+        if (token.equals("run.id")) {
+            return com.accelerator.data.RunContext.id();
         }
         switch (token) {
             case "random.email":

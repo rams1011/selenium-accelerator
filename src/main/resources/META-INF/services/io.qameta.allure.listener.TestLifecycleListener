@@ -1,2 +1,4 @@
 com.accelerator.listeners.AllureFailureEvidence
 com.accelerator.listeners.AllureRunInfo
+com.accelerator.listeners.AllureTestExtras
+com.accelerator.listeners.AllureSecretMasking

@@ -118,6 +118,7 @@ public class SmartElement {
 
     /** Type without logging the value (passwords, tokens). */
     public SmartElement typeSecret(String text) {
+        com.accelerator.secrets.SecretMasker.register(text);   // masked in reports and logs from now on
         return doType(text, "Type ***** into '" + name + "'");
     }
 

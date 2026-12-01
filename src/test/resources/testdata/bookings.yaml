@@ -1,0 +1,19 @@
+# Wide rows read better as YAML: one labelled value per line, related values grouped.
+# Columns match element names on the Sample Form page; "key" and "expected" match none and are ignored.
+- key: business-trip
+  traveller: Ravi Kumar
+  project: Nova
+  itinerary:
+    from city: Chennai
+    to city: Pune
+  departOn: "2026-12-14"
+  hotelNeeded: false
+  cabNeeded: yes
+  business: true
+  expected: saved
+- key: day-trip
+  traveller: Priya Nair
+  project: ORB
+  itinerary: { from city: Pune, to city: Mumbai }
+  cabNeeded: ""
+  expected: saved

@@ -1,0 +1,77 @@
+# Quality gate for changes to the accelerator itself: required check on pull requests.
+#   unit tests + browser tests against a local site (no outside network, no Grid)
+#   SpotBugs (high-priority bugs fail the build) and a JaCoCo coverage report
+# Weekly: OWASP dependency check (fails on CVSS >= 7). Set the NVD_API_KEY secret to make it fast.
+name: Framework checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+jobs:
+  checks:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: browser-actions/setup-chrome@v1
+      - name: Unit, browser and quality checks
+        run: mvn -B verify -Pframework,quality -Dheadless=true
+      - name: Test report
+        if: always()
+        uses: mikepenz/action-junit-report@v4
+        with:
+          report_paths: target/surefire-reports/TEST-*.xml
+          check_name: Framework tests
+      - name: Coverage and SpotBugs reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: framework-reports
+          path: |
+            target/site/jacoco
+            target/spotbugsXml.xml
+            target/run-summary.md
+          if-no-files-found: ignore
+
+  security:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Cache NVD data
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: nvd-${{ github.run_id }}
+          restore-keys: nvd-
+      - name: OWASP dependency check
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: mvn -B verify -Psecurity -DskipTests
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-check-report
+          path: target/dependency-check-report.*

@@ -5,7 +5,8 @@
 #   manual (Actions -> UI tests -> Run workflow) -> pick suite, browsers, environment, tags, threads
 #
 # Secrets (Settings -> Secrets and variables -> Actions), all optional:
-#   APP_PASSWORD   -> exposed to tests as UI_APP_PASSWORD (overrides app.password)
+#   APP_PASSWORD         -> exposed to tests as UI_APP_PASSWORD (overrides app.password)
+#   NOTIFY_WEBHOOK_URL   -> Slack or Teams webhook; each job posts its summary when tests fail or are flaky
 name: UI tests
 
 on:
@@ -64,6 +65,10 @@ jobs:
       UI_HEADLESS: "false"           # Grid nodes have a virtual display
       UI_ENV: ${{ inputs.environment }}
       UI_APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+      UI_NOTIFY_WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
+      UI_NOTIFY_TITLE: UI tests ${{ matrix.suite }} / ${{ matrix.browser }}
+      UI_REPORT_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      UI_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
       COMPOSE_FILE: docker/docker-compose.grid.yml
 
     steps:
@@ -114,6 +119,7 @@ jobs:
             target/cucumber-report.html
             target/logs
             target/grid.log
+            target/run-summary.*
           if-no-files-found: ignore
           retention-days: 14
 
@@ -138,8 +144,25 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Trend charts: keep the history folder of the previous report between runs (per branch).
+      - name: Restore Allure history
+        uses: actions/cache/restore@v4
+        with:
+          path: allure-history
+          key: allure-history-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: allure-history-${{ github.ref_name }}-
+
       - name: Generate Allure report
-        run: npx --yes allure-commandline@2.32.0 generate results/allure-results --clean -o allure-report
+        run: |
+          if [ -d allure-history ]; then cp -r allure-history results/allure-results/history; fi
+          npx --yes allure-commandline@2.32.0 generate results/allure-results --clean -o allure-report
+          rm -rf allure-history && cp -r allure-report/history allure-history
+
+      - name: Save Allure history
+        uses: actions/cache/save@v4
+        with:
+          path: allure-history
+          key: allure-history-${{ github.ref_name }}-${{ github.run_id }}
 
       - name: Upload Allure report
         uses: actions/upload-artifact@v4

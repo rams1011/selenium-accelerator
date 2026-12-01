@@ -7,6 +7,7 @@
         <classes>
             <class name="com.example.tests.LoginTest"/>
             <class name="com.example.tests.ComponentsTest"/>
+            <class name="com.example.tests.FormFillerTest"/>
         </classes>
     </test>
 </suite>

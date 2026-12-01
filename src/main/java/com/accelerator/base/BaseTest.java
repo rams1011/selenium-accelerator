@@ -23,7 +23,12 @@ public abstract class BaseTest {
 
     @AfterMethod(alwaysRun = true)
     public void tearDownBrowser() {
-        DriverManager.quit();
+        try {
+            // Undo the data this test created (Cleanup.register), newest first, while the browser is still open.
+            com.accelerator.data.Cleanup.runAll();
+        } finally {
+            DriverManager.quit();
+        }
     }
 
     protected WebDriver driver() {

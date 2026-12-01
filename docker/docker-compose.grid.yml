@@ -32,11 +32,13 @@ x-node: &node
     SE_VNC_NO_PASSWORD: "false"
     SE_SCREEN_WIDTH: "1920"
     SE_SCREEN_HEIGHT: "1080"
+    # Keep files the browser downloads, so tests can fetch them (Downloads.waitFor)
+    SE_NODE_ENABLE_MANAGED_DOWNLOADS: "true"
   restart: unless-stopped
 
 services:
   selenium-hub:
-    image: selenium/hub:${SELENIUM_TAG:-4.27.0-20241204}
+    image: selenium/hub:${SELENIUM_TAG:-4.54.0}
     container_name: selenium-hub
     ports:
       - "4442:4442"
@@ -54,15 +56,15 @@ services:
 
   chrome:
     <<: *node
-    image: selenium/node-chrome:${SELENIUM_TAG:-4.27.0-20241204}
+    image: selenium/node-chrome:${SELENIUM_TAG:-4.54.0}
 
   firefox:
     <<: *node
-    image: selenium/node-firefox:${SELENIUM_TAG:-4.27.0-20241204}
+    image: selenium/node-firefox:${SELENIUM_TAG:-4.54.0}
 
   edge:
     <<: *node
-    image: selenium/node-edge:${SELENIUM_TAG:-4.27.0-20241204}
+    image: selenium/node-edge:${SELENIUM_TAG:-4.54.0}
 
   # Runs the test suite against the Grid from inside the compose network.
   # Results land in ./target on the host (surefire, allure-results, cucumber reports).

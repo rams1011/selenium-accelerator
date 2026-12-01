@@ -45,6 +45,13 @@ public final class ConfigManager {
      * then default.properties. Environment variables are how CI passes secrets and settings.
      */
     public static String get(String key) {
+        String value = lookup(key);
+        // A value under a secret-looking key (app.password, api.token) is masked in reports and logs.
+        com.accelerator.secrets.SecretMasker.registerIfSecret(key, value);
+        return value;
+    }
+
+    private static String lookup(String key) {
         String sys = System.getProperty(key);
         if (sys != null && !sys.isBlank()) {
             return sys.trim();
@@ -55,6 +62,25 @@ public final class ConfigManager {
         }
         String value = PROPS.getProperty(key);
         return value == null ? null : value.trim();
+    }
+
+    /**
+     * Every key starting with {@code prefix} (prefix removed), from property files and -D system properties
+     * (later wins). Used for groups of settings such as {@code cap.*} browser capabilities.
+     */
+    public static java.util.Map<String, String> withPrefix(String prefix) {
+        java.util.Map<String, String> out = new java.util.TreeMap<>();
+        for (String k : PROPS.stringPropertyNames()) {
+            if (k.startsWith(prefix)) {
+                out.put(k.substring(prefix.length()), get(k));
+            }
+        }
+        for (String k : System.getProperties().stringPropertyNames()) {
+            if (k.startsWith(prefix)) {
+                out.put(k.substring(prefix.length()), get(k));
+            }
+        }
+        return out;
     }
 
     public static String envName(String key) {

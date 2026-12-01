@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Items</title></head>
+<body>
+<h1>Items</h1>
+<ul id="items"></ul>
+<p id="empty" hidden>No items</p>
+<p id="status"></p>
+<script>
+  fetch('/api/items').then(r => {
+    document.getElementById('status').textContent = 'HTTP ' + r.status;
+    return r.ok ? r.json() : [];
+  }).then(items => {
+    const list = document.getElementById('items');
+    items.forEach(i => { const li = document.createElement('li'); li.textContent = i.name; list.appendChild(li); });
+    document.getElementById('empty').hidden = items.length > 0;
+  });
+</script>
+</body>
+</html>

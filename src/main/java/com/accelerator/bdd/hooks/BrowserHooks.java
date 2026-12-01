@@ -21,6 +21,7 @@ public class BrowserHooks {
 
     @Before(order = 0)
     public void startBrowser(Scenario scenario) {
+        com.accelerator.reporting.TestLog.start(scenario.getName());   // per-scenario log for the report
         LOG.info("==== START  {} ====", scenario.getName());
         ScenarioContext.reset();
         DriverManager.start(scenario.getName());
@@ -40,11 +41,17 @@ public class BrowserHooks {
             byte[] png = ((TakesScreenshot) DriverManager.getDriver()).getScreenshotAs(OutputType.BYTES);
             scenario.attach(png, "image/png", "Failure screenshot");
             scenario.attach(DriverManager.getDriver().getCurrentUrl(), "text/plain", "URL");
-            scenario.attach(DriverManager.getDriver().getPageSource().getBytes(StandardCharsets.UTF_8),
+            scenario.attach(com.accelerator.reporting.ReportManager.maskedPageSource().getBytes(StandardCharsets.UTF_8),
                     "text/html", "Page source");
         } catch (Exception e) {
             LOG.warn("Could not capture failure evidence: {}", e.getMessage());
         }
+    }
+
+    /** Undo actions registered with {@link com.accelerator.data.Cleanup}, before the browser closes (higher order runs first). */
+    @After(order = 100)
+    public void cleanUpData() {
+        com.accelerator.data.Cleanup.runAll();
     }
 
     @After(order = 0)

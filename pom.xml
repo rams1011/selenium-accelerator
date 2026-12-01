@@ -8,20 +8,43 @@
     <artifactId>selenium-accelerator</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <name>Selenium UI Automation Accelerator</name>
+    <description>Selenium 4 framework for UI tests: YAML page objects, self-healing elements, Cucumber step library,
+        data-driven TestNG, page generator, Grid and Allure reporting.</description>
+
+    <!--
+        Releases are published to the team's Maven repository (Nexus, Artifactory, GitHub Packages,
+        Azure Artifacts). Set the URLs once in settings.xml or on the command line; credentials go in
+        settings.xml <server> entries with the ids below, never in this file. See RELEASING.md.
+    -->
+    <distributionManagement>
+        <repository>
+            <id>accelerator-releases</id>
+            <url>${release.repo.url}</url>
+        </repository>
+        <snapshotRepository>
+            <id>accelerator-snapshots</id>
+            <url>${snapshot.repo.url}</url>
+        </snapshotRepository>
+    </distributionManagement>
 
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <selenium.version>4.27.0</selenium.version>
-        <testng.version>7.10.2</testng.version>
+        <selenium.version>4.54.0</selenium.version>
+        <testng.version>7.12.0</testng.version>
         <allure.version>2.29.0</allure.version>
-        <aspectj.version>1.9.22.1</aspectj.version>
-        <jackson.version>2.18.2</jackson.version>
+        <aspectj.version>1.9.27</aspectj.version>
+        <jackson.version>2.23.0</jackson.version>
         <cucumber.version>7.20.1</cucumber.version>
         <poi.version>5.2.5</poi.version>
         <!-- Overridable from CLI: mvn test -Dsuite=testng.xml -->
         <suite>testng.xml</suite>
         <threads>4</threads>
+        <!-- Filled by JaCoCo in the quality profile; empty otherwise -->
+        <jacocoArgLine></jacocoArgLine>
+        <!-- Where releases go (mvn deploy -Prelease). Override with -Drelease.repo.url=... or in settings.xml. -->
+        <release.repo.url>https://repo.example.invalid/repository/maven-releases/</release.repo.url>
+        <snapshot.repo.url>https://repo.example.invalid/repository/maven-snapshots/</snapshot.repo.url>
     </properties>
 
     <dependencies>
@@ -124,14 +147,163 @@
                 </dependency>
             </dependencies>
         </profile>
+
+        <!-- The framework's own checks (unit tests + browser tests on a local site, no outside network): mvn verify -Pframework -Dheadless=true -->
+        <profile>
+            <id>framework</id>
+            <properties>
+                <suite>testng-framework.xml</suite>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>io.qameta.allure</groupId>
+                    <artifactId>allure-testng</artifactId>
+                    <version>${allure.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+
+        <!-- Quality gates for pull requests: mvn verify -Pframework,quality (coverage report + SpotBugs) -->
+        <profile>
+            <id>quality</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <version>0.8.13</version>
+                        <executions>
+                            <execution>
+                                <id>prepare-agent</id>
+                                <goals><goal>prepare-agent</goal></goals>
+                                <configuration>
+                                    <!-- surefire's argLine adds the AspectJ agent; keep both -->
+                                    <propertyName>jacocoArgLine</propertyName>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>report</id>
+                                <phase>verify</phase>
+                                <goals><goal>report</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>com.github.spotbugs</groupId>
+                        <artifactId>spotbugs-maven-plugin</artifactId>
+                        <version>4.9.3.0</version>
+                        <configuration>
+                            <effort>Max</effort>
+                            <threshold>High</threshold>
+                            <failOnError>true</failOnError>
+                            <excludeFilterFile>spotbugs-exclude.xml</excludeFilterFile>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <phase>verify</phase>
+                                <goals><goal>check</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- Known-vulnerability scan of all dependencies: mvn verify -Psecurity (first run downloads the NVD data) -->
+        <profile>
+            <id>security</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.owasp</groupId>
+                        <artifactId>dependency-check-maven</artifactId>
+                        <version>12.1.1</version>
+                        <configuration>
+                            <failBuildOnCVSS>7</failBuildOnCVSS>
+                            <formats><format>HTML</format><format>JSON</format></formats>
+                            <!-- An NVD API key makes the first download minutes instead of hours -->
+                            <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
+                            <suppressionFiles><suppressionFile>dependency-check-suppressions.xml</suppressionFile></suppressionFiles>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <phase>verify</phase>
+                                <goals><goal>check</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- Sources and Javadoc jars for a release: mvn deploy -Prelease -->
+        <profile>
+            <id>release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-source-plugin</artifactId>
+                        <version>3.3.1</version>
+                        <executions>
+                            <execution>
+                                <id>attach-sources</id>
+                                <goals><goal>jar-no-fork</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <version>3.11.2</version>
+                        <configuration>
+                            <doclint>none</doclint>
+                            <quiet>true</quiet>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>attach-javadocs</id>
+                                <goals><goal>jar</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
     </profiles>
 
     <build>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>enforce-build-tools</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <requireMavenVersion><version>[3.6.3,)</version></requireMavenVersion>
+                                <requireJavaVersion><version>[21,)</version></requireJavaVersion>
+                                <!-- Releases must not depend on moving targets -->
+                                <requireReleaseDeps>
+                                    <onlyWhenRelease>true</onlyWhenRelease>
+                                    <message>A release must not depend on SNAPSHOT versions.</message>
+                                </requireReleaseDeps>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
+                <configuration>
+                    <!-- Keeps parameter names, so @TestData columns are matched to test parameters by name. -->
+                    <parameters>true</parameters>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -142,6 +314,7 @@
                         <suiteXmlFile>${suite}</suiteXmlFile>
                     </suiteXmlFiles>
                     <argLine>
+                        @{jacocoArgLine}
                         -javaagent:"${settings.localRepository}/org/aspectj/aspectjweaver/${aspectj.version}/aspectjweaver-${aspectj.version}.jar"
                         -Djdk.net.unixdomain.tmpdir="${project.build.directory}"
                     </argLine>

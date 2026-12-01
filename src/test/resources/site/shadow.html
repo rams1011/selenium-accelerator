@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Shadow DOM</title></head>
+<body>
+<h1>Web components</h1>
+<app-shell></app-shell>
+<p id="result">nothing yet</p>
+<script>
+  class UserMenu extends HTMLElement {
+    connectedCallback() {
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = '<button class="sign-out">Sign out</button>';
+      root.querySelector('button').addEventListener('click',
+          () => document.getElementById('result').textContent = 'signed out from the shadow DOM');
+    }
+  }
+  class AppShell extends HTMLElement {
+    connectedCallback() {
+      this.attachShadow({ mode: 'open' }).innerHTML = '<header><user-menu></user-menu></header>';
+    }
+  }
+  customElements.define('user-menu', UserMenu);
+  customElements.define('app-shell', AppShell);
+</script>
+</body>
+</html>

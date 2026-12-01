@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Home</title></head>
+<body>
+<h1>Home</h1>
+<p id="who">Checking...</p>
+<button id="sign-out" type="button" hidden>Sign out</button>
+<a id="items-link" href="/items.html" target="_blank">Items (new tab)</a>
+<a id="download" href="/files/report.csv">Download report</a>
+<script>
+  // Remember something in storage too, as single-page apps do with tokens and preferences.
+  localStorage.setItem('theme', localStorage.getItem('theme') || 'dark');
+  fetch('/api/me').then(r => r.ok ? r.json() : null).then(me => {
+    document.getElementById('who').textContent = me ? 'Signed in as ' + me.user : 'Not signed in';
+    document.getElementById('sign-out').hidden = !me;
+  });
+</script>
+</body>
+</html>

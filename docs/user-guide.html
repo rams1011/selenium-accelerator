@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Selenium Accelerator Guide</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -103,6 +104,12 @@ svg .bt { fill: var(--bad); font-size: 11px; font-weight: 600; }
 .flow .st.hi { border-color: var(--accent); background: var(--accent-soft); }
 .flow .st.bad { border-color: var(--bad); }
 @media (max-width: 640px) { .flow .ar { display: none; } .flow .st { flex-basis: 100%; } }
+section > h4 { margin: 26px 0 8px; font: 600 15.5px var(--f-display); color: var(--fg); }
+.duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin: 16px 0; }
+.duo > div { min-width: 0; }
+.duo h4 { margin: 0 0 6px; font: 600 12px var(--f-display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.duo pre { margin: 0; }
+@media (max-width: 860px) { .duo { grid-template-columns: minmax(0, 1fr); } }
 
 /* Tree */
 .tree { font: 13px/1.7 var(--f-mono); }
@@ -116,7 +123,9 @@ th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--lin
 th { font: 600 11.5px var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
 tr:last-child td { border-bottom: 0; }
 td code { white-space: nowrap; }
-td.wrap code { white-space: normal; }
+td.wrap code, .tbl.prose td code { white-space: normal; overflow-wrap: anywhere; }
+.tbl.prose td:first-child { white-space: nowrap; width: 1%; }
+.tbl.prose td:not(:first-child) { width: 49%; }
 .grp td { background: var(--bg); font: 600 12px var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
 
 .search { display: flex; gap: 10px; align-items: center; margin: 16px 0 4px; }
@@ -150,6 +159,8 @@ td.wrap code { white-space: normal; }
     <li><a href="#config">Configuration</a></li>
     <li><a href="#pages">Page YAML files</a></li>
     <li><a href="#generator">Generating page files</a></li>
+    <li><a href="#gen-recipes">Generator recipes</a></li>
+    <li><a href="#gen-review">After generating</a></li>
     <li><a href="#elements">SmartElement and self-healing</a></li>
     <li><a href="#cucumber">Writing Cucumber tests</a></li>
     <li><a href="#steps">Step reference</a></li>
@@ -159,13 +170,14 @@ td.wrap code { white-space: normal; }
     <li><a href="#run">Running tests</a></li>
     <li><a href="#grid">Grid and CI</a></li>
     <li><a href="#reports">Reports and failures</a></li>
+    <li><a href="#production">Production features</a></li>
     <li><a href="#faq">Troubleshooting</a></li>
   </ol>
 </nav>
 
 <main>
 <header class="intro">
-  <div class="eyebrow">Developer guide · Java 21 · Selenium 4 · TestNG · Cucumber · Allure</div>
+  <div class="eyebrow">Developer guide &#xB7; Java 21 &#xB7; Selenium 4 &#xB7; TestNG &#xB7; Cucumber &#xB7; Allure</div>
   <h1>Selenium Accelerator</h1>
   <p class="lede">A reusable layer on top of Selenium for UI test projects. You describe pages once, in YAML, and write tests either as Cucumber features with a ready-made step library or as Java page objects with TestNG. Both styles share the same waits, retries, self-healing locators, test data, parallel browsers and Allure reporting.</p>
 </header>
@@ -182,14 +194,14 @@ td.wrap code { white-space: normal; }
         <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
         <marker id="ma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah-a"/></marker>
       </defs>
-      <text x="20" y="16" class="eb">LOW-CODE · CUCUMBER</text>
-      <text x="400" y="16" class="eb">CODE · TESTNG</text>
+      <text x="20" y="16" class="eb">LOW-CODE &#xB7; CUCUMBER</text>
+      <text x="400" y="16" class="eb">CODE &#xB7; TESTNG</text>
       <rect x="20" y="28" width="160" height="56" rx="8" class="bx"/>
       <text x="100" y="52" text-anchor="middle" class="t">features/*.feature</text>
       <text x="100" y="70" text-anchor="middle" class="s">Gherkin scenarios</text>
       <rect x="200" y="28" width="160" height="56" rx="8" class="bx-a"/>
       <text x="280" y="52" text-anchor="middle" class="t">pages/*.yaml</text>
-      <text x="280" y="70" text-anchor="middle" class="s">element names → locators</text>
+      <text x="280" y="70" text-anchor="middle" class="s">element names &#x2192; locators</text>
       <rect x="400" y="28" width="160" height="56" rx="8" class="bx"/>
       <text x="480" y="52" text-anchor="middle" class="t">Page objects</text>
       <text x="480" y="70" text-anchor="middle" class="s">extend BasePage</text>
@@ -198,15 +210,15 @@ td.wrap code { white-space: normal; }
       <text x="660" y="70" text-anchor="middle" class="s">extend BaseTest</text>
 
       <line x1="360" y1="56" x2="398" y2="56" class="ln-a" marker-end="url(#ma)"/>
-      <text x="380" y="100" text-anchor="middle" class="lbl">element("…")</text>
+      <text x="380" y="100" text-anchor="middle" class="lbl">element("&#x2026;")</text>
       <line x1="578" y1="56" x2="562" y2="56" class="ln" marker-end="url(#m)"/>
 
       <rect x="20" y="140" width="340" height="50" rx="8" class="bx"/>
       <text x="190" y="162" text-anchor="middle" class="t">Generic step library</text>
-      <text x="190" y="179" text-anchor="middle" class="s">com.accelerator.bdd · ScenarioContext · ${placeholders}</text>
+      <text x="190" y="179" text-anchor="middle" class="s">com.accelerator.bdd &#xB7; ScenarioContext &#xB7; ${placeholders}</text>
       <rect x="400" y="140" width="340" height="50" rx="8" class="bx"/>
-      <text x="570" y="162" text-anchor="middle" class="t">BasePage · BaseTest</text>
-      <text x="570" y="179" text-anchor="middle" class="s">navigation · frames · windows · browser per test</text>
+      <text x="570" y="162" text-anchor="middle" class="t">BasePage &#xB7; BaseTest</text>
+      <text x="570" y="179" text-anchor="middle" class="s">navigation &#xB7; frames &#xB7; windows &#xB7; browser per test</text>
 
       <line x1="100" y1="84" x2="100" y2="138" class="ln" marker-end="url(#m)"/>
       <text x="108" y="116" class="lbl">steps</text>
@@ -215,28 +227,28 @@ td.wrap code { white-space: normal; }
       <line x1="480" y1="84" x2="480" y2="138" class="ln" marker-end="url(#m)"/>
 
       <rect x="20" y="236" width="720" height="92" rx="10" class="bx-band"/>
-      <text x="34" y="254" class="eb">SHARED ENGINE · com.accelerator</text>
+      <text x="34" y="254" class="eb">SHARED ENGINE &#xB7; com.accelerator</text>
       <line x1="190" y1="190" x2="190" y2="234" class="ln" marker-end="url(#m)"/>
       <line x1="570" y1="190" x2="570" y2="234" class="ln" marker-end="url(#m)"/>
 
       <g>
-        <rect x="31" y="266" width="108" height="48" rx="6" class="bx-a"/><text x="85" y="286" text-anchor="middle" class="t">SmartElement</text><text x="85" y="303" text-anchor="middle" class="s">wait · retry · heal</text>
+        <rect x="31" y="266" width="108" height="48" rx="6" class="bx-a"/><text x="85" y="286" text-anchor="middle" class="t">SmartElement</text><text x="85" y="303" text-anchor="middle" class="s">wait &#xB7; retry &#xB7; heal</text>
         <rect x="149" y="266" width="108" height="48" rx="6" class="bx"/><text x="203" y="286" text-anchor="middle" class="t">Verify</text><text x="203" y="303" text-anchor="middle" class="s">retrying checks</text>
         <rect x="267" y="266" width="108" height="48" rx="6" class="bx"/><text x="321" y="286" text-anchor="middle" class="t">Waits</text><text x="321" y="303" text-anchor="middle" class="s">explicit waits</text>
-        <rect x="385" y="266" width="108" height="48" rx="6" class="bx"/><text x="439" y="286" text-anchor="middle" class="t">DataSource</text><text x="439" y="303" text-anchor="middle" class="s">CSV · Excel · JSON</text>
+        <rect x="385" y="266" width="108" height="48" rx="6" class="bx"/><text x="439" y="286" text-anchor="middle" class="t">DataSource</text><text x="439" y="303" text-anchor="middle" class="s">CSV &#xB7; Excel &#xB7; JSON</text>
         <rect x="503" y="266" width="108" height="48" rx="6" class="bx"/><text x="557" y="286" text-anchor="middle" class="t">ConfigManager</text><text x="557" y="303" text-anchor="middle" class="s">layered settings</text>
         <rect x="621" y="266" width="108" height="48" rx="6" class="bx"/><text x="675" y="286" text-anchor="middle" class="t">DriverManager</text><text x="675" y="303" text-anchor="middle" class="s">browser per thread</text>
       </g>
 
       <rect x="20" y="370" width="220" height="48" rx="8" class="bx"/>
       <text x="130" y="390" text-anchor="middle" class="t">Local browser</text>
-      <text x="130" y="407" text-anchor="middle" class="s">Chrome · Firefox · Edge</text>
+      <text x="130" y="407" text-anchor="middle" class="s">Chrome &#xB7; Firefox &#xB7; Edge</text>
       <rect x="270" y="370" width="220" height="48" rx="8" class="bx"/>
       <text x="380" y="390" text-anchor="middle" class="t">Selenium Grid</text>
       <text x="380" y="407" text-anchor="middle" class="s">docker-compose.grid.yml</text>
       <rect x="520" y="370" width="220" height="48" rx="8" class="bx"/>
       <text x="630" y="390" text-anchor="middle" class="t">Allure report</text>
-      <text x="630" y="407" text-anchor="middle" class="s">steps · screenshots · self-heal flags</text>
+      <text x="630" y="407" text-anchor="middle" class="s">steps &#xB7; screenshots &#xB7; self-heal flags</text>
       <line x1="130" y1="328" x2="130" y2="368" class="ln" marker-end="url(#m)"/>
       <text x="138" y="352" class="lbl">grid.url empty</text>
       <line x1="380" y1="328" x2="380" y2="368" class="ln" marker-end="url(#m)"/>
@@ -245,7 +257,7 @@ td.wrap code { white-space: normal; }
       <text x="638" y="352" class="lbl">every action is a step</text>
     </svg>
     </div>
-    <figcaption>One page YAML file serves both styles. The step library looks elements up by name, and page objects call <code>element("…")</code> on the same file. Everything below the dashed line is shared, so a wait, retry or fallback behaves the same in a feature and in a TestNG test.</figcaption>
+    <figcaption>One page YAML file serves both styles. The step library looks elements up by name, and page objects call <code>element("&#x2026;")</code> on the same file. Everything below the dashed line is shared, so a wait, retry or fallback behaves the same in a feature and in a TestNG test.</figcaption>
   </figure>
 
   <div class="pair">
@@ -291,20 +303,20 @@ mvn install -DskipTests</code></pre></div></li>
 
   <h3>Project layout</h3>
 <pre class="tree"><code><span class="d">my-app-ui-tests/</span>
-├─ pom.xml                       <span class="note">accelerator dependency, Allure adapter, surefire</span>
-├─ testng.xml / testng-bdd.xml   <span class="note">suites, parallel thread counts</span>
-├─ generate-page.ps1             <span class="note">writes pages/&lt;name&gt;.yaml from a live page</span>
-└─ src/test/
-   ├─ <span class="d">java/com/myapp/</span>
-   │  ├─ pages/                  <span class="note">page objects (extend BasePage)</span>
-   │  ├─ tests/                  <span class="note">TestNG tests (extend BaseTest)</span>
-   │  ├─ steps/                  <span class="note">business steps (extend StepSupport)</span>
-   │  └─ runners/CucumberRunner  <span class="note">glue: com.accelerator.bdd + com.myapp.steps</span>
-   └─ <span class="d">resources/</span>
-      ├─ config/default.properties, qa.properties
-      ├─ features/*.feature
-      ├─ pages/*.yaml, common.yaml   <span class="note">object repository, one file per page</span>
-      └─ testdata/*.csv|xlsx|json|yaml</code></pre>
+&#x251C;&#x2500; pom.xml                       <span class="note">accelerator dependency, Allure adapter, surefire</span>
+&#x251C;&#x2500; testng.xml / testng-bdd.xml   <span class="note">suites, parallel thread counts</span>
+&#x251C;&#x2500; generate-page.ps1             <span class="note">writes pages/&lt;name&gt;.yaml from a live page</span>
+&#x2514;&#x2500; src/test/
+   &#x251C;&#x2500; <span class="d">java/com/myapp/</span>
+   &#x2502;  &#x251C;&#x2500; pages/                  <span class="note">page objects (extend BasePage)</span>
+   &#x2502;  &#x251C;&#x2500; tests/                  <span class="note">TestNG tests (extend BaseTest)</span>
+   &#x2502;  &#x251C;&#x2500; steps/                  <span class="note">business steps (extend StepSupport)</span>
+   &#x2502;  &#x2514;&#x2500; runners/CucumberRunner  <span class="note">glue: com.accelerator.bdd + com.myapp.steps</span>
+   &#x2514;&#x2500; <span class="d">resources/</span>
+      &#x251C;&#x2500; config/default.properties, qa.properties
+      &#x251C;&#x2500; features/*.feature
+      &#x251C;&#x2500; pages/*.yaml, common.yaml   <span class="note">object repository, one file per page</span>
+      &#x2514;&#x2500; testdata/*.csv|xlsx|json|yaml</code></pre>
 </section>
 
 <!-- ============================================================ CONFIG -->
@@ -319,13 +331,13 @@ mvn install -DskipTests</code></pre></div></li>
     <div class="layer" role="listitem"><span class="n">2</span><span class="what">Project defaults<small>your test project</small></span><code>config/default.properties</code></div>
     <div class="layer" role="listitem"><span class="n">1</span><span class="what">Framework defaults<small>shipped inside the accelerator jar</small></span><code>accelerator-defaults.properties</code></div>
   </div>
-  <div class="stack-note"><span>↑ higher layers override lower ones</span></div>
+  <div class="stack-note"><span>&#x2191; higher layers override lower ones</span></div>
 
   <h3>Settings you will use</h3>
   <div class="tbl"><table>
     <thead><tr><th>Key</th><th>Default</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td><code>base.url</code></td><td>—</td><td>Root of the app. Page <code>url</code> values are appended to it.</td></tr>
+      <tr><td><code>base.url</code></td><td>&#x2014;</td><td>Root of the app. Page <code>url</code> values are appended to it.</td></tr>
       <tr><td><code>browser</code></td><td><code>chrome</code></td><td><code>chrome</code>, <code>firefox</code> or <code>edge</code>.</td></tr>
       <tr><td><code>headless</code></td><td><code>false</code></td><td>Run without a visible window.</td></tr>
       <tr><td><code>grid.url</code></td><td>empty</td><td>Empty runs a local browser. A URL runs on that Selenium Grid.</td></tr>
@@ -336,7 +348,7 @@ mvn install -DskipTests</code></pre></div></li>
       <tr><td><code>threads</code></td><td>suite file</td><td>Number of parallel browsers.</td></tr>
       <tr><td><code>screenshot.each.step</code></td><td><code>false</code></td><td>Screenshot after every action, not only on failure.</td></tr>
       <tr><td><code>highlight.elements</code></td><td><code>false</code></td><td>Outline each element in red before acting on it, for debugging.</td></tr>
-      <tr><td><code>window.width</code> / <code>window.height</code></td><td>1920 × 1080</td><td>Browser window size.</td></tr>
+      <tr><td><code>window.width</code> / <code>window.height</code></td><td>1920 &#xD7; 1080</td><td>Browser window size.</td></tr>
     </tbody>
   </table></div>
   <div class="callout warn">Keep real passwords out of property files. Use <code>${env:APP_PASSWORD}</code> in a feature, or set <code>UI_APP_PASSWORD</code> from a CI secret and read <code>app.password</code>.</div>
@@ -345,7 +357,7 @@ mvn install -DskipTests</code></pre></div></li>
 <!-- ============================================================ PAGES -->
 <section id="pages">
   <h2>Page YAML files</h2>
-  <p>The object repository is one YAML file per page in <code>src/test/resources/pages/</code>. Tests refer to elements by name only, so when the UI changes you fix one line in one file. The file name is the page name in lower case with dashes: <code>"Secure Area"</code> → <code>secure-area.yaml</code>.</p>
+  <p>The object repository is one YAML file per page in <code>src/test/resources/pages/</code>. Tests refer to elements by name only, so when the UI changes you fix one line in one file. The file name is the page name in lower case with dashes: <code>"Secure Area"</code> &#x2192; <code>secure-area.yaml</code>.</p>
 
 <pre><code><span class="c"># pages/login.yaml</span>
 <span class="k">url:</span> /login                     <span class="c"># optional; used by "I am on the ... page" and page.open()</span>
@@ -367,40 +379,221 @@ mvn install -DskipTests</code></pre></div></li>
       <tr><td><code>css=</code> <code>xpath=</code></td><td><code>css=.btn-primary</code></td><td>CSS or XPath.</td></tr>
       <tr><td><code>link=</code> <code>partialLink=</code></td><td><code>link=Sign out</code></td><td>Links by their text.</td></tr>
       <tr><td><code>text=</code> <code>contains=</code></td><td><code>text=Login</code></td><td>The deepest element with exactly, or containing, that visible text.</td></tr>
-      <tr><td>bare value</td><td><code>//button[1]</code> · <code>#main</code></td><td>Starts with <code>/</code> → XPath, otherwise CSS.</td></tr>
+      <tr><td>bare value</td><td><code>//button[1]</code> &#xB7; <code>#main</code></td><td>Starts with <code>/</code> &#x2192; XPath, otherwise CSS.</td></tr>
     </tbody>
   </table></div>
 
-  <h3>How a name is found</h3>
-  <div class="flow" aria-label="Element lookup order">
-    <div class="st hi"><b>1 · Current page</b><span>the page set by "I am on…" or by <code>pageFile()</code></span></div>
-    <div class="ar" aria-hidden="true">→</div>
-    <div class="st"><b>2 · common.yaml</b><span>shared header, menu and footer</span></div>
-    <div class="ar" aria-hidden="true">→</div>
-    <div class="st"><b>3 · Inline locator</b><span>steps only: <code>"css=.btn-primary"</code></span></div>
-    <div class="ar" aria-hidden="true">→</div>
-    <div class="st bad"><b>Not found</b><span>the error lists every name the page defines</span></div>
+  <h3 id="names">How tests use the names</h3>
+  <p>Feature files and Java page objects read the same YAML files, through the same class, <code>ObjectRepository</code>. Neither contains a locator: each refers to an element by its name, and the name is turned into a <code>SmartElement</code> (primary locator plus fallbacks) when the test needs it.</p>
+
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 760 300" role="img" aria-label="One page file, pages/login.yaml, is read by ObjectRepository. Cucumber steps reach it through ScenarioContext, using the page set by a step. Page objects reach it through BasePage.element, using the page named by pageFile. fillFrom matches data columns to the same names. All three produce a SmartElement with the primary locator and fallbacks.">
+      <defs><marker id="m8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+      <marker id="m8a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah-a"/></marker></defs>
+      <text x="20" y="16" class="eb">TEST CODE</text>
+      <rect x="20" y="26" width="220" height="70" rx="8" class="bx"/>
+      <text x="34" y="48" class="t">Feature file</text>
+      <text x="34" y="66" class="s">I click "Login button"</text>
+      <text x="34" y="84" class="s">page set by I am on the "Login" page</text>
+      <rect x="20" y="114" width="220" height="70" rx="8" class="bx"/>
+      <text x="34" y="136" class="t">Page object</text>
+      <text x="34" y="154" class="s">element("Login button")</text>
+      <text x="34" y="172" class="s">page set by pageFile() = "Login"</text>
+      <rect x="20" y="202" width="220" height="70" rx="8" class="bx"/>
+      <text x="34" y="224" class="t">Data row</text>
+      <text x="34" y="242" class="s">page.fillFrom(row)</text>
+      <text x="34" y="260" class="s">column "username" = "Username"</text>
+
+      <rect x="290" y="26" width="170" height="70" rx="8" class="bx"/>
+      <text x="375" y="52" text-anchor="middle" class="t">ScenarioContext</text>
+      <text x="375" y="70" text-anchor="middle" class="s">current page, variables,</text>
+      <text x="375" y="86" text-anchor="middle" class="s">cache per scenario</text>
+      <rect x="290" y="114" width="170" height="158" rx="8" class="bx-a"/>
+      <text x="375" y="140" text-anchor="middle" class="t">ObjectRepository</text>
+      <text x="375" y="162" text-anchor="middle" class="s">"Login" &#x2192; pages/login.yaml</text>
+      <text x="375" y="180" text-anchor="middle" class="s">read once, cached</text>
+      <text x="375" y="204" text-anchor="middle" class="s">1 the page</text>
+      <text x="375" y="222" text-anchor="middle" class="s">2 common.yaml</text>
+      <text x="375" y="240" text-anchor="middle" class="s">"Page &gt; Name": another page</text>
+      <text x="375" y="258" text-anchor="middle" class="s">fills ${placeholders}</text>
+
+      <line x1="240" y1="61" x2="288" y2="61" class="ln" marker-end="url(#m8)"/>
+      <line x1="375" y1="96" x2="375" y2="112" class="ln" marker-end="url(#m8)"/>
+      <line x1="240" y1="149" x2="288" y2="149" class="ln" marker-end="url(#m8)"/>
+      <line x1="240" y1="237" x2="288" y2="237" class="ln" marker-end="url(#m8)"/>
+
+      <rect x="530" y="114" width="210" height="100" rx="8" class="bx"/>
+      <text x="635" y="140" text-anchor="middle" class="t">SmartElement</text>
+      <text x="635" y="160" text-anchor="middle" class="s">"Login button"</text>
+      <text x="635" y="178" text-anchor="middle" class="s">css=button[type='submit']</text>
+      <text x="635" y="196" text-anchor="middle" class="s">fallback: text=Login</text>
+      <line x1="460" y1="164" x2="528" y2="164" class="ln-a" marker-end="url(#m8a)"/>
+      <text x="635" y="240" text-anchor="middle" class="lbl">waits, retries, self-heals,</text>
+      <text x="635" y="256" text-anchor="middle" class="lbl">reports "Click 'Login button'"</text>
+    </svg>
+    </div>
+    <figcaption>The only difference between the two styles is how the page is chosen: a Cucumber step sets the scenario's current page, and a page object names its file in <code>pageFile()</code>.</figcaption>
+  </figure>
+
+  <h4>The same test, both ways</h4>
+  <div class="duo">
+    <div>
+      <h4>Cucumber</h4>
+<pre><code><span class="k">Given</span> I am on the "Login" page
+<span class="k">When</span> I enter "tomsmith" into "Username"
+<span class="k">And</span> I enter the secret "${password}" into "Password"
+<span class="k">And</span> I click "Login button"
+<span class="k">Then</span> "Message" should contain the text "logged in"</code></pre>
+    </div>
+    <div>
+      <h4>Java page object and test</h4>
+<pre><code>public class LoginPage extends BasePage {
+    private final SmartElement username = element("Username");
+    private final SmartElement password = element("Password");
+    private final SmartElement login    = element("Login button");
+    private final SmartElement message  = element("Message");
+
+    @Override protected String pageFile() { return "Login"; }
+
+    public LoginPage loginAs(String user, String pwd) {
+        username.type(user);
+        password.typeSecret(pwd);
+        login.click();
+        return this;
+    }
+    public String message() { return message.getText(); }
+}
+
+<span class="c">// test</span>
+LoginPage page = new LoginPage().&lt;LoginPage&gt;open()
+        .loginAs("tomsmith", password);
+Verify.contains("Message", page::message, "logged in");</code></pre>
+    </div>
   </div>
-  <p>To use an element from another page without switching to it, write <code>"Checkout &gt; Pay button"</code>.</p>
+
+  <h4>Step by step</h4>
+  <div class="tbl prose"><table>
+    <thead><tr><th></th><th>Cucumber</th><th>Java page object</th></tr></thead>
+    <tbody>
+      <tr><td><b>Which file</b></td><td><code>Given I am on the "Login" page</code> opens the page's <code>url</code> and makes it the current page. <code>I am working on the "&#x2026;" page</code> switches without opening (for a dialog, or after a click that changed the page). <code>Then I should be on the "&#x2026;" page</code> switches and checks the URL.</td><td><code>pageFile()</code> returns <code>"Login"</code>. <code>open()</code> goes to the file's <code>url</code>; override <code>path()</code> for a page that has none.</td></tr>
+      <tr><td><b>Name to file</b></td><td colspan="2">The page name in lower case with dashes: "Login" &#x2192; <code>pages/login.yaml</code>, "New Request" &#x2192; <code>pages/new-request.yaml</code>. Each file is read once per run.</td></tr>
+      <tr><td><b>Lookup order</b></td><td colspan="2">1. the current page (Cucumber) or <code>pageFile()</code> (Java) &#xB7; 2. <code>pages/common.yaml</code> &#xB7; a name on both wins on the page. <code>"Approvals &gt; Comment"</code> looks only on another page, in both styles.</td></tr>
+      <tr><td><b>Inline locator</b></td><td><code>I click "css=.btn-primary"</code> works when no element has that name. Handy while exploring; put it in the YAML file before committing.</td><td>Not through <code>element()</code>. For a one-off, <code>SmartElement.of("Name", By.cssSelector(".btn-primary"))</code>.</td></tr>
+      <tr><td><b>When it is resolved</b></td><td>Each time a step uses it. The element is cached for the scenario, so a fallback that worked once is used for the rest of the scenario.</td><td>When <code>element()</code> is called: for fields, when the page object is created. The <code>SmartElement</code> lives as long as the page object.</td></tr>
+      <tr><td><b>Placeholders</b></td><td><code>${requestNo}</code> in a locator comes from scenario variables, e.g. stored with <code>I store the text of "&#x2026;" as "requestNo"</code>.</td><td>Passed as name/value pairs: <code>element("Request in inbox", "requestNo", no)</code>. Call it in a method, not as a field, because the value changes per call.</td></tr>
+      <tr><td><b>Wrong name</b></td><td>The step fails when it runs: <code>Element 'Login btn' is not defined on page 'Login'. Known elements: [&#x2026;]</code>. With no page set, the error says to start with <code>Given I am on the "&lt;page&gt;" page</code>.</td><td>The page object fails as soon as it is created: <code>Element 'Login btn' is not defined in pages/login.yaml or pages/common.yaml. Known elements: [&#x2026;]</code>. A renamed element breaks every test that uses the page at once, not halfway through one.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Patterns for page objects</h4>
+<pre><code>public class ApprovalsPage extends TravelDeskPage&lt;ApprovalsPage&gt; {
+
+    <span class="c">// Fixed elements: fields, checked when the page object is created.</span>
+    private final SmartElement comment = element("Comment");
+
+    @Override protected String pageFile() { return "Approvals"; }
+
+    <span class="c">// A locator with ${requestNo}: build it per call, with the value.</span>
+    <span class="c">//   Request in inbox: "xpath=//div[contains(@class,'list-item')][.//span[... normalize-space()='${requestNo}']]"</span>
+    private SmartElement inboxItem(String requestNo) {
+        return element("Request in inbox", "requestNo", requestNo);
+    }
+
+    <span class="c">// A family of names: "Approve button", "Send back button", "Reject button".</span>
+    private SmartElement decisionButton(Decision decision) {
+        return element(decision.label + " button");
+    }
+
+    <span class="c">// Shared elements come from common.yaml with no extra code.</span>
+    <span class="c">//   private final SmartElement signedInAs = element("Signed in as dropdown");   (in TravelDeskPage)</span>
+}</code></pre>
+  <ul>
+    <li><b>Keep names in the page object.</b> Tests call business methods such as <code>decide(APPROVE, "ok")</code> and never pass element names, so a rename is one change in YAML and one in the page object.</li>
+    <li><b>A shared base page</b> (TravelDesk's <code>TravelDeskPage</code>) can declare the <code>common.yaml</code> elements once, such as the user switcher and the side menu, for every page.</li>
+    <li><b>Whole forms</b>: <code>fillFrom(row)</code> matches data columns to element names, so a long form needs no field per input. See <a href="#forms">Forms with many fields</a>.</li>
+    <li><b>Mixing styles</b> is fine. A Cucumber step definition of your own can use a page object, and both read the same file, so they never disagree about a locator.</li>
+  </ul>
 </section>
 
 <!-- ============================================================ GENERATOR -->
 <section id="generator">
   <h2>Generating page files</h2>
-  <p>You rarely write a page file by hand. The generator opens the page in a real browser, finds what a test would touch, names each element, and writes the YAML.</p>
-<pre><code>.\generate-page.ps1 --url /login --name Login</code></pre>
+  <p>You rarely write a page file by hand. The generator opens the page in a real browser, finds what a test would touch, gives each element a readable name, checks its locators and writes <code>src/test/resources/pages/&lt;name&gt;.yaml</code>. The same file then serves Cucumber steps and page objects.</p>
 
+  <figure>
+    <video controls preload="metadata" src="page-generator-traveldesk.mp4" style="display:block;width:100%;height:auto;border-radius:6px;background:#000" aria-label="Walkthrough of generating the TravelDesk New Request page file"></video>
+    <figcaption>Walkthrough (2&frac12; min, captions, no audio): generating <code>new-request.yaml</code> for TravelDesk. The first run scans the Trip and business case step; a second run with <code>--click "text=Next" --merge</code> adds the Itinerary and flights step. Screens and output come from real generator runs.</figcaption>
+  </figure>
+
+  <h3>Before the first run</h3>
+  <ul>
+    <li>Run it from the test project's folder (the one with <code>pom.xml</code>). The script compiles the project once and caches the classpath, so later runs start quickly.</li>
+    <li>Set <code>base.url</code> in <code>config/default.properties</code>. A relative <code>--url</code> such as <code>/login</code> is appended to it. A full URL also works.</li>
+    <li>The browser runs headless unless you pass <code>--interactive</code> or <code>-Dheadless=false</code>. Any setting can be overridden: <code>-Denv=qa -Dbrowser=edge</code>.</li>
+    <li><code>--name</code> is the page name used in steps. The file name is that name in lower case with dashes: <code>--name "Secure Area"</code> &rarr; <code>secure-area.yaml</code>.</li>
+  </ul>
+
+  <h3>Your first page</h3>
+<pre><code>.\generate-page.ps1 --url /login --name Login</code></pre>
+<pre><code>Opening https://the-internet.herokuapp.com/login
+
+Element             Kind        Quality  Primary locator (+fallbacks)
+--------------------------------------------------------------------------
+Login Page heading  heading     good     text=Login Page  (+1)
+Username            field       strong   id=username  (+2)
+Password            field       strong   id=password  (+2)
+Login button        button      good     text=Login  (+2)
+
+4 element(s), 4 with fallback locators, 0 position-based (REVIEW).
+Written: D:\code\my-app-ui-tests\src\test\resources\pages\login.yaml
+Use it in a feature with:  Given I am on the "Login" page</code></pre>
+  <div class="tbl"><table>
+    <thead><tr><th>Column</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>Element</td><td>The name tests will use. Rename it freely in the file.</td></tr>
+      <tr><td>Kind</td><td>field, button, link, tab, dropdown, checkbox, radio, file input, table, heading or message.</td></tr>
+      <tr><td>Quality</td><td>Of the primary locator. <b>strong</b>: test id, id or name. <b>good</b>: label, aria-label, text or placeholder. <b>weak</b>: position only, marked <code># REVIEW</code> in the file.</td></tr>
+      <tr><td>(+n)</td><td>Number of fallback locators, used by self-healing if the primary breaks.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>How one run works</h3>
   <div class="flow" aria-label="Generator pipeline">
-    <div class="st"><b>Open</b><span>the URL; optional <code>--click</code>, <code>--select</code>, <code>--interactive</code> to reach a state</span></div>
-    <div class="ar" aria-hidden="true">→</div>
-    <div class="st"><b>Scan</b><span>fields, buttons, links, tables, headings, message areas</span></div>
-    <div class="ar" aria-hidden="true">→</div>
-    <div class="st"><b>Rank</b><span>up to 3 locators per element, each a different strategy</span></div>
-    <div class="ar" aria-hidden="true">→</div>
-    <div class="st"><b>Check twice</b><span>in the browser and with the accelerator's parser; must match exactly one element</span></div>
-    <div class="ar" aria-hidden="true">→</div>
-    <div class="st hi"><b>Write</b><span><code>pages/login.yaml</code>; <code>--merge</code> keeps your renames</span></div>
+    <div class="st"><b>Open</b><span><code>--url</code>; with <code>--interactive</code>, wait for you to press Enter</span></div>
+    <div class="ar" aria-hidden="true">&rarr;</div>
+    <div class="st"><b>Settle</b><span>wait until the page stops changing; <code>--wait-for</code> an element</span></div>
+    <div class="ar" aria-hidden="true">&rarr;</div>
+    <div class="st"><b>Act</b><span>each <code>--select</code> and <code>--click</code> in order, settling after each</span></div>
+    <div class="ar" aria-hidden="true">&rarr;</div>
+    <div class="st"><b>Scan</b><span>visible elements, inside <code>--scope</code>, of the <code>--include</code> kinds</span></div>
+    <div class="ar" aria-hidden="true">&rarr;</div>
+    <div class="st"><b>Check</b><span>each locator must match exactly one element, or it is dropped</span></div>
+    <div class="ar" aria-hidden="true">&rarr;</div>
+    <div class="st hi"><b>Write</b><span>new file, <code>--merge</code>, <code>--force</code> or <code>--print</code></span></div>
   </div>
+  <p><b>Settling</b> matters for single-page apps. The page is "loaded" long before the API data arrives, so after opening and after every click the generator counts the page's elements and the length of its text. It scans once both have stayed the same for about a second, waiting at most 15 seconds.</p>
+
+  <h3>What gets captured, and how it is named</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Kind</th><th>Found from</th><th>Name example</th></tr></thead>
+    <tbody>
+      <tr><td>field</td><td>inputs, textareas, editable areas</td><td><code>Email</code> (fields get no suffix)</td></tr>
+      <tr><td>dropdown</td><td><code>select</code>, <code>role=combobox</code></td><td><code>Country dropdown</code></td></tr>
+      <tr><td>checkbox &middot; radio</td><td>inputs, <code>role=checkbox</code>, <code>role=switch</code></td><td><code>Remember me checkbox</code></td></tr>
+      <tr><td>file input</td><td><code>input[type=file]</code></td><td><code>Attachment file input</code></td></tr>
+      <tr><td>button &middot; link &middot; tab</td><td>buttons, links, <code>role=button</code>, <code>role=menuitem</code>, <code>role=tab</code></td><td><code>Submit button</code>, <code>Help link</code>, <code>Billing tab</code></td></tr>
+      <tr><td>table</td><td><code>table</code>, <code>role=grid</code></td><td><code>Users table</code></td></tr>
+      <tr><td>heading</td><td><code>h1</code> to <code>h3</code></td><td><code>My trips heading</code></td></tr>
+      <tr><td>message</td><td>flash, toast, error, result areas, <code>role=alert</code>, <code>aria-live</code></td><td><code>Result message</code></td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>Names</b> come from, in order: the label, aria-label, placeholder, button or link text, then the id or name attribute. Two elements with the same name become <code>Save button</code> and <code>Save button 2</code>.</li>
+    <li><b>Hidden elements are skipped</b>, so content behind a closed tab, dialog or menu isn't captured until you open it with <code>--click</code>. Message areas are the exception: they are captured while still empty or hidden, because they fill in after an action.</li>
+    <li><b>Repeated records are skipped.</b> Rows, cards and list items whose text holds a number (<code>TR-2026-50059 &middot; Hotel</code>) are data. You add a placeholder locator for them yourself (see <a href="#gen-review">After generating</a>).</li>
+    <li>At most 150 elements are written (<code>--max</code> changes it).</li>
+  </ul>
 
   <h3>Locator ranking, most stable first</h3>
   <figure>
@@ -412,31 +605,207 @@ mvn install -DskipTests</code></pre></div></li>
       <text x="740" y="14" text-anchor="end" class="s">last resort</text>
       <g>
         <circle cx="40" cy="24" r="6" class="bx-a"/><text x="40" y="54" text-anchor="middle" class="t">test id</text><text x="40" y="70" text-anchor="middle" class="s">data-testid</text>
-        <circle cx="150" cy="24" r="6" class="bx-a"/><text x="150" y="54" text-anchor="middle" class="t">id · name</text><text x="150" y="70" text-anchor="middle" class="s">stable ids only</text>
-        <circle cx="260" cy="24" r="6" class="bx-a"/><text x="260" y="54" text-anchor="middle" class="t">label</text><text x="260" y="70" text-anchor="middle" class="s">for= · aria-label</text>
-        <circle cx="370" cy="24" r="6" class="bx"/><text x="370" y="54" text-anchor="middle" class="t">text</text><text x="370" y="70" text-anchor="middle" class="s">visible · placeholder</text>
-        <circle cx="480" cy="24" r="6" class="bx"/><text x="480" y="54" text-anchor="middle" class="t">CSS</text><text x="480" y="70" text-anchor="middle" class="s">scoped · class</text>
+        <circle cx="150" cy="24" r="6" class="bx-a"/><text x="150" y="54" text-anchor="middle" class="t">id &middot; name</text><text x="150" y="70" text-anchor="middle" class="s">stable ids only</text>
+        <circle cx="260" cy="24" r="6" class="bx-a"/><text x="260" y="54" text-anchor="middle" class="t">label</text><text x="260" y="70" text-anchor="middle" class="s">for= &middot; aria-label</text>
+        <circle cx="370" cy="24" r="6" class="bx"/><text x="370" y="54" text-anchor="middle" class="t">text</text><text x="370" y="70" text-anchor="middle" class="s">visible &middot; placeholder</text>
+        <circle cx="480" cy="24" r="6" class="bx"/><text x="480" y="54" text-anchor="middle" class="t">CSS</text><text x="480" y="70" text-anchor="middle" class="s">scoped &middot; class</text>
         <circle cx="590" cy="24" r="6" class="bx"/><text x="590" y="54" text-anchor="middle" class="t">XPath</text><text x="590" y="70" text-anchor="middle" class="s">text-anchored</text>
         <circle cx="710" cy="24" r="6" class="bx-w"/><text x="710" y="54" text-anchor="middle" class="t">position</text><text x="710" y="70" text-anchor="middle" class="wt"># REVIEW</text>
       </g>
-      <text x="20" y="104" class="lbl">Generated-looking ids (ember123, :r1:, UUIDs) are skipped. Repeated records such as table rows are left out; target them with ${placeholders}.</text>
+      <text x="20" y="104" class="lbl">Generated-looking ids (ember123, :r1:, UUIDs) are skipped. Duplicate text is qualified by tag, then by page region.</text>
     </svg>
     </div>
-    <figcaption>Each element gets locators from different points on this scale, so one UI change rarely breaks all of them. Rename elements freely after generating, because tests only use the names.</figcaption>
+    <figcaption>Each element gets up to three locators, each from a different strategy, so one UI change rarely breaks all of them. A locator is kept only if it matches exactly one element, checked in the browser and again with the parser the steps use.</figcaption>
   </figure>
+  <div class="callout">Ask your developers for <code>data-testid</code> attributes on the elements tests use. They become strong primary locators that survive text and layout changes.</div>
+</section>
 
+<!-- ============================================================ GENERATOR RECIPES -->
+<section id="gen-recipes">
+  <h2>Generator recipes</h2>
+  <p>One run captures one state of one page. Every recipe below is a way of getting the page into the right state before the scan, or of adding more states to the same file.</p>
+
+  <h3>A page behind a sign-in</h3>
+  <p>Open a visible browser, sign in by hand, go to the page, then press Enter in the terminal. Nothing you type is stored.</p>
+<pre><code>.\generate-page.ps1 --url /orders --name Orders --interactive</code></pre>
+  <p>If the app signs users in with a switcher or a dropdown (like TravelDesk), select the user instead, which you can repeat without typing:</p>
+<pre><code>.\generate-page.ps1 --url /approvals --name Approvals --select id=dev-user "Priya Nair"</code></pre>
+
+  <h3>Tabs in a single-page app</h3>
+  <p>Inactive tab panels are hidden, so each tab needs its own run. Run the default tab first, which creates the file and sets its <code>url:</code>. Then click each other tab and merge.</p>
+<pre><code>.\generate-page.ps1 --url /settings --name Settings
+.\generate-page.ps1 --url /settings --name Settings --click "text=Billing" --merge
+.\generate-page.ps1 --url /settings --name Settings --click "text=Users" --merge</code></pre>
+
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 760 250" role="img" aria-label="Three generator runs build one settings.yaml file. The first run creates it with the url and the General tab's elements. Each later run clicks a tab and appends only the elements that are new.">
+      <defs><marker id="m6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah-a"/></marker></defs>
+      <text x="20" y="16" class="eb">RUNS</text>
+      <rect x="20" y="28" width="250" height="52" rx="8" class="bx"/>
+      <text x="34" y="50" class="t">1 &middot; default tab</text>
+      <text x="34" y="68" class="s">--url /settings --name Settings</text>
+      <rect x="20" y="100" width="250" height="52" rx="8" class="bx"/>
+      <text x="34" y="122" class="t">2 &middot; --click "text=Billing" --merge</text>
+      <text x="34" y="140" class="s">settles, scans the Billing panel</text>
+      <rect x="20" y="172" width="250" height="52" rx="8" class="bx"/>
+      <text x="34" y="194" class="t">3 &middot; --click "text=Users" --merge</text>
+      <text x="34" y="212" class="s">settles, scans the Users panel</text>
+
+      <text x="380" y="16" class="eb">pages/settings.yaml</text>
+      <rect x="380" y="28" width="360" height="196" rx="8" class="bx-band"/>
+      <rect x="392" y="38" width="336" height="52" rx="6" class="bx-a"/>
+      <text x="404" y="58" class="t">url: /settings</text>
+      <text x="404" y="76" class="s">General tab, Billing tab, Users tab, Name, Save button</text>
+      <rect x="392" y="100" width="336" height="52" rx="6" class="bx"/>
+      <text x="404" y="120" class="s"># Added by PageGenerator on ...</text>
+      <text x="404" y="138" class="s">Card number, Plan dropdown, Invoices table</text>
+      <rect x="392" y="162" width="336" height="52" rx="6" class="bx"/>
+      <text x="404" y="182" class="s"># Added by PageGenerator on ...</text>
+      <text x="404" y="200" class="s">Invite button, Users table, Role dropdown</text>
+
+      <line x1="270" y1="54" x2="390" y2="64" class="ln-a" marker-end="url(#m6)"/>
+      <text x="330" y="50" text-anchor="middle" class="lbl">creates</text>
+      <line x1="270" y1="126" x2="390" y2="126" class="ln-a" marker-end="url(#m6)"/>
+      <text x="330" y="120" text-anchor="middle" class="lbl">appends new</text>
+      <line x1="270" y1="198" x2="390" y2="188" class="ln-a" marker-end="url(#m6)"/>
+      <text x="330" y="208" text-anchor="middle" class="lbl">appends new</text>
+      <text x="20" y="244" class="lbl">Elements whose locator is already in the file (the tab headers, a shared Save button) are not added twice.</text>
+    </svg>
+    </div>
+    <figcaption><code>--merge</code> never changes what is already in the file: your renames, your edits and the <code>url:</code> stay. It appends only elements whose locators are new, under a dated comment.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Tabs that change the URL</b> (<code>/settings/billing</code>, <code>?tab=billing</code>): you can open them with <code>--url</code> instead of <code>--click</code>. Still run the default tab first, because the first run sets <code>url:</code>.</li>
+    <li><b>The same button on two tabs.</b> If the app removes the inactive panel from the page, the Billing <code>Save</code> button has the same locator as the General one and is skipped as already known. That is fine: only one exists at a time, so one entry serves both.</li>
+    <li><b>Panels hidden with CSS but still on the page.</b> Then <code>text=Save</code> matches two elements and is dropped, and you may get a position locator marked <code># REVIEW</code>. Add <code>--scope</code> for the active panel, and rename the result (<code>Billing save button</code>):
+<pre><code>.\generate-page.ps1 --url /settings --name Settings --click "text=Billing" --scope "#billing-panel" --merge</code></pre></li>
+  </ul>
+  <p>In a test, click the tab and use its elements directly, because they are all in one file:</p>
+<pre><code>Given I am on the "Settings" page
+When I click "Billing tab"
+And I select "Pro" from "Plan dropdown"</code></pre>
+
+  <h3>A wizard or multi-step form</h3>
+  <p>Repeat <code>--click</code> to walk through the steps. The clicks run in order, and the page settles after each. Scan every step into the same file.</p>
+<pre><code>.\generate-page.ps1 --url /trips/new --name "New Request"
+.\generate-page.ps1 --url /trips/new --name "New Request" --click "text=Next" --merge
+.\generate-page.ps1 --url /trips/new --name "New Request" --click "text=Next" --click "text=Next" --merge</code></pre>
+  <p>If a step won't open until required fields are filled, use <code>--interactive</code>: fill them by hand, go to the step, and press Enter.</p>
+
+  <h3>A dialog or modal</h3>
+  <p>Give the dialog its own file and limit the scan to it, so the page behind it isn't captured again.</p>
+<pre><code>.\generate-page.ps1 --url /orders --name "Cancel Order Dialog" --click "text=Cancel order" --scope "[role=dialog]"</code></pre>
+  <p>In a feature, switch to it without a URL check with <code>When I am working on the "Cancel Order Dialog" page</code>, then back with <code>When I am working on the "Orders" page</code>.</p>
+
+  <h3>Header, menu and footer: common.yaml</h3>
+  <p>Shared navigation shouldn't be repeated in every page file. Scan it once into <code>common.yaml</code>, which steps and page objects search after the current page.</p>
+<pre><code>.\generate-page.ps1 --url / --name Common --scope "aside" --include links,buttons
+.\generate-page.ps1 --url / --name Common --scope "header" --merge</code></pre>
+  <p>Then remove the same elements from the page files, or scan pages with <code>--scope "main"</code> from the start.</p>
+
+  <h3>Only part of a page, or only some kinds</h3>
+<pre><code>.\generate-page.ps1 --url /checkout --name Checkout --scope "form#checkout" --include fields,buttons,messages</code></pre>
+
+  <h3>Content that loads late</h3>
+  <p>Settling covers most pages. If a grid or chart appears after a slow call, wait for it explicitly:</p>
+<pre><code>.\generate-page.ps1 --url /reports --name Reports --wait-for ".grid-loaded"</code></pre>
+
+  <h3>Try it without writing anything</h3>
+  <p><code>--print</code> shows the YAML and the summary but writes no file. Use it to try a <code>--scope</code> or a click sequence first.</p>
+<pre><code>.\generate-page.ps1 --url /settings --name Settings --click "text=Billing" --print</code></pre>
+
+  <h3>Another environment or browser</h3>
+<pre><code>.\generate-page.ps1 --url /login --name Login -Denv=qa -Dbrowser=edge -Dheadless=false</code></pre>
+</section>
+
+<!-- ============================================================ GENERATOR REVIEW -->
+<section id="gen-review">
+  <h2>After generating</h2>
+  <p>The generator gives you a good first draft. Five minutes of review makes the file easier to read and longer-lasting.</p>
+
+  <ol class="steps">
+    <li><div><b>Rename for the reader.</b> Steps read like sentences, so names such as <code>Search</code>, <code>Results table</code> or <code>Place order button</code> work best. Rename freely: tests only use the names, and <code>--merge</code> keeps your renames.</div></li>
+    <li><div><b>Fix <code># REVIEW</code> lines.</b> These have only a position locator, which breaks when the layout changes. Replace it with a better one, or ask for a <code>data-testid</code>.</div></li>
+    <li><div><b>Add placeholder locators for records.</b> The generator skips rows and cards that hold data. Add one entry per kind of record, with a <code>${variable}</code> the test fills in:
+<pre><code>Request in inbox:
+  - "xpath=//li[.//*[normalize-space()='${requestNo}']]"
+Order row:
+  - "xpath=//tr[td[normalize-space()='${orderId}']]"</code></pre>
+      In a feature, store the value first (<code>I store the text of "Order number" as "orderId"</code>). In a page object, pass it: <code>element("Order row", "orderId", id)</code>.</div></li>
+    <li><div><b>Move shared elements to <code>common.yaml</code></b>, and delete the ones no test will use.</div></li>
+    <li><div><b>Check that the url is the page's own route.</b> If the app redirected during the scan, the <code>url:</code> may be the redirect target.</div></li>
+  </ol>
+
+  <h3>Using the file</h3>
+  <div class="pair">
+    <div class="pane">
+      <h4>In a feature</h4>
+      <p>Open the page by its <code>--name</code>, then use the element names.</p>
+<pre><code>Given I am on the "Settings" page
+When I click "Billing tab"
+Then "Invoices table" should be visible</code></pre>
+    </div>
+    <div class="pane">
+      <h4>In a page object</h4>
+      <p>Point <code>pageFile()</code> at the same name.</p>
+<pre><code>@Override protected String pageFile() {
+    return "Settings";
+}
+SmartElement billingTab = element("Billing tab");</code></pre>
+    </div>
+  </div>
+
+  <h3>When the page changes</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Change in the app</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>New fields or buttons</td><td>Run again with <code>--merge</code>. Only new elements are appended.</td></tr>
+      <tr><td>A locator broke (a <code>SELF-HEAL</code> warning, or a failure)</td><td>Edit that entry by hand. <code>--merge</code> does not update existing entries. Running with <code>--print</code> shows the locators the generator would choose now.</td></tr>
+      <tr><td>Elements were removed</td><td>Delete their entries. <code>--merge</code> never removes anything.</td></tr>
+      <tr><td>The page was redesigned</td><td><code>--force</code> rewrites the file. Your renames are lost, so compare it with the old file in version control.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>All options</h3>
   <div class="tbl"><table>
     <thead><tr><th>Option</th><th>Use it to</th></tr></thead>
     <tbody>
-      <tr><td><code>--interactive</code></td><td>Open a visible browser and wait for Enter, so you can sign in or open a dialog first.</td></tr>
-      <tr><td><code>--click "text=Next"</code></td><td>Click before scanning. Repeat it for wizard steps and tabs, with <code>--merge</code> to collect every step in one file.</td></tr>
-      <tr><td><code>--select id=user "Priya"</code></td><td>Pick a dropdown option first, such as a user switcher.</td></tr>
-      <tr><td><code>--scope "#main"</code></td><td>Scan one container only.</td></tr>
-      <tr><td><code>--include fields,buttons</code></td><td>Limit the kinds of element.</td></tr>
-      <tr><td><code>--wait-for ".grid-loaded"</code></td><td>Wait for an element before scanning.</td></tr>
-      <tr><td><code>--merge</code> · <code>--force</code> · <code>--print</code></td><td>Append to an existing file · overwrite it · only print the YAML.</td></tr>
+      <tr><td><code>--url &lt;url&gt;</code></td><td>Page to scan; required. Relative paths are added to <code>base.url</code>.</td></tr>
+      <tr><td><code>--name &lt;page name&gt;</code></td><td>Name used in steps and <code>pageFile()</code>; required. Sets the file name.</td></tr>
+      <tr><td><code>--interactive</code></td><td>Open a visible browser and wait for Enter, so you can sign in or click through first.</td></tr>
+      <tr><td><code>--click &lt;locator&gt;</code></td><td>Click before scanning. Repeat it for several clicks, run in order.</td></tr>
+      <tr><td><code>--select &lt;locator&gt; &lt;text&gt;</code></td><td>Pick the first option containing the text in a <code>&lt;select&gt;</code> before scanning. Runs in order with the clicks.</td></tr>
+      <tr><td><code>--wait-for &lt;css&gt;</code></td><td>Wait until this element is visible before scanning.</td></tr>
+      <tr><td><code>--scope &lt;css&gt;</code></td><td>Scan only inside this container.</td></tr>
+      <tr><td><code>--include &lt;kinds&gt;</code></td><td>Comma list of <code>fields</code>, <code>buttons</code>, <code>links</code>, <code>tables</code>, <code>headings</code>, <code>messages</code>. Default: all.</td></tr>
+      <tr><td><code>--max &lt;n&gt;</code></td><td>Maximum number of elements; default 150.</td></tr>
+      <tr><td><code>--out &lt;dir&gt;</code></td><td>Output folder; default <code>src/test/resources/pages</code>.</td></tr>
+      <tr><td><code>--merge</code></td><td>Keep the existing file and append only new elements.</td></tr>
+      <tr><td><code>--force</code></td><td>Overwrite the existing file. Without <code>--merge</code> or <code>--force</code>, an existing file is never touched.</td></tr>
+      <tr><td><code>--print</code></td><td>Print the YAML instead of writing a file.</td></tr>
+      <tr><td><code>-Dkey=value</code></td><td>Any setting, for example <code>-Denv=qa -Dbrowser=edge -Dheadless=false</code>.</td></tr>
+      <tr><td><code>--help</code></td><td>Print the option list.</td></tr>
     </tbody>
   </table></div>
+
+  <h3>When the generator misbehaves</h3>
+  <div class="faq">
+    <details><summary>"already exists. Use --merge to add new elements or --force to overwrite."</summary>
+      <p>The file is protected from accidental overwrites. Choose <code>--merge</code> to add to it, or <code>--force</code> to replace it.</p></details>
+    <details><summary>"--merge needs 'elements:' to be the last section"</summary>
+      <p>Merging appends to the end of the file, so <code>elements:</code> must be the last top-level key, written in block style (one element per line). Move it to the end.</p></details>
+    <details><summary>"Nothing new: every scanned element is already in the file"</summary>
+      <p>The scan found only known locators. Check that your <code>--click</code> really opened the new state. Try the same command with <code>--print</code> and <code>-Dheadless=false</code> to watch it.</p></details>
+    <details><summary>An element I need is missing</summary>
+      <p>It was probably hidden at scan time (a closed menu, tab or dialog): open it with <code>--click</code>. Or it is inside a table, or looks like a data record. Add those by hand, with a placeholder locator if it belongs to a record.</p></details>
+    <details><summary>"dropped locator for 'X' (2 matches)" or "skipped 'X': no unique locator"</summary>
+      <p>The same locator matched several elements, often because hidden panels or a second copy of a form are still on the page. Use <code>--scope</code> to scan only the part you want.</p></details>
+    <details><summary>The scan ran before the data appeared</summary>
+      <p>Add <code>--wait-for</code> with a CSS selector for something that only appears once the data is loaded.</p></details>
+    <details><summary>A click fails with a timeout</summary>
+      <p>The <code>--click</code> locator must match a clickable element after the previous steps. Check it with <code>--interactive</code>, or use a more specific locator such as <code>"css=[role=tab][aria-controls=billing]"</code>.</p></details>
+  </div>
 </section>
 
 <!-- ============================================================ SMARTELEMENT -->
@@ -481,7 +850,7 @@ mvn install -DskipTests</code></pre></div></li>
       <text x="303" y="132" class="lbl">timed out</text>
 
       <path d="M380 180 L500 180 L515 104" class="ln-w" marker-end="url(#m2w)"/>
-      <text x="400" y="172" class="wt">found → SELF-HEAL warning</text>
+      <text x="400" y="172" class="wt">found &#x2192; SELF-HEAL warning</text>
       <text x="400" y="198" class="s">logged and flagged in Allure;</text>
       <text x="400" y="212" class="s">this fallback is used from now on</text>
 
@@ -499,18 +868,18 @@ mvn install -DskipTests</code></pre></div></li>
   <div class="tbl"><table>
     <thead><tr><th>Method</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td><code>click()</code> · <code>doubleClick()</code> · <code>hover()</code></td><td>Waits until clickable.</td></tr>
+      <tr><td><code>click()</code> &#xB7; <code>doubleClick()</code> &#xB7; <code>hover()</code></td><td>Waits until clickable.</td></tr>
       <tr><td><code>clickAndWait(condition)</code></td><td>Clicks again (up to 3 times) if the condition isn't met, for clicks a slow page swallows.</td></tr>
-      <tr><td><code>type(text)</code> · <code>clearAndType(text)</code></td><td>Types into a field.</td></tr>
+      <tr><td><code>type(text)</code> &#xB7; <code>clearAndType(text)</code></td><td>Types into a field.</td></tr>
       <tr><td><code>typeSecret(text)</code></td><td>Same, but the value is masked in logs and the report.</td></tr>
-      <tr><td><code>selectByText</code> · <code>selectByValue</code></td><td>Native <code>&lt;select&gt;</code>.</td></tr>
+      <tr><td><code>selectByText</code> &#xB7; <code>selectByValue</code></td><td>Native <code>&lt;select&gt;</code>.</td></tr>
       <tr><td><code>selectContaining("PRJ-ORBIT")</code></td><td>First option containing the text. Waits for options that load from an API.</td></tr>
       <tr><td><code>setValue("2026-12-01")</code></td><td>Date, time and range inputs. React, Vue and Angular see the change.</td></tr>
-      <tr><td><code>check()</code> · <code>uncheck()</code></td><td>Clicks only if the box is not already in that state.</td></tr>
-      <tr><td><code>uploadFile(path)</code> · <code>pressKey(Keys.ENTER)</code> · <code>scrollIntoView()</code></td><td>Uploads also work on the Grid.</td></tr>
-      <tr><td><code>getText()</code> · <code>getValue()</code> · <code>getAttribute(a)</code></td><td>Reads.</td></tr>
-      <tr><td><code>isDisplayed()</code> · <code>isDisplayed(seconds)</code> · <code>isEnabled()</code> · <code>isSelected()</code></td><td>State checks that don't throw.</td></tr>
-      <tr><td><code>waitUntilInvisible()</code> · <code>findAll()</code> · <code>element()</code></td><td>Spinners, lists, and the raw <code>WebElement</code>.</td></tr>
+      <tr><td><code>check()</code> &#xB7; <code>uncheck()</code></td><td>Clicks only if the box is not already in that state.</td></tr>
+      <tr><td><code>uploadFile(path)</code> &#xB7; <code>pressKey(Keys.ENTER)</code> &#xB7; <code>scrollIntoView()</code></td><td>Uploads also work on the Grid.</td></tr>
+      <tr><td><code>getText()</code> &#xB7; <code>getValue()</code> &#xB7; <code>getAttribute(a)</code></td><td>Reads.</td></tr>
+      <tr><td><code>isDisplayed()</code> &#xB7; <code>isDisplayed(seconds)</code> &#xB7; <code>isEnabled()</code> &#xB7; <code>isSelected()</code></td><td>State checks that don't throw.</td></tr>
+      <tr><td><code>waitUntilInvisible()</code> &#xB7; <code>findAll()</code> &#xB7; <code>element()</code></td><td>Spinners, lists, and the raw <code>WebElement</code>.</td></tr>
     </tbody>
   </table></div>
   <p>Reusable widgets are in <code>components/</code>: <code>WebTable</code> (<code>rows()</code>, <code>findRow(header, value)</code>, <code>cell(...)</code>, <code>clickInRow(...)</code>) and <code>Dropdown</code> for native and custom dropdowns.</p>
@@ -560,7 +929,7 @@ mvn install -DskipTests</code></pre></div></li>
 <!-- ============================================================ STEPS -->
 <section id="steps">
   <h2>Step reference</h2>
-  <p>Every step that comes with the accelerator. <code>"…"</code> is an element name, and any argument can contain <a href="#placeholders">placeholders</a>.</p>
+  <p>Every step that comes with the accelerator. <code>"&#x2026;"</code> is an element name, and any argument can contain <a href="#placeholders">placeholders</a>.</p>
   <div class="search">
     <label for="step-filter" class="eyebrow">Filter</label>
     <input id="step-filter" type="search" placeholder="Type a word, such as select, table, store, alert" autocomplete="off">
@@ -574,56 +943,57 @@ mvn install -DskipTests</code></pre></div></li>
       <tr><td class="wrap"><code>Given I open the url "/some/path"</code></td><td>Relative to <code>base.url</code>, or a full URL.</td></tr>
       <tr><td class="wrap"><code>Then I should be on the "Secure Area" page</code></td><td>Makes it current and checks the URL.</td></tr>
       <tr><td class="wrap"><code>When I am working on the "Checkout Modal" page</code></td><td>Switches lookup only.</td></tr>
-      <tr><td class="wrap"><code>When I refresh the page</code> · <code>When I go back</code></td><td></td></tr>
-      <tr><td class="wrap"><code>Then the page title should be "…"</code> · <code>should contain "…"</code></td><td></td></tr>
-      <tr><td class="wrap"><code>Then the url should contain "…"</code></td><td></td></tr>
+      <tr><td class="wrap"><code>When I refresh the page</code> &#xB7; <code>When I go back</code></td><td></td></tr>
+      <tr><td class="wrap"><code>Then the page title should be "&#x2026;"</code> &#xB7; <code>should contain "&#x2026;"</code></td><td></td></tr>
+      <tr><td class="wrap"><code>Then the url should contain "&#x2026;"</code></td><td></td></tr>
       <tr class="grp"><td colspan="2">Windows, frames, alerts</td></tr>
-      <tr><td class="wrap"><code>When I switch to the new window</code> · <code>When I close the window and switch back</code></td><td></td></tr>
-      <tr><td class="wrap"><code>When I switch to the frame "Editor frame"</code> · <code>When I switch to the main content</code></td><td></td></tr>
-      <tr><td class="wrap"><code>When I accept the alert</code> · <code>When I dismiss the alert</code></td><td></td></tr>
-      <tr><td class="wrap"><code>When I type "text" into the prompt and accept it</code> · <code>Then the alert should say "…"</code></td><td></td></tr>
+      <tr><td class="wrap"><code>When I switch to the new window</code> &#xB7; <code>When I close the window and switch back</code></td><td></td></tr>
+      <tr><td class="wrap"><code>When I switch to the frame "Editor frame"</code> &#xB7; <code>When I switch to the main content</code></td><td></td></tr>
+      <tr><td class="wrap"><code>When I accept the alert</code> &#xB7; <code>When I dismiss the alert</code></td><td></td></tr>
+      <tr><td class="wrap"><code>When I type "text" into the prompt and accept it</code> &#xB7; <code>Then the alert should say "&#x2026;"</code></td><td></td></tr>
       <tr class="grp"><td colspan="2">Actions</td></tr>
       <tr><td class="wrap"><code>When I click "Login button"</code></td><td>Waits until clickable; JavaScript click if covered.</td></tr>
-      <tr><td class="wrap"><code>When I double click "…"</code> · <code>right click</code> · <code>hover over</code> · <code>scroll to</code></td><td></td></tr>
+      <tr><td class="wrap"><code>When I double click "&#x2026;"</code> &#xB7; <code>right click</code> &#xB7; <code>hover over</code> &#xB7; <code>scroll to</code></td><td></td></tr>
       <tr><td class="wrap"><code>When I drag "Card" to "Done column"</code></td><td></td></tr>
       <tr><td class="wrap"><code>When I enter "tomsmith" into "Username"</code></td><td>Clears the field first.</td></tr>
       <tr><td class="wrap"><code>When I enter the secret "${env:APP_PASSWORD}" into "Password"</code></td><td>Masked in logs and the report.</td></tr>
-      <tr><td class="wrap"><code>When I append "…" to "…"</code> · <code>When I clear "…"</code></td><td></td></tr>
-      <tr><td class="wrap"><code>When I fill in the following:</code> + two-column table</td><td>Types, selects, or ticks with <code>true</code>/<code>false</code>, depending on the field.</td></tr>
-      <tr><td class="wrap"><code>When I press "Enter"</code> · <code>When I press "Tab" in "Search"</code></td><td>Enter, Tab, Escape, Arrow_Down, Page_Up, …</td></tr>
+      <tr><td class="wrap"><code>When I append "&#x2026;" to "&#x2026;"</code> &#xB7; <code>When I clear "&#x2026;"</code></td><td></td></tr>
+      <tr><td class="wrap"><code>When I fill in the following:</code> + two-column table</td><td>Types, selects (waiting for options that load later), ticks with <code>true</code>/<code>false</code>, or sets date and time inputs directly, depending on the field.</td></tr>
+      <tr><td class="wrap"><code>When I press "Enter"</code> &#xB7; <code>When I press "Tab" in "Search"</code></td><td>Enter, Tab, Escape, Arrow_Down, Page_Up, &#x2026;</td></tr>
       <tr><td class="wrap"><code>When I select "Option 2" from "Dropdown"</code></td><td>Native or custom dropdowns.</td></tr>
       <tr><td class="wrap"><code>When I select the option containing "PRJ-ORBIT" from "Project"</code></td><td>Waits for options loaded from an API.</td></tr>
       <tr><td class="wrap"><code>When I set the value "${today+14:yyyy-MM-dd}" into "Departure date"</code></td><td>Date, time and range inputs.</td></tr>
-      <tr><td class="wrap"><code>When I check "…"</code> · <code>When I uncheck "…"</code></td><td>Only clicks if needed.</td></tr>
+      <tr><td class="wrap"><code>When I check "&#x2026;"</code> &#xB7; <code>When I uncheck "&#x2026;"</code></td><td>Only clicks if needed.</td></tr>
       <tr><td class="wrap"><code>When I upload the file "src/test/resources/files/a.pdf" to "File input"</code></td><td></td></tr>
       <tr class="grp"><td colspan="2">Waits (rarely needed)</td></tr>
-      <tr><td class="wrap"><code>When I wait for "Spinner" to disappear</code> · <code>When I wait for "Result" to be visible</code></td><td></td></tr>
+      <tr><td class="wrap"><code>When I wait for "Spinner" to disappear</code> &#xB7; <code>When I wait for "Result" to be visible</code></td><td></td></tr>
       <tr><td class="wrap"><code>When I refresh the page until "New task" is visible</code></td><td>For work the server finishes in the background.</td></tr>
       <tr><td class="wrap"><code>When I wait 2 seconds</code></td><td>Fixed pause, a last resort.</td></tr>
       <tr class="grp"><td colspan="2">Checks</td></tr>
-      <tr><td class="wrap"><code>Then "Message" should be visible</code> · <code>should not be visible</code></td><td></td></tr>
-      <tr><td class="wrap"><code>Then "Save" should be enabled</code> · <code>should be disabled</code></td><td></td></tr>
-      <tr><td class="wrap"><code>Then "Remember me" should be checked</code> · <code>should not be checked</code></td><td></td></tr>
+      <tr><td class="wrap"><code>Then "Message" should be visible</code> &#xB7; <code>should not be visible</code></td><td></td></tr>
+      <tr><td class="wrap"><code>Then "Save" should be enabled</code> &#xB7; <code>should be disabled</code></td><td></td></tr>
+      <tr><td class="wrap"><code>Then "Remember me" should be checked</code> &#xB7; <code>should not be checked</code></td><td></td></tr>
       <tr><td class="wrap"><code>Then "Heading" should have the text "Secure Area"</code></td><td>Exact, trimmed.</td></tr>
       <tr><td class="wrap"><code>Then "Message" should contain the text "logged in"</code></td><td></td></tr>
       <tr><td class="wrap"><code>Then "Result" should match the pattern "Order #\d+"</code></td><td>Regular expression.</td></tr>
-      <tr><td class="wrap"><code>Then "Email" should have the value "a@b.com"</code> · <code>should be empty</code> · <code>should not be empty</code></td><td></td></tr>
+      <tr><td class="wrap"><code>Then "Email" should have the value "a@b.com"</code> &#xB7; <code>should be empty</code> &#xB7; <code>should not be empty</code></td><td></td></tr>
       <tr><td class="wrap"><code>Then "Link" should have the attribute "href" with value "/help"</code></td><td></td></tr>
       <tr><td class="wrap"><code>Then there should be 4 "Table rows"</code></td><td>Number of matching elements.</td></tr>
-      <tr><td class="wrap"><code>Then the page should contain "…"</code> · <code>should not contain "…"</code></td><td></td></tr>
-      <tr><td class="wrap"><code>Then "Dropdown" should have "Option 2" selected</code> · <code>should have the options:</code></td><td></td></tr>
+      <tr><td class="wrap"><code>Then the page should contain "&#x2026;"</code> &#xB7; <code>should not contain "&#x2026;"</code></td><td></td></tr>
+      <tr><td class="wrap"><code>Then "Dropdown" should have "Option 2" selected</code> &#xB7; <code>should have the options:</code></td><td></td></tr>
       <tr class="grp"><td colspan="2">Tables</td></tr>
       <tr><td class="wrap"><code>Then the table "Users table" should have 4 rows</code></td><td></td></tr>
       <tr><td class="wrap"><code>Then in the table "Users table" the row with "Last Name" "Smith" should have "Email" "jsmith@gmail.com"</code></td><td></td></tr>
       <tr><td class="wrap"><code>Then the table "Users table" should contain the rows:</code> + table</td><td>Only the listed columns are compared.</td></tr>
       <tr class="grp"><td colspan="2">Variables</td></tr>
       <tr><td class="wrap"><code>When I store the text of "Order number" as "orderId"</code></td><td>Use later as <code>${orderId}</code>.</td></tr>
-      <tr><td class="wrap"><code>When I store the value of "Email" as "email"</code> · <code>store the attribute "href" of "…" as "…"</code></td><td></td></tr>
+      <tr><td class="wrap"><code>When I store the value of "Email" as "email"</code> &#xB7; <code>store the attribute "href" of "&#x2026;" as "&#x2026;"</code></td><td></td></tr>
       <tr><td class="wrap"><code>When I store the current url as "orderUrl"</code></td><td>Come back with <code>I open the url "${orderUrl}"</code>.</td></tr>
       <tr><td class="wrap"><code>When I set the variable "user" to "${random.email}"</code></td><td></td></tr>
       <tr class="grp"><td colspan="2">Test data files</td></tr>
       <tr><td class="wrap"><code>Given I use the test data "wrong-user" from "testdata/logins.csv"</code></td><td>Row whose first column is <code>wrong-user</code>; columns become variables.</td></tr>
-      <tr><td class="wrap"><code>Given I use the test data "flight" from "testdata/bookings.xlsx#Desk" as "flight"</code></td><td>Stored as <code>${flight.vendor}</code>, …</td></tr>
+      <tr><td class="wrap"><code>Given I use the test data "flight" from "testdata/bookings.xlsx#Desk" as "flight"</code></td><td>Stored as <code>${flight.vendor}</code>, &#x2026;</td></tr>
+      <tr><td class="wrap"><code>When I fill in the form with the test data "day-trip" from "testdata/bookings.yaml"</code></td><td>Fills every field on the current page whose name matches a column; empty cells are skipped, other columns ignored. Columns also become variables. See <a href="#forms">Forms with many fields</a>.</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -719,13 +1089,13 @@ public class LoginTest extends BaseTest {
       <text x="360" y="156" text-anchor="middle" class="s">values converted to types</text>
 
       <rect x="530" y="22" width="210" height="74" rx="8" class="bx"/>
-      <text x="635" y="46" text-anchor="middle" class="t">TestNG · @TestData</text>
+      <text x="635" y="46" text-anchor="middle" class="t">TestNG &#xB7; @TestData</text>
       <text x="635" y="64" text-anchor="middle" class="s">one test run per row</text>
       <text x="635" y="80" text-anchor="middle" class="s">rows run in parallel</text>
       <rect x="530" y="134" width="210" height="74" rx="8" class="bx"/>
       <text x="635" y="158" text-anchor="middle" class="t">Cucumber step</text>
       <text x="635" y="176" text-anchor="middle" class="s">one row, by its first column</text>
-      <text x="635" y="192" text-anchor="middle" class="s">columns → ${variables}</text>
+      <text x="635" y="192" text-anchor="middle" class="s">columns &#x2192; ${variables}</text>
       <path d="M460 100 L495 100 L495 59 L528 59" class="ln-a" marker-end="url(#m3a)"/>
       <path d="M460 130 L495 130 L495 171 L528 171" class="ln-a" marker-end="url(#m3a)"/>
       <text x="360" y="230" text-anchor="middle" class="lbl">DataSource.row(file, key, Booking.class) reads one row anywhere in code</text>
@@ -764,7 +1134,7 @@ not-ready,x,y,"Pending, not built yet",no</code></pre>
       <rect x="455" y="132" width="135" height="34" rx="6" class="bx-a"/><text x="522" y="154" text-anchor="middle" class="t">String expectedError</text>
     </svg>
     </div>
-    <figcaption>The not-ready row has <code>run=no</code>, so <code>where</code> drops it and the test runs twice. Names don't have to match (<code>case</code> → <code>caseName</code>) because columns are matched by position, unless you compile with <code>-parameters</code>.</figcaption>
+    <figcaption>The not-ready row has <code>run=no</code>, so <code>where</code> drops it and the test runs twice. When every parameter name matches a column, columns are matched <b>by name</b>, in any order. Otherwise they are matched by position, as here (<code>case</code> &#x2192; <code>caseName</code>). Name matching needs <code>&lt;parameters&gt;true&lt;/parameters&gt;</code> in the maven-compiler-plugin configuration, which the accelerator and TravelDesk poms now have.</figcaption>
   </figure>
 
 <pre><code>@Test(dataProvider = "testData", dataProviderClass = DataProviders.class)
@@ -778,16 +1148,130 @@ public void invalidLogin(String caseName, String username, String password, Stri
   <div class="tbl"><table>
     <thead><tr><th>Signature</th><th>Gets</th><th>Good for</th></tr></thead>
     <tbody>
-      <tr><td><code>(String a, int b, Decision c)</code></td><td>columns in order, converted to each type</td><td>a few columns</td></tr>
-      <tr><td><code>(LoginCase login)</code></td><td>a record or POJO filled by column name</td><td>many columns; Excel sheets</td></tr>
-      <tr><td><code>(Map&lt;String, Object&gt; row)</code></td><td>the whole row</td><td>rows with different optional columns</td></tr>
+      <tr><td><code>(String a, int b, Decision c)</code></td><td>columns by name (or in order), converted to each type</td><td>up to about five columns</td></tr>
+      <tr><td><code>(LoginCase login)</code></td><td>a record or POJO filled by column name</td><td>many columns; pass it to <code>page.fillFrom(login)</code></td></tr>
+      <tr><td><code>(Map&lt;String, Object&gt; row)</code></td><td>the whole row, nested values included</td><td>rows with different optional columns; long forms grouped by step</td></tr>
     </tbody>
   </table></div>
   <ul>
-    <li><b>Types</b>: numbers, booleans, dates and enums in any case (<code>send_back</code> → <code>SEND_BACK</code>). An empty cell is <code>null</code> for these and <code>""</code> for text.</li>
+    <li><b>Types</b>: numbers, booleans, dates and enums in any case (<code>send_back</code> &#x2192; <code>SEND_BACK</code>). An empty cell is <code>null</code> for these and <code>""</code> for text.</li>
     <li><b>Order</b>: <code>"testData"</code> runs rows in parallel. <code>"testDataInOrder"</code> runs them one after another.</li>
     <li><b>Filter</b>: <code>where = "run=yes, env=qa"</code> keeps rows matching every pair.</li>
   </ul>
+
+  <h3 id="forms">Forms with many fields</h3>
+  <p>A parameter per column reads well up to about five columns. Beyond that, a long parameter list is hard to read, and in a 30-column CSV it is hard to see which cell matters. With many fields, three things help:</p>
+  <ol>
+    <li><b>Pass the whole row</b> as a record or a <code>Map</code>, and let <code>page.fillFrom(row)</code> fill the form. The test stays the same size whatever the number of fields.</li>
+    <li><b>Use YAML for wide data.</b> Each value sits on its own labelled line, and related values can be grouped, for example by wizard step.</li>
+    <li><b>Keep only what matters in each row.</b> Empty and missing values are skipped, so the form's defaults (or a builder in code) supply the rest, and a row shows what makes it different.</li>
+  </ol>
+
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 760 250" role="img" aria-label="fillFrom matches each column of a row to an element of the page file by name, ignoring case, spaces, punctuation and the generator's kind word. Matching columns are filled in row order; empty values are skipped; columns that match no element, such as key and expected, are ignored.">
+      <defs><marker id="m7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah-a"/></marker></defs>
+      <text x="20" y="16" class="eb">ROW (RECORD, MAP OR DATA FILE)</text>
+      <rect x="20" y="26" width="220" height="30" rx="6" class="bx-w"/><text x="34" y="46" class="t">key: day-trip</text>
+      <rect x="20" y="62" width="220" height="30" rx="6" class="bx"/><text x="34" y="82" class="t">fromCity: Pune</text>
+      <rect x="20" y="98" width="220" height="30" rx="6" class="bx"/><text x="34" y="118" class="t">project: Nova</text>
+      <rect x="20" y="134" width="220" height="30" rx="6" class="bx"/><text x="34" y="154" class="t">hotelNeeded: false</text>
+      <rect x="20" y="170" width="220" height="30" rx="6" class="bx"/><text x="34" y="190" class="t">departOn: 2026-12-14</text>
+      <rect x="20" y="206" width="220" height="30" rx="6" class="bx-w"/><text x="34" y="226" class="t">expected: saved</text>
+
+      <rect x="290" y="62" width="180" height="138" rx="8" class="bx-a"/>
+      <text x="380" y="88" text-anchor="middle" class="t">match by name</text>
+      <text x="380" y="110" text-anchor="middle" class="s">ignore case, spaces,</text>
+      <text x="380" y="126" text-anchor="middle" class="s">punctuation and kind word</text>
+      <text x="380" y="150" text-anchor="middle" class="s">fromCity = From city</text>
+      <text x="380" y="166" text-anchor="middle" class="s">= from_city</text>
+      <text x="380" y="188" text-anchor="middle" class="s">filled in row order</text>
+      <line x1="240" y1="131" x2="288" y2="131" class="ln-a" marker-end="url(#m7)"/>
+
+      <text x="520" y="16" class="eb">PAGE FILE ELEMENT &#xB7; HOW IT IS SET</text>
+      <rect x="520" y="62" width="220" height="30" rx="6" class="bx"/><text x="534" y="82" class="t">From city &#xB7; typed</text>
+      <rect x="520" y="98" width="220" height="30" rx="6" class="bx"/><text x="534" y="118" class="t">Project dropdown &#xB7; option</text>
+      <rect x="520" y="134" width="220" height="30" rx="6" class="bx"/><text x="534" y="154" class="t">Hotel needed checkbox &#xB7; untick</text>
+      <rect x="520" y="170" width="220" height="30" rx="6" class="bx"/><text x="534" y="190" class="t">Depart on &#xB7; set directly</text>
+      <path d="M470 100 L495 100 L495 77 L518 77" class="ln-a" marker-end="url(#m7)"/>
+      <line x1="470" y1="113" x2="518" y2="113" class="ln-a" marker-end="url(#m7)"/>
+      <line x1="470" y1="149" x2="518" y2="149" class="ln-a" marker-end="url(#m7)"/>
+      <path d="M470 185 L518 185" class="ln-a" marker-end="url(#m7)"/>
+      <text x="520" y="40" class="wt">key, expected: no element, ignored</text>
+      <text x="520" y="226" class="s">empty values: left as they are</text>
+    </svg>
+    </div>
+    <figcaption>Columns that match no element, such as the row key or an expected message, are ignored and listed in the report. If no column matches anything, the test fails and lists the page's elements, which usually means it is on the wrong page.</figcaption>
+  </figure>
+
+  <p><b>A record.</b> Field names become element names: <code>departOn</code> fills "Depart on", and <code>hotelNeeded</code> fills "Hotel needed checkbox". A nested record is matched by its full path first (<code>itinerary fromCity</code>), then by its own name (<code>fromCity</code>).</p>
+<pre><code>record Itinerary(String fromCity, String toCity) {}
+record Booking(String traveller, String project, Itinerary itinerary, LocalDate departOn,
+               boolean hotelNeeded, boolean cabNeeded) {}
+
+@Test(dataProvider = "testData", dataProviderClass = DataProviders.class)
+@TestData("testdata/bookings.yaml")
+public void bookingIsSaved(Booking booking) {
+    new BookingPage().open().fillFrom(booking);   <span class="c">// one line, however many fields</span>
+    ...
+}</code></pre>
+
+  <p><b>A wizard, grouped by step.</b> In YAML, keys can be the element names themselves. The TravelDesk suite keeps 10 to 25 fields per row in <code>testdata/request-drafts.yaml</code>, and <code>NewRequestPage.fillSteps(row)</code> opens each step that has values and fills it:</p>
+<pre><code><span class="c"># testdata/request-drafts.yaml (one row)</span>
+- key: domestic-flight-and-hotel
+  Trip and business case:
+    Client / project: PRJ-ORBIT-MOB
+    Business purpose: "UI test ${random.alpha:6}: data-driven draft with flight and hotel"
+    Expected outcome: Signed-off integration plan
+  Itinerary and flights:
+    Leg 1 to: Pune
+    Leg 1 date: ${today+21}
+    Flight class: Economy
+    Checked baggage required: true
+  Hotel and local support:
+    Hotel: true                       <span class="c"># ticks "Hotel checkbox" first, so its fields appear</span>
+    Hotel name: Courtyard Hinjewadi
+    Rate per night: 5200
+  expected status: Draft</code></pre>
+<pre><code><span class="c">// NewRequestPage</span>
+public NewRequestPage fillSteps(Map&lt;String, Object&gt; row) {
+    for (Section section : Section.values()) {
+        if (row.get(section.title) instanceof Map&lt;?, ?&gt; values) {
+            goTo(section);
+            fillFrom(values);
+        }
+    }
+    return this;
+}
+
+<span class="c">// RequestFromDataTest</span>
+@Test(dataProvider = "testData", dataProviderClass = DataProviders.class)
+@TestData("testdata/request-drafts.yaml")
+public void requestFromDataIsSaved(Map&lt;String, Object&gt; row) {
+    TripDetailsPage trip = new NewRequestPage().openAs(RAVI).fillSteps(row).saveDraft();
+    Verify.equals("Status", trip::status, row.get("expected status"));
+}</code></pre>
+  <p>Placeholders work inside nested values too, so every run gets fresh dates and a unique purpose.</p>
+
+  <div class="tbl"><table>
+    <thead><tr><th>Element</th><th>Value</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td>select</td><td>option text, option value, or part of the text</td><td>Waits for the option (options often load from an API), then picks it. Exact text wins over a partial match.</td></tr>
+      <tr><td>checkbox</td><td><code>true</code> <code>yes</code> <code>1</code> &#xB7; <code>false</code> <code>no</code> <code>0</code></td><td>Ticked or unticked; nothing happens if it is already right.</td></tr>
+      <tr><td>radio</td><td><code>true</code></td><td>Clicked. Name the option's element (<code>business: true</code> for "Business radio").</td></tr>
+      <tr><td>date, time, month, range, color</td><td>ISO text, e.g. <code>2026-12-14</code></td><td>Set directly, because typed dates depend on the browser's language.</td></tr>
+      <tr><td>file input</td><td>a path</td><td>Uploaded.</td></tr>
+      <tr><td>anything else</td><td>text</td><td>Typed over what was there.</td></tr>
+      <tr><td>button, link, tab, heading, message</td><td></td><td>Never filled, even if a column has the same name.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Fields are filled in the order of the row, so put a field that reveals others first (the Hotel checkbox, then the hotel fields). To fill only some fields with values the test computes, the explicit methods of the page object are still clearer: <code>fillFrom</code> is for rows.</p>
+
+  <p><b>Cucumber.</b> One step fills the current page from a row:</p>
+<pre><code><span class="k">Given</span> I am on the "Booking" page
+<span class="k">When</span> I fill in the form with the test data "day-trip" from "testdata/bookings.yaml"
+<span class="k">And</span> I click "Save button"
+<span class="k">Then</span> "Message" should contain the text "${expected}"   <span class="c"># columns are variables too</span></code></pre>
 
   <h3>File formats</h3>
   <div class="tbl"><table>
@@ -795,7 +1279,7 @@ public void invalidLogin(String caseName, String username, String password, Stri
     <tbody>
       <tr><td>CSV</td><td>First line is the header. Quoted fields may contain commas. Blank lines and lines starting with <code>#</code> are skipped.</td></tr>
       <tr><td>Excel <code>.xlsx</code> <code>.xls</code></td><td>First row is the header. <code>file.xlsx#Sheet</code> picks a sheet. Cells are read as shown (<code>9000</code>, not <code>9000.0</code>) and formulas are evaluated.</td></tr>
-      <tr><td>JSON · YAML</td><td>A list of objects, or an object of named objects, where each name becomes the first column, <code>key</code>.</td></tr>
+      <tr><td>JSON &#xB7; YAML</td><td>A list of objects, or an object of named objects, where each name becomes the first column, <code>key</code>.</td></tr>
     </tbody>
   </table></div>
 
@@ -811,7 +1295,7 @@ public void invalidLogin(String caseName, String username, String password, Stri
     | case           |
     | wrong-user     |
     | wrong-password |</code></pre>
-  <p>The Examples table lists only row keys, and the values stay in the file. To load several rows into one scenario, give each a name: <code>… from "testdata/bookings.csv" as "flight"</code> stores <code>${flight.vendor}</code>, <code>${flight.totalCost}</code>, and so on.</p>
+  <p>The Examples table lists only row keys, and the values stay in the file. To load several rows into one scenario, give each a name: <code>&#x2026; from "testdata/bookings.csv" as "flight"</code> stores <code>${flight.vendor}</code>, <code>${flight.totalCost}</code>, and so on.</p>
 </section>
 
 <!-- ============================================================ PLACEHOLDERS -->
@@ -824,9 +1308,9 @@ public void invalidLogin(String caseName, String username, String password, Stri
       <tr><td><code>${orderId}</code></td><td>a variable stored earlier in the scenario</td><td><code>TR-2026-00123</code></td></tr>
       <tr><td><code>${config:base.url}</code></td><td>a config value</td><td><code>https://qa.example.com</code></td></tr>
       <tr><td><code>${env:APP_PASSWORD}</code></td><td>an environment variable; use this for secrets</td><td>masked</td></tr>
-      <tr><td><code>${random.email}</code> · <code>${random.uuid}</code></td><td>a unique e-mail or UUID</td><td><code>user_k3f9q@test.local</code></td></tr>
-      <tr><td><code>${random.alpha:8}</code> · <code>${random.number:5}</code></td><td>random letters or digits</td><td><code>PNR48213</code></td></tr>
-      <tr><td><code>${today}</code> · <code>${today+7:dd/MM/yyyy}</code></td><td>a date, offset in days, in any format</td><td><code>06/12/2026</code></td></tr>
+      <tr><td><code>${random.email}</code> &#xB7; <code>${random.uuid}</code></td><td>a unique e-mail or UUID</td><td><code>user_k3f9q@test.local</code></td></tr>
+      <tr><td><code>${random.alpha:8}</code> &#xB7; <code>${random.number:5}</code></td><td>random letters or digits</td><td><code>PNR48213</code></td></tr>
+      <tr><td><code>${today}</code> &#xB7; <code>${today+7:dd/MM/yyyy}</code></td><td>a date, offset in days, in any format</td><td><code>06/12/2026</code></td></tr>
     </tbody>
   </table></div>
 </section>
@@ -862,7 +1346,7 @@ public void invalidLogin(String caseName, String username, String password, Stri
       <defs><marker id="m5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
       <rect x="20" y="70" width="170" height="60" rx="8" class="bx"/>
       <text x="105" y="95" text-anchor="middle" class="t">mvn test</text>
-      <text x="105" y="113" text-anchor="middle" class="s">-Dgrid.url=…:4444</text>
+      <text x="105" y="113" text-anchor="middle" class="s">-Dgrid.url=&#x2026;:4444</text>
       <rect x="270" y="70" width="170" height="60" rx="8" class="bx-a"/>
       <text x="355" y="95" text-anchor="middle" class="t">selenium-hub</text>
       <text x="355" y="113" text-anchor="middle" class="s">localhost:4444</text>
@@ -905,11 +1389,11 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
   <h2>Reports and failures</h2>
   <div class="flow" aria-label="What happens when a test fails">
     <div class="st bad"><b>Test fails</b><span>assertion, timeout or exception</span></div>
-    <div class="ar" aria-hidden="true">→</div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
     <div class="st"><b>Retry</b><span>runs again up to <code>retry.count</code> times (default 1)</span></div>
-    <div class="ar" aria-hidden="true">→</div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
     <div class="st"><b>Evidence</b><span>screenshot, page source and URL attached to the failing test</span></div>
-    <div class="ar" aria-hidden="true">→</div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
     <div class="st hi"><b>Allure report</b><span>every action as a step, tagged with the browser</span></div>
   </div>
   <ul>
@@ -920,25 +1404,96 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
   </ul>
 </section>
 
+<!-- ============================================================ PRODUCTION -->
+<section id="production">
+  <h2>Production features</h2>
+  <p>What a test suite needs once it runs every day against shared environments: secrets that never leak, test users that sign in once, data that is created and removed through the API, honest handling of flaky tests, and browsers beyond a local Chrome.</p>
+
+  <h3 id="secrets">Secrets and masking</h3>
+<pre><code>String token = Secrets.get("api.token");                        <span class="c">// in code</span>
+<span class="k">When</span> I enter the secret "${secret:app.password}" into "Password"     <span class="c"># in a feature</span></code></pre>
+  <div class="tbl prose"><table>
+    <thead><tr><th>Store</th><th>Where the value comes from</th></tr></thead>
+    <tbody>
+      <tr><td><code>config</code></td><td><code>-Dapp.password=&#x2026;</code>, the environment variable <code>UI_APP_PASSWORD</code> (how CI passes secrets), or a property file (avoid for real secrets).</td></tr>
+      <tr><td><code>file</code></td><td>The file <code>&lt;secrets.dir&gt;/app.password</code>, as Docker and Kubernetes mount secrets.</td></tr>
+      <tr><td><code>vault</code></td><td>HashiCorp Vault KV v2: <code>vault.url</code>, <code>vault.path</code>, token from <code>VAULT_TOKEN</code>.</td></tr>
+      <tr><td>your own</td><td>Implement <code>SecretProvider</code> (Azure Key Vault, AWS Secrets Manager), register it with ServiceLoader, add its name to <code>secrets.providers</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Every secret read this way is <b>masked</b> as <code>******</code> wherever it would appear: Allure step names, parameters and failure messages, attached page sources (password fields are also emptied), browser console logs and the log files. So are values typed with <code>typeSecret</code>, config keys and data columns whose names contain <code>password</code>, <code>token</code>, <code>secret</code> and similar words (<code>report.mask.keys</code>), and a whole data row parameter such as <code>{user=tom, password=******}</code>.</p>
+
+  <h3 id="signin">Test users and sign-in</h3>
+<pre><code><span class="c"># config/qa.properties (names only; passwords come from secrets)</span>
+users.admin.username=qa-admin@example.com
+auth.page=Login                       <span class="c"># page file with the form</span>
+auth.signed.in=Header &gt; Sign out button   <span class="c"># proves the sign-in worked</span>
+<span class="c"># CI secrets: UI_USERS_ADMIN_PASSWORD, and UI_USERS_ADMIN_TOTP for an MFA account</span></code></pre>
+<pre><code>Auth.signInAs("admin");                       <span class="c">// TestNG</span>
+<span class="k">Given</span> I sign in as user "admin"                <span class="c"># Cucumber</span></code></pre>
+  <p>The first call signs in through the form; identity-provider screens (user name, then password, then a one-time code) work with <code>auth.next</code> and <code>auth.otp</code>, and TOTP codes are generated from the account's key. The session (cookies, localStorage, sessionStorage) is then copied into every later browser for that user, so a run of 300 tests signs in once per user. If the copied session is not accepted, it signs in again. For anything else, implement <code>SignInStrategy</code> and set <code>auth.strategy</code>.</p>
+
+  <h3 id="lifecycle">Test data: create through the API, clean up after</h3>
+<pre><code>ApiClient api = ApiClient.create();                         <span class="c">// api.base.url, api.token secret</span>
+String id = api.post("/api/customers", Map.of("name", RunContext.uniqueName("UI customer")))
+               .expectStatus(201).field("id");
+Cleanup.register("Delete customer " + id, () -&gt; api.delete("/api/customers/" + id));</code></pre>
+<pre><code><span class="k">Given</span> I call the API "POST" "/api/customers" with:
+  """
+  { "name": "UI customer ${run.id}" }
+  """
+<span class="k">And</span> I store "id" from the API response as "customerId"
+<span class="k">And</span> I delete "/api/customers/${customerId}" through the API after the scenario</code></pre>
+  <p>Undo actions run after the test or scenario, newest first, whether it passed or failed. A failing undo is shown as a failed step and logged, but doesn't fail the test unless <code>cleanup.fail.test=true</code>. <code>${run.id}</code> is one id for the whole run (set <code>run.id</code> to the CI build number), so leftovers from a run can always be found.</p>
+
+  <h3 id="flaky">Flaky and quarantined tests</h3>
+  <ul>
+    <li><b>Flaky</b>: with <code>retry.count=1</code>, a test that fails and then passes is marked <b>flaky</b> in Allure and listed in the run summary. Retries never hide instability.</li>
+    <li><b>Quarantine</b>: a known-broken test keeps running, but a failure is reported as skipped with the reason, until a date:
+<pre><code>@Quarantined(reason = "JIRA-123: export times out on the shared environment", until = "2027-01-31")</code></pre>
+      Without a code change: <code>quarantine.tests=ReportsTest#export</code>, or tag a scenario <code>@quarantine</code>. After the date, failures count again.</li>
+  </ul>
+
+  <h3 id="summary">Logs, run summary and notifications</h3>
+  <p>Every Allure result has a <b>Test log</b> attachment with only its own lines, and console lines carry the test name, so parallel runs are readable. At the end of a run, <code>target/run-summary.md</code> and <code>.json</code> list the counts, failures, flaky tests and quarantined failures. Set <code>notify.webhook.url</code> (a Slack incoming webhook or a Teams Workflows url, as a secret) to post the summary when something failed or was flaky (<code>notify.on=always</code> for every run), with a link from <code>report.url</code>. The GitHub workflow keeps the Allure history between runs, so the report shows trends.</p>
+
+  <h3 id="browsers2">Browsers, devices and the network</h3>
+  <div class="tbl prose"><table>
+    <thead><tr><th>Need</th><th>How</th></tr></thead>
+    <tbody>
+      <tr><td>Cloud browsers</td><td><code>grid.url</code> = the provider's hub, provider options as <code>cap.*</code>: <code>cap.bstack:options.os=Windows</code>, <code>cap.bstack:options.accessKey=${secret:bs.key}</code>. <code>browser=safari</code> works there and on macOS.</td></tr>
+      <tr><td>Phones and tablets</td><td><code>mobile.emulation=Pixel 7</code> or <code>390x844@3</code> (Chrome and Edge).</td></tr>
+      <tr><td>Downloads</td><td><code>Path csv = Downloads.waitFor("orders-*.csv");</code> Each browser has its own folder; on a Grid the file is fetched from the node.</td></tr>
+      <tr><td>Back-end states</td><td><code>Network.stubJson("/api/orders", 200, "[]")</code>, <code>Network.stub("/api/pay", 503, "text/plain", "down")</code>, <code>Network.block("analytics")</code> (Chrome and Edge).</td></tr>
+      <tr><td>Two users at once</td><td><code>DriverManager.switchTo("approver")</code> starts a second browser with its own cookies; <code>inBrowser("approver", () -&gt; &#x2026;)</code>; step <code>I switch to the browser "approver"</code>.</td></tr>
+      <tr><td>Tabs</td><td><code>DriverManager.openTab("/reports")</code>, <code>switchToTab("Reports")</code>; steps <code>I open a new tab with the url "&#x2026;"</code>, <code>I switch to the tab with "&#x2026;"</code>.</td></tr>
+      <tr><td>Shadow DOM</td><td><code>shadow=app-shell &gt;&gt; user-menu &gt;&gt; button.sign-out</code> in page files and steps.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="release">Versions, checks and upgrades</h3>
+  <p>Projects depend on a released version such as <code>1.0.0</code>, published to the team's Maven repository by pushing a <code>v1.0.0</code> tag (see <code>RELEASING.md</code>); <code>CHANGELOG.md</code> lists what changed and what a project must do to upgrade. Every change to the accelerator runs <code>mvn verify "-Pframework,quality" -Dheadless=true</code>: unit tests, browser tests against a local site, SpotBugs and coverage. Dependabot proposes dependency updates weekly, and an OWASP dependency check runs every week.</p>
+</section>
+
 <!-- ============================================================ FAQ -->
 <section id="faq" class="faq">
   <h2>Troubleshooting</h2>
   <details><summary>An element name is not found</summary>
-    <p>The name isn't in the current page's file or in <code>common.yaml</code>. The error lists the names that exist. Check the spelling, or add a <code>Then I should be on the "…" page</code> step after a click that navigates, so the steps look in the right file.</p></details>
+    <p>The name isn't in the current page's file or in <code>common.yaml</code>. The error lists the names that exist. Check the spelling, or add a <code>Then I should be on the "&#x2026;" page</code> step after a click that navigates, so the steps look in the right file.</p></details>
   <details><summary>A SELF-HEAL warning appears in the log</summary>
     <p>The primary locator no longer matches and a fallback was used. Update the first locator in the YAML file, or rerun the generator with <code>--merge</code>.</p></details>
   <details><summary>Every test is reported twice in Allure</summary>
     <p>Two Allure adapters are on the classpath. Keep one per run: <code>allure-testng</code> or <code>allure-cucumber7-jvm</code>, chosen through Maven profiles.</p></details>
   <details><summary>Typing a date gives the wrong value</summary>
-    <p>Date inputs read typed keys according to the browser's locale. Use <code>setValue("2026-12-01")</code> or the step <code>I set the value "…" into "…"</code>.</p></details>
+    <p>Date inputs read typed keys according to the browser's locale. Use <code>setValue("2026-12-01")</code> or the step <code>I set the value "&#x2026;" into "&#x2026;"</code>.</p></details>
   <details><summary>A dropdown has no options yet when the test selects</summary>
-    <p>Use <code>selectContaining(...)</code> or <code>I select the option containing "…" from "…"</code>. Both wait for options that arrive from an API.</p></details>
+    <p>Use <code>selectContaining(...)</code> or <code>I select the option containing "&#x2026;" from "&#x2026;"</code>. Both wait for options that arrive from an API.</p></details>
   <details><summary>The page doesn't update after work the server does in the background</summary>
-    <p>Use <code>refreshUntilVisible(element)</code> in a page object, or <code>I refresh the page until "…" is visible</code> in a feature.</p></details>
+    <p>Use <code>refreshUntilVisible(element)</code> in a page object, or <code>I refresh the page until "&#x2026;" is visible</code> in a feature.</p></details>
   <details><summary>A click lands on an overlay or a toast</summary>
     <p><code>click()</code> already falls back to a JavaScript click when another element covers the target. If the page still swallows it, use <code>clickAndWait(condition)</code>, which clicks again until the condition holds.</p></details>
   <details><summary>Tests pass alone but fail in parallel</summary>
-    <p>They share data, such as one record both tests change. Create the data inside each test and use <code>${random…}</code> placeholders or unique names.</p></details>
+    <p>They share data, such as one record both tests change. Create the data inside each test and use <code>${random&#x2026;}</code> placeholders or unique names.</p></details>
   <details><summary>A test data file or sheet is not found</summary>
     <p>Paths are looked up on the classpath first (<code>testdata/x.csv</code> means <code>src/test/resources/testdata/x.csv</code>), then relative to the project folder. For Excel, check the sheet name after <code>#</code>.</p></details>
 </section>
