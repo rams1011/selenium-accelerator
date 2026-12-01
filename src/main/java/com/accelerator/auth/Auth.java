@@ -95,12 +95,13 @@ public final class Auth {
     @SuppressWarnings("unchecked")
     private static Session capture(WebDriver driver) {
         JavascriptExecutor js = (JavascriptExecutor) driver;
+        // The accelerator's own __acc_* entries (errors, requests of this test) are not part of the session.
         Map<String, String> local = (Map<String, String>) js.executeScript(
                 "const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i);"
-                        + " o[k] = localStorage.getItem(k); } return o;");
+                        + " if (!k.startsWith('__acc')) o[k] = localStorage.getItem(k); } return o;");
         Map<String, String> session = (Map<String, String>) js.executeScript(
                 "const o = {}; for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i);"
-                        + " o[k] = sessionStorage.getItem(k); } return o;");
+                        + " if (!k.startsWith('__acc')) o[k] = sessionStorage.getItem(k); } return o;");
         return new Session(Set.copyOf(driver.manage().getCookies()),
                 local == null ? Map.of() : Map.copyOf(local), session == null ? Map.of() : Map.copyOf(session));
     }

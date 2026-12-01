@@ -299,6 +299,10 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 | Two users at once | `DriverManager.switchTo("approver")`, `inBrowser("approver", () -> ...)`; step `I switch to the browser "approver"`. | |
 | Tabs | `DriverManager.openTab("/reports")`, `switchToTab("Reports")`. | |
 | Shadow DOM | `shadow=app-shell >> user-menu >> button.sign-out` in page files and steps. | |
+| Self-healing | When every locator fails, the element is found by its recorded fingerprint (text, attributes, label, position); look-alikes are rejected. `target/healing-report.md` lists what healed; `.\generate-page.ps1 --heal` updates the page files. | `healing.*` |
+| App-aware waits | Waits for requests in flight, jQuery/Angular and a quiet DOM after navigation and before every action. | `wait.dom.quiet.ms`, `wait.app.idle`, `wait.ignore.urls` |
+| Browser errors | JavaScript errors and failed requests are attached to every test; optionally fail it. | `browser.errors.*` |
+| Replay | Failed tests get a "Replay" attachment: frames, actions, requests and errors in one page. | `replay` |
 
 The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=true` (unit tests, browser tests against a local site, SpotBugs, coverage). See `RELEASING.md` for versions and publishing, and `CHANGELOG.md` for what changed.
 
@@ -312,7 +316,7 @@ The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=tr
 
 1. ~~Generic Cucumber step library~~ (done)
 2. ~~Page YAML generator~~ (done)
-3. Fingerprint-based self-healing (score attributes, text and position instead of fixed fallbacks)
+3. ~~Fingerprint-based self-healing (score attributes, text and position instead of fixed fallbacks)~~ (done, with app-aware waits, browser errors and replay)
 4. ~~CI templates and Docker Grid~~ (done)
 5. ~~API hooks for test data setup and teardown~~ (done)
 6. AI-assisted test generation from manual test cases

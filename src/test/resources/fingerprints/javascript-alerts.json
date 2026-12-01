@@ -1,0 +1,49 @@
+{
+  "JS Alert button" : {
+    "attrs" : { },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 48,
+    "index" : 0,
+    "label" : "",
+    "near" : "Click for JS Alert",
+    "parent" : "li",
+    "tag" : "button",
+    "text" : "Click for JS Alert",
+    "w" : 179,
+    "x" : 467,
+    "y" : 234
+  },
+  "JS Prompt button" : {
+    "attrs" : { },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 48,
+    "index" : 0,
+    "label" : "",
+    "near" : "Click for JS Prompt",
+    "parent" : "li",
+    "tag" : "button",
+    "text" : "Click for JS Prompt",
+    "w" : 196,
+    "x" : 467,
+    "y" : 370
+  },
+  "Result" : {
+    "attrs" : {
+      "id" : "result"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 26,
+    "index" : 4,
+    "label" : "",
+    "near" : "JavaScript Alerts Here are some examples of different JavaScript alerts which can be troublesome for automation Click fo",
+    "parent" : "div",
+    "tag" : "p",
+    "text" : "You successfully clicked an alert",
+    "w" : 968,
+    "x" : 467,
+    "y" : 501
+  }
+}

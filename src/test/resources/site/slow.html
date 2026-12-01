@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Slow</title></head>
+<body>
+<h1>Slow data</h1>
+<p id="status">Loading...</p>
+<button id="reload" type="button">Reload</button>
+<p id="result">Loading...</p>
+<script>
+  // Data arrives 1.5 s after the page has loaded, as in single-page apps.
+  function load(target) {
+    document.getElementById(target).textContent = 'Loading...';
+    fetch('/api/slow').then(r => r.json()).then(items =>
+        document.getElementById(target).textContent = 'Loaded ' + items.length + ' items');
+  }
+  load('status');
+  document.getElementById('reload').addEventListener('click', () => load('result'));
+</script>
+</body>
+</html>

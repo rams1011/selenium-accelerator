@@ -1,0 +1,82 @@
+package com.accelerator.driver;
+
+import com.accelerator.config.ConfigManager;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.chromium.HasCdp;
+import org.openqa.selenium.remote.Augmenter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The accelerator's script inside the page ({@code accelerator/tracker.js}): requests in flight and DOM changes
+ * for {@link com.accelerator.core.Waits}, and JavaScript errors and failed requests for {@link BrowserErrors} and the
+ * replay. On Chrome and Edge it is installed before the page's own scripts (Chrome DevTools Protocol), so it sees
+ * everything from the first request; on other browsers it is added when the framework first waits on a page.
+ */
+public final class PageTracker {
+
+    private static final Logger LOG = LoggerFactory.getLogger(PageTracker.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static volatile String source;
+
+    private PageTracker() {
+    }
+
+    /** Called by DriverFactory for every new browser. */
+    static void install(WebDriver driver) {
+        if (!ConfigManager.getBoolean("page.tracker", true)) {
+            return;
+        }
+        try {
+            WebDriver d = driver instanceof HasCdp ? driver : new Augmenter().augment(driver);
+            if (d instanceof HasCdp cdp) {
+                cdp.executeCdpCommand("Page.addScriptToEvaluateOnNewDocument", Map.of("source", script()));
+                LOG.debug("Page tracker installed for every new document");
+            }
+        } catch (RuntimeException e) {
+            LOG.debug("Page tracker not pre-installed ({}); it is added on demand", e.getMessage());
+        }
+    }
+
+    /** Adds the tracker to the current document if it isn't there (browsers without DevTools, or a fresh page). */
+    public static void ensure(WebDriver driver) {
+        if (!ConfigManager.getBoolean("page.tracker", true)) {
+            return;
+        }
+        try {
+            ((JavascriptExecutor) driver).executeScript(script());
+        } catch (RuntimeException e) {
+            LOG.debug("Page tracker not added: {}", e.getMessage());
+        }
+    }
+
+    static String script() {
+        String s = source;
+        if (s == null) {
+            try (InputStream in = PageTracker.class.getClassLoader().getResourceAsStream("accelerator/tracker.js")) {
+                if (in == null) {
+                    throw new IllegalStateException("accelerator/tracker.js missing from the accelerator jar");
+                }
+                List<String> ignore = Arrays.stream(ConfigManager.get("wait.ignore.urls", "").split(","))
+                        .map(String::trim).filter(x -> !x.isEmpty()).toList();
+                s = new String(in.readAllBytes(), StandardCharsets.UTF_8)
+                        .replace("/*IGNORE*/[]", JSON.writeValueAsString(ignore))
+                        .replace("/*HTTP_ERROR_FROM*/500", String.valueOf(ConfigManager.getInt("browser.errors.http.from", 500)));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            source = s;
+        }
+        return s;
+    }
+}

@@ -1471,6 +1471,32 @@ Cleanup.register("Delete customer " + id, () -&gt; api.delete("/api/customers/" 
     </tbody>
   </table></div>
 
+  <h3 id="healing">Self-healing with fingerprints</h3>
+  <div class="flow" aria-label="How an element is found">
+    <div class="st"><b>1 &#xB7; Primary locator</b><span>full timeout; the element's fingerprint is recorded once per run</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st"><b>2 &#xB7; Fallbacks</b><span>2 s each; a hit is reported as healed</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st hi"><b>3 &#xB7; Fingerprint</b><span>best match by text, label, attributes, position; score &#x2265; 0.6 and clearly ahead of the runner-up</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st bad"><b>Not found</b><span>a look-alike is never used</span></div>
+  </div>
+  <p>A fingerprint is what identifies an element besides its locator: its text, label, test id, name, placeholder, classes, surroundings and position. The page generator records it for every element it writes, and test runs refresh it while the locators still work, in <code>src/test/resources/fingerprints/&lt;page&gt;.json</code>. Commit those files with the page files. When a redesign changes ids and classes but not what the user sees, the test continues and the step is marked as healed. Elements whose locators contain <code>${&#x2026;}</code> are never healed by fingerprint, because another row could match.</p>
+  <p>Every heal is listed in <code>target/healing-report.md</code> and in the run summary. Apply them to the page files, then review the diff:</p>
+<pre><code>.\generate-page.ps1 --heal --print     <span class="c"># preview</span>
+.\generate-page.ps1 --heal             <span class="c"># the working locator becomes the primary; broken ones are removed</span></code></pre>
+<pre><code>  <span class="c"># Healed 2026-12-01 (fingerprint, score 0.69): id=save-btn stopped matching</span>
+  Save button: id=submit-profile</code></pre>
+
+  <h3 id="waits2">Waiting for the application, not the clock</h3>
+  <p>A small script in every page tracks requests in flight and DOM changes. After navigation, <code>pageReady</code> waits until the document is loaded, no fetch/XHR request is running, jQuery and Angular are idle, and the DOM has been quiet for <code>wait.dom.quiet.ms</code> (300). Before every element action, the action waits while requests are running (up to <code>wait.app.idle.timeout</code>, then it goes ahead), so a click doesn't land on a page that is about to re-render and a read returns the final text instead of "Loading...". Requests that never finish, such as long polling or analytics, go in <code>wait.ignore.urls</code>.</p>
+
+  <h3 id="jserrors">Browser errors</h3>
+  <p>Uncaught JavaScript errors, unhandled promise rejections, failed requests (status 500 and up, or <code>browser.errors.http.from</code>), <code>console.error</code> calls and resources that didn't load are collected for each test, also across pages of the same site, and attached as <b>Browser errors</b>. With <code>browser.errors.fail=true</code>, a test that passed fails on them (kinds in <code>browser.errors.fail.on</code>; texts in <code>browser.errors.ignore</code> are ignored).</p>
+
+  <h3 id="replay">Replay of a failed test</h3>
+  <p>A failed test gets a <b>Replay</b> attachment: a player with what the browser showed (a screencast on Chrome and Edge, a screenshot after each action elsewhere), the list of actions with their timing and url (click one to jump to that moment), the requests the page made, and its errors. <code>replay=always</code> attaches it to every test; <code>replay=off</code> turns recording off.</p>
+
   <h3 id="release">Versions, checks and upgrades</h3>
   <p>Projects depend on a released version such as <code>1.0.0</code>, published to the team's Maven repository by pushing a <code>v1.0.0</code> tag (see <code>RELEASING.md</code>); <code>CHANGELOG.md</code> lists what changed and what a project must do to upgrade. Every change to the accelerator runs <code>mvn verify "-Pframework,quality" -Dheadless=true</code>: unit tests, browser tests against a local site, SpotBugs and coverage. Dependabot proposes dependency updates weekly, and an OWASP dependency check runs every week.</p>
 </section>

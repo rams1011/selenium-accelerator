@@ -104,8 +104,10 @@ public abstract class BasePage {
     @SuppressWarnings("unchecked")
     public <T extends BasePage> T open() {
         String url = ConfigManager.baseUrl() + path();
+        long start = System.currentTimeMillis();
         Allure.step("Open " + url, () -> driver().get(url));
         Waits.pageReady();
+        com.accelerator.driver.Replay.action("Open " + url, start, System.currentTimeMillis(), null);
         return (T) this;
     }
 

@@ -43,6 +43,8 @@ public class SmartElement {
     private final String name;
     private final List<By> locators;
     private By healedBy;
+    private String page;
+    private List<String> rawLocators;
 
     private SmartElement(String name, List<By> locators) {
         if (locators.isEmpty()) {
@@ -319,13 +321,26 @@ public class SmartElement {
         throw last;
     }
 
+    /**
+     * Where this element is defined, for fingerprint healing and the healing report: the page file name
+     * ("login", "common") and the locators as written there. Set by the object repository.
+     */
+    public SmartElement definedIn(String pageFile, List<String> rawLocators) {
+        this.page = pageFile;
+        this.rawLocators = rawLocators == null ? null : List.copyOf(rawLocators);
+        return this;
+    }
+
     private WebElement locate(boolean requireVisible) {
+        Waits.appIdle();   // don't act on a page that is still loading data or re-rendering
         if (healedBy != null) {
             return waitFor(healedBy, requireVisible, ConfigManager.explicitTimeout());
         }
         // Primary gets the full timeout; fallbacks get a short one each.
         try {
-            return waitFor(locators.get(0), requireVisible, ConfigManager.explicitTimeout());
+            WebElement el = waitFor(locators.get(0), requireVisible, ConfigManager.explicitTimeout());
+            com.accelerator.healing.Healer.remember(driver(), healPage(), name, el);
+            return el;
         } catch (TimeoutException primaryFailure) {
             for (int i = 1; i < locators.size(); i++) {
                 By fallback = locators.get(i);
@@ -336,13 +351,39 @@ public class SmartElement {
                             name, locators.get(0), fallback);
                     LOG.warn(msg);
                     ReportManager.logWarning(msg);
+                    com.accelerator.healing.HealingReport.record(page, name, raw(), raw().subList(0, i),
+                            raw().get(i), "fallback", 1.0);
+                    com.accelerator.healing.Healer.remember(driver(), healPage(), name, el);
                     return el;
                 } catch (TimeoutException ignored) {
                     // try next fallback
                 }
             }
+            // Every locator failed: look for the element by its fingerprint.
+            var healed = com.accelerator.healing.Healer.heal(driver(), healPage(), name);
+            if (healed.isPresent()) {
+                var h = healed.get();
+                healedBy = h.by();
+                String msg = String.format("SELF-HEAL: '%s' not found with %s; matched by fingerprint (score %.2f, %s): %s."
+                        + " Update the page file (generate-page --heal).", name, raw(), h.score(), h.why(), h.locator());
+                LOG.warn(msg);
+                ReportManager.logWarning(msg);
+                com.accelerator.healing.HealingReport.record(page, name, raw(), raw(), h.locator(), "fingerprint", h.score());
+                if (!requireVisible || h.element().isDisplayed()) {
+                    return h.element();
+                }
+            }
             throw new NoSuchElementException("Element '" + name + "' not found with any locator " + locators, primaryFailure);
         }
+    }
+
+    /** No fingerprints for elements whose locators depend on data (${requestNo}): another row could match. */
+    private String healPage() {
+        return rawLocators != null && rawLocators.stream().anyMatch(l -> l.contains("${")) ? null : page;
+    }
+
+    private List<String> raw() {
+        return rawLocators != null ? rawLocators : locators.stream().map(Object::toString).toList();
     }
 
     private WebElement waitFor(By by, boolean requireVisible, int timeout) {
@@ -353,7 +394,15 @@ public class SmartElement {
 
     private void step(String description, Runnable action) {
         LOG.info(description);
-        Allure.step(description, action::run);
+        com.accelerator.driver.Replay.beforeAction();
+        long start = System.currentTimeMillis();
+        try {
+            Allure.step(description, action::run);
+        } catch (RuntimeException | Error e) {
+            com.accelerator.driver.Replay.action(description, start, System.currentTimeMillis(), e);
+            throw e;
+        }
+        com.accelerator.driver.Replay.action(description, start, System.currentTimeMillis(), null);
         if (ConfigManager.getBoolean("screenshot.each.step", false)) {
             ReportManager.attachScreenshot(description);
         }

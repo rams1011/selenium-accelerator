@@ -21,6 +21,10 @@ public class LocalSiteSetup {
         System.setProperty("auth.page", "Local Login");
         System.setProperty("auth.submit", "Sign in button");
         System.setProperty("auth.signed.in", "Local Home > Sign out button");
+        // Fingerprints of the test pages go to target/, not into the source tree
+        System.setProperty("healing.store", "target/test-fingerprints");
+        // The local site answers fast: shorter waits keep the healing tests (which wait for broken locators) quick
+        System.setProperty("timeout.explicit", "6");
     }
 
     @AfterSuite(alwaysRun = true)

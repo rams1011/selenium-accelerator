@@ -71,19 +71,19 @@ public final class ScenarioContext {
         // and the resolved text is part of the cache key so a changed variable gives a fresh element.
         List<String> resolved = def.locators.stream().map(ValueResolver::resolve).toList();
         String key = (page == null ? "" : page.name()) + "|" + ref + "|" + String.join("\u0001", resolved);
-        return elements.computeIfAbsent(key, k -> toSmartElement(def.name, resolved));
+        return elements.computeIfAbsent(key, k -> toSmartElement(def.name, resolved).definedIn(def.file, def.locators));
     }
 
-    private record Definition(String name, List<String> locators) {
+    private record Definition(String name, List<String> locators, String file) {
     }
 
     private Definition definition(String ref) {
         var found = ObjectRepository.find(page, ref);
         if (found.isPresent()) {
-            return new Definition(found.get().name(), found.get().locators());
+            return new Definition(found.get().name(), found.get().locators(), found.get().file());
         }
         if (LocatorParser.isExplicitLocator(ref)) {
-            return new Definition(ref, List.of(ref));
+            return new Definition(ref, List.of(ref), null);
         }
         int sep = ref.indexOf(" > ");
         if (sep > 0) {

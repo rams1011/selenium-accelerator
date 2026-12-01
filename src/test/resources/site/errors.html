@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Errors</title></head>
+<body>
+<h1>A page with problems</h1>
+<p id="done">not yet</p>
+<script>
+  console.error('Something went wrong in a component');
+  Promise.reject(new Error('Unhandled rejection from the page'));
+  fetch('/api/broken').then(() => document.getElementById('done').textContent = 'done');
+  setTimeout(() => { throw new Error('Uncaught error from the page'); }, 10);
+</script>
+</body>
+</html>

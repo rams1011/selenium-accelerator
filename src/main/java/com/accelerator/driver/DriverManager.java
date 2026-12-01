@@ -131,6 +131,7 @@ public final class DriverManager {
         for (WebDriver driver : drivers.values()) {
             try {
                 Network.release(driver);
+                Replay.release(driver);
                 driver.quit();
             } catch (RuntimeException e) {
                 errors.add(e);

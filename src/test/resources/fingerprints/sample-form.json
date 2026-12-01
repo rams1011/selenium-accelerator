@@ -1,0 +1,163 @@
+{
+  "Business radio" : {
+    "attrs" : {
+      "id" : "cls-business",
+      "name" : "cls",
+      "type" : "radio"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 13,
+    "index" : 0,
+    "label" : "Business",
+    "near" : "Business",
+    "parent" : "label",
+    "tag" : "input",
+    "text" : "",
+    "w" : 13,
+    "x" : 119,
+    "y" : 129
+  },
+  "Cab needed checkbox" : {
+    "attrs" : {
+      "id" : "cab-needed",
+      "type" : "checkbox"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 13,
+    "index" : 0,
+    "label" : "Cab needed",
+    "near" : "Cab needed",
+    "parent" : "label",
+    "tag" : "input",
+    "text" : "",
+    "w" : 13,
+    "x" : 1279,
+    "y" : 83
+  },
+  "Depart on" : {
+    "attrs" : {
+      "id" : "depart-on",
+      "type" : "date"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 21,
+    "index" : 0,
+    "label" : "Depart on",
+    "near" : "Depart on",
+    "parent" : "label",
+    "tag" : "input",
+    "text" : "",
+    "w" : 116,
+    "x" : 963,
+    "y" : 81
+  },
+  "From city" : {
+    "attrs" : {
+      "id" : "from-city",
+      "type" : "text"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 21,
+    "index" : 0,
+    "label" : "From city",
+    "near" : "From city",
+    "parent" : "label",
+    "tag" : "input",
+    "text" : "",
+    "w" : 177,
+    "x" : 485,
+    "y" : 81
+  },
+  "Hotel needed checkbox" : {
+    "attrs" : {
+      "id" : "hotel-needed",
+      "type" : "checkbox"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 13,
+    "index" : 0,
+    "label" : "Hotel needed",
+    "near" : "Hotel needed",
+    "parent" : "label",
+    "tag" : "input",
+    "text" : "",
+    "w" : 13,
+    "x" : 1176,
+    "y" : 83
+  },
+  "Notes" : {
+    "attrs" : {
+      "id" : "notes"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 36,
+    "index" : 0,
+    "label" : "Notes",
+    "near" : "Notes",
+    "parent" : "label",
+    "tag" : "textarea",
+    "text" : "",
+    "w" : 168,
+    "x" : 49,
+    "y" : 158
+  },
+  "Project dropdown" : {
+    "attrs" : {
+      "id" : "project"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 19,
+    "index" : 0,
+    "label" : "Project Choose Orbit (ORB-01) Nova (NOV-02)",
+    "near" : "Project Choose Orbit (ORB-01) Nova (NOV-02)",
+    "parent" : "label",
+    "tag" : "select",
+    "text" : "",
+    "w" : 114,
+    "x" : 300,
+    "y" : 82
+  },
+  "To city" : {
+    "attrs" : {
+      "id" : "to-city",
+      "type" : "text"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 21,
+    "index" : 0,
+    "label" : "To city",
+    "near" : "To city",
+    "parent" : "label",
+    "tag" : "input",
+    "text" : "",
+    "w" : 177,
+    "x" : 714,
+    "y" : 81
+  },
+  "Traveller" : {
+    "attrs" : {
+      "id" : "traveller",
+      "type" : "text"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 21,
+    "index" : 0,
+    "label" : "Traveller",
+    "near" : "Traveller",
+    "parent" : "label",
+    "tag" : "input",
+    "text" : "",
+    "w" : 177,
+    "x" : 70,
+    "y" : 81
+  }
+}

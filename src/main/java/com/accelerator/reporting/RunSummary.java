@@ -109,6 +109,14 @@ public final class RunSummary {
         return List.copyOf(quarantined);
     }
 
+    /** Elements found only through a fallback or their fingerprint during this run. */
+    public List<Entry> getHealed() {
+        return com.accelerator.healing.HealingReport.events().stream()
+                .map(e -> new Entry((e.page() == null ? "" : e.page() + " > ") + e.element(),
+                        "use " + e.working() + " (" + e.method() + ")"))
+                .toList();
+    }
+
     public long getDurationSeconds() {
         return Duration.between(started, Instant.now()).toSeconds();
     }
@@ -123,10 +131,12 @@ public final class RunSummary {
         sb.append("## ").append(isSuccess() ? "PASSED" : "FAILED").append(": ").append(title).append("\n\n");
         sb.append(getPassed()).append(" passed, ").append(getFailed()).append(" failed, ").append(getSkipped())
                 .append(" skipped, ").append(getFlaky().size()).append(" flaky, ").append(getQuarantined().size())
-                .append(" quarantined failures (").append(minutes()).append(")\n");
+                .append(" quarantined failures, ").append(getHealed().size()).append(" self-healed elements (")
+                .append(minutes()).append(")\n");
         section(sb, "Failed", getFailures());
         section(sb, "Flaky (passed only on retry)", getFlaky());
         section(sb, "Quarantined failures (not counted)", getQuarantined());
+        section(sb, "Self-healed elements (update the page files: generate-page --heal)", getHealed());
         if (reportUrl != null && !reportUrl.isBlank()) {
             sb.append("\nReport: ").append(reportUrl).append('\n');
         }

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Healing</title></head>
+<body>
+<h1>Profile</h1>
+<form id="profile">
+  <label>Display name <input name="display"></label>
+  <div class="actions"></div>
+</form>
+<p id="result">nothing yet</p>
+<script>
+  // ?v=1: the original page. ?v=2: a redesign that changes ids and classes but not what the user sees.
+  // ?v=3: the Save button is gone; only similar-looking buttons remain.
+  const v = new URLSearchParams(location.search).get('v') || '1';
+  const buttons = {
+    '1': [['save-btn', 'btn primary', 'Save changes'], ['cancel-btn', 'btn', 'Cancel']],
+    '2': [['cancel-link', 'button secondary', 'Cancel'], ['submit-profile', 'button button-primary', 'Save changes']],
+    '3': [['draft-btn', 'btn', 'Save draft'], ['cancel-btn', 'btn', 'Cancel']]
+  }[v];
+  const actions = document.querySelector('.actions');
+  buttons.forEach(([id, cls, text]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.id = id; b.className = cls; b.textContent = text;
+    b.addEventListener('click', () => document.getElementById('result').textContent = 'clicked ' + text);
+    actions.appendChild(b);
+  });
+</script>
+</body>
+</html>

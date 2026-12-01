@@ -24,6 +24,7 @@
     <test name="Browser" parallel="methods" thread-count="3">
         <classes>
             <class name="com.example.local.ProductionFeaturesTest"/>
+            <class name="com.example.local.StabilityFeaturesTest"/>
             <class name="com.example.tests.FormFillerTest"/>
         </classes>
     </test>

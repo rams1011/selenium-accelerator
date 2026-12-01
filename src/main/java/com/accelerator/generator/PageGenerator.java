@@ -70,6 +70,15 @@ public final class PageGenerator {
               --force              File exists: overwrite it.
               --print              Print the YAML to the console instead of writing a file.
               -Dkey=value          Any config override, e.g. -Denv=qa -Dbrowser=edge -Dheadless=false
+
+            Update page files from a test run's healing report (no browser):
+              --heal [report]      Apply target/healing-report.json (or the given file): for every element that
+                                   healed, the locator that worked becomes the primary and locators that
+                                   stopped matching are removed. Add --print to preview, --out <dir> for
+                                   another pages folder. Review the diff before committing.
+
+            The generator also records each element's fingerprint in src/test/resources/fingerprints
+            (healing.store), so tests can find elements whose locators break. Commit them with the page files.
             """;
 
     private PageGenerator() {
@@ -92,6 +101,9 @@ public final class PageGenerator {
     }
 
     static int run(String[] args) throws IOException {
+        if (Arrays.asList(args).contains("--heal")) {
+            return HealApplier.run(args);   // no browser: applies target/healing-report.json to the page files
+        }
         Options o = Options.parse(args);
         if (o.help) {
             System.out.println(HELP);
@@ -171,6 +183,7 @@ public final class PageGenerator {
             } else {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, yaml, StandardCharsets.UTF_8);
+                fingerprints(driver, ObjectRepository.fileName(o.name), elements);
             }
             summary(file, elements, o);
             return 0;
@@ -284,6 +297,24 @@ public final class PageGenerator {
             candidate = name + " " + i++;
         }
         return candidate;
+    }
+
+    /** Records the fingerprint of every element written, so tests can heal them later. */
+    private static void fingerprints(WebDriver driver, String pageFile, List<Element> elements) {
+        int saved = 0;
+        for (Element e : elements) {
+            List<org.openqa.selenium.WebElement> found = driver.findElements(LocatorParser.parse(e.locators.get(0)));
+            if (found.size() == 1) {
+                Map<String, Object> fp = com.accelerator.healing.Healer.capture(driver, found.get(0));
+                if (fp != null) {
+                    com.accelerator.healing.Fingerprints.put(pageFile, e.name, fp);
+                    saved++;
+                }
+            }
+        }
+        com.accelerator.healing.Fingerprints.save();
+        System.out.printf("Fingerprints of %d element(s) saved to %s%n", saved,
+                Path.of(ConfigManager.get("healing.store", "src/test/resources/fingerprints"), pageFile + ".json"));
     }
 
     // ---------------------------------------------------------------- YAML output

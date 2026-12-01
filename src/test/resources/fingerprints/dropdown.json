@@ -1,0 +1,19 @@
+{
+  "Dropdown" : {
+    "attrs" : {
+      "id" : "dropdown"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 25,
+    "index" : 1,
+    "label" : "",
+    "near" : "Dropdown List Please select an option Option 1 Option 2",
+    "parent" : "div",
+    "tag" : "select",
+    "text" : "",
+    "w" : 968,
+    "x" : 467,
+    "y" : 188
+  }
+}

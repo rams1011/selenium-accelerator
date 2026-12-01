@@ -1,0 +1,32 @@
+{
+  "Result" : {
+    "attrs" : { },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 32,
+    "index" : 0,
+    "label" : "",
+    "near" : "Hello World!",
+    "parent" : "div#finish",
+    "tag" : "h4",
+    "text" : "Hello World!",
+    "w" : 968,
+    "x" : 467,
+    "y" : 252
+  },
+  "Start button" : {
+    "attrs" : { },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 48,
+    "index" : 0,
+    "label" : "",
+    "near" : "Start",
+    "parent" : "div#start",
+    "tag" : "button",
+    "text" : "Start",
+    "w" : 87,
+    "x" : 467,
+    "y" : 248
+  }
+}

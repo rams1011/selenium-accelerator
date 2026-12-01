@@ -48,6 +48,35 @@ public class BrowserHooks {
         }
     }
 
+    /** The replay (frames, steps, requests, errors) of a failed scenario, or of every scenario with replay=always. */
+    @After(order = 150)
+    public void replay(Scenario scenario) {
+        String mode = com.accelerator.driver.Replay.mode();
+        if ((scenario.isFailed() && !"off".equals(mode)) || "always".equals(mode)) {
+            String html = com.accelerator.driver.Replay.html(scenario.getName(), scenario.isFailed() ? "Scenario failed" : null);
+            if (html != null) {
+                scenario.attach(html.getBytes(StandardCharsets.UTF_8), "text/html", "Replay");
+            }
+        }
+    }
+
+    /** JavaScript errors and failed requests: attached always; the scenario fails if browser.errors.fail=true. */
+    @After(order = 200)
+    public void browserErrors(Scenario scenario) {
+        java.util.List<com.accelerator.driver.BrowserErrors.Error> errors = com.accelerator.driver.BrowserErrors.collect();
+        if (errors.isEmpty()) {
+            return;
+        }
+        scenario.attach(errors.stream().map(Object::toString).collect(java.util.stream.Collectors.joining("\n")),
+                "text/plain", "Browser errors (" + errors.size() + ")");
+        java.util.List<com.accelerator.driver.BrowserErrors.Error> failing = com.accelerator.driver.BrowserErrors.failing(errors);
+        if (!scenario.isFailed() && !failing.isEmpty()
+                && com.accelerator.config.ConfigManager.getBoolean("browser.errors.fail", false)) {
+            throw new AssertionError(failing.size() + " browser error(s) during the scenario (browser.errors.fail=true):\n"
+                    + failing.stream().limit(10).map(Object::toString).collect(java.util.stream.Collectors.joining("\n")));
+        }
+    }
+
     /** Undo actions registered with {@link com.accelerator.data.Cleanup}, before the browser closes (higher order runs first). */
     @After(order = 100)
     public void cleanUpData() {

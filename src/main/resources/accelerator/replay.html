@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Replay</title>
+<style>
+  :root { --bg: #fff; --fg: #1d232a; --muted: #5d6874; --line: #dde2e7; --panel: #f6f8fa; --accent: #0b6bcb; --bad: #c62828; --warn: #a15c00; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14181c; --fg: #e5e9ed; --muted: #9aa5b1; --line: #2c343c; --panel: #1b2127; --accent: #5aa8f0; --bad: #ff6b6b; --warn: #f0b35a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
+  header { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 16px; }
+  header .fail { margin-top: 6px; color: var(--bad); white-space: pre-wrap; font: 12.5px/1.4 ui-monospace, Consolas, monospace; max-height: 6em; overflow: auto; }
+  main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); height: calc(100vh - 70px); }
+  .viewer { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .screen { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .screen img { max-width: 100%; max-height: 100%; }
+  .screen .none { color: var(--muted); }
+  .controls { display: flex; align-items: center; gap: 10px; }
+  .controls input[type=range] { flex: 1; }
+  .controls button { font: inherit; padding: 4px 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 4px; cursor: pointer; }
+  .time { font: 12px ui-monospace, Consolas, monospace; color: var(--muted); min-width: 110px; text-align: right; }
+  aside { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; font: inherit; padding: 8px; border: 0; background: none; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--fg); border-bottom-color: var(--accent); }
+  .list { overflow: auto; flex: 1; }
+  .row { padding: 6px 12px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 13px; }
+  .row:hover { background: var(--panel); }
+  .row.now { background: var(--panel); box-shadow: inset 3px 0 var(--accent); }
+  .row.bad { color: var(--bad); }
+  .row .meta { color: var(--muted); font: 11.5px ui-monospace, Consolas, monospace; word-break: break-all; }
+  .row.bad .meta { color: inherit; opacity: .85; }
+  .empty { padding: 16px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <div class="fail" id="failure"></div>
+</header>
+<main>
+  <section class="viewer">
+    <div class="screen" id="screen"><span class="none">No frames recorded</span></div>
+    <div class="controls">
+      <button id="play" type="button">Play</button>
+      <input id="slider" type="range" min="0" max="0" value="0" aria-label="Frame">
+      <span class="time" id="time"></span>
+    </div>
+  </section>
+  <aside>
+    <div class="tabs" role="tablist">
+      <button class="on" data-tab="steps" type="button">Steps</button>
+      <button data-tab="network" type="button">Network</button>
+      <button data-tab="errors" type="button">Errors</button>
+    </div>
+    <div class="list" id="list"></div>
+  </aside>
+</main>
+<script>
+  const DATA = /*DATA*/{};
+  const frames = DATA.frames || [], actions = DATA.actions || [], requests = DATA.requests || [], errors = DATA.errors || [];
+  const t0 = Math.min(...[frames[0] && frames[0].t, actions[0] && actions[0].start, Date.now()].filter(Boolean));
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const secs = t => ((t - t0) / 1000).toFixed(1) + 's';
+  $('title').textContent = DATA.title || 'Replay';
+  $('failure').textContent = DATA.failure || '';
+  if (!DATA.failure) { $('failure').remove(); }
+
+  let index = 0, timer = null, tab = 'steps';
+  const slider = $('slider');
+  slider.max = Math.max(0, frames.length - 1);
+  function show(i) {
+    if (!frames.length) { return; }
+    index = Math.max(0, Math.min(frames.length - 1, i));
+    slider.value = index;
+    $('screen').innerHTML = '<img alt="Browser at ' + secs(frames[index].t) + '" src="' + frames[index].src + '">';
+    $('time').textContent = secs(frames[index].t) + '  ' + (index + 1) + '/' + frames.length;
+    if (tab === 'steps') { mark(); }
+  }
+  function frameAt(t) {
+    let best = 0;
+    frames.forEach((f, i) => { if (f.t <= t) { best = i; } });
+    return best;
+  }
+  function mark() {
+    const t = frames.length ? frames[index].t : 0;
+    document.querySelectorAll('[data-start]').forEach(r => {
+      r.classList.toggle('now', +r.dataset.start <= t && t <= +r.dataset.end + 400);
+    });
+  }
+  slider.addEventListener('input', () => { stop(); show(+slider.value); });
+  $('play').addEventListener('click', () => timer ? stop() : play());
+  function play() {
+    if (index >= frames.length - 1) { show(0); }
+    $('play').textContent = 'Pause';
+    const step = () => {
+      if (index >= frames.length - 1) { stop(); return; }
+      const gap = Math.min(1500, Math.max(80, frames[index + 1].t - frames[index].t));
+      timer = setTimeout(() => { show(index + 1); step(); }, gap);
+    };
+    step();
+  }
+  function stop() { clearTimeout(timer); timer = null; $('play').textContent = 'Play'; }
+
+  function render() {
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    let html = '';
+    if (tab === 'steps') {
+      html = actions.map(a => '<div class="row' + (a.error ? ' bad' : '') + '" data-start="' + a.start + '" data-end="' + a.end + '">'
+        + esc(a.description) + '<div class="meta">' + secs(a.start) + ' &middot; ' + (a.end - a.start) + ' ms'
+        + (a.url ? ' &middot; ' + esc(a.url) : '') + (a.error ? '<br>' + esc(a.error) : '') + '</div></div>').join('');
+    } else if (tab === 'network') {
+      html = requests.map(r => '<div class="row' + (r.status === 0 || r.status >= 400 ? ' bad' : '') + '" data-at="' + r.start + '">'
+        + esc(r.method) + ' ' + esc(r.url) + '<div class="meta">' + (r.status || (r.end ? 'failed' : 'pending')) + ' &middot; '
+        + (r.end ? (r.end - r.start) + ' ms' : '') + ' &middot; ' + secs(r.start) + '</div></div>').join('');
+    } else {
+      html = errors.map(e => '<div class="row bad" data-at="' + e.time + '">[' + esc(e.type) + '] ' + esc(e.message)
+        + '<div class="meta">' + esc(e.source) + ' &middot; ' + secs(e.time) + '</div></div>').join('');
+    }
+    $('list').innerHTML = html || '<div class="empty">Nothing recorded.</div>';
+    $('list').querySelectorAll('.row').forEach(r => r.addEventListener('click', () => {
+      stop(); show(frameAt(+(r.dataset.end || r.dataset.at)));
+    }));
+    if (tab === 'steps') { mark(); }
+  }
+  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); }));
+  render();
+  show(frames.length - 1);
+</script>
+</body>
+</html>

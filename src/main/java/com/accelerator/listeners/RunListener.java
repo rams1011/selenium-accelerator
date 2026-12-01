@@ -40,7 +40,16 @@ public class RunListener implements ITestListener, IInvokedMethodListener, IExec
     /** Turns the failure of a quarantined test into a skip, before TestNG reports it. */
     @Override
     public void afterInvocation(IInvokedMethod method, ITestResult result) {
-        if (!method.isTestMethod() || result.getStatus() != ITestResult.FAILURE) {
+        if (!method.isTestMethod()) {
+            return;
+        }
+        // JavaScript errors and failed requests during the test: attached always, fail the test if configured.
+        String browserErrors = com.accelerator.driver.BrowserErrors.check();
+        if (browserErrors != null && result.getStatus() == ITestResult.SUCCESS) {
+            result.setStatus(ITestResult.FAILURE);
+            result.setThrowable(new AssertionError(browserErrors));
+        }
+        if (result.getStatus() != ITestResult.FAILURE) {
             return;
         }
         Optional<String> reason = Quarantine.reasonFor(result);
@@ -93,6 +102,8 @@ public class RunListener implements ITestListener, IInvokedMethodListener, IExec
 
     @Override
     public void onExecutionFinish() {
+        com.accelerator.healing.Fingerprints.save();
+        com.accelerator.healing.HealingReport.write();
         Notifier.finish(RunSummary.get());
     }
 

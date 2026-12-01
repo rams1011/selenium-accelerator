@@ -1,0 +1,17 @@
+{
+  "Page heading" : {
+    "attrs" : { },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 38,
+    "index" : 0,
+    "label" : "",
+    "near" : "Checkboxes checkbox 1 checkbox 2",
+    "parent" : "div",
+    "tag" : "h3",
+    "text" : "Checkboxes",
+    "w" : 968,
+    "x" : 467,
+    "y" : 137
+  }
+}

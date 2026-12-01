@@ -115,6 +115,8 @@ public final class DriverFactory {
             };
         }
         Downloads.register(driver, downloads, remote);
+        PageTracker.install(driver);   // waits, browser errors and the replay's network list
+        Replay.start(driver);          // frames and actions for the failure replay
 
         driver.manage().timeouts().pageLoadTimeout(Duration.ofSeconds(ConfigManager.pageLoadTimeout()));
         driver.manage().timeouts().implicitlyWait(Duration.ZERO); // explicit waits only

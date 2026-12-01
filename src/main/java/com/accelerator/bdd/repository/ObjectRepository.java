@@ -48,8 +48,14 @@ public final class ObjectRepository {
     private ObjectRepository() {
     }
 
-    /** An element found in the repository: the name used in reports, and its locators (primary first). */
-    public record Entry(String name, List<String> locators) {
+    /**
+     * An element found in the repository: the name used in reports, its locators (primary first) and the page
+     * file it comes from ("login", "common"), for self-healing and the healing report.
+     */
+    public record Entry(String name, List<String> locators, String file) {
+        public Entry(String name, List<String> locators) {
+            this(name, locators, null);
+        }
     }
 
     /**
@@ -63,15 +69,15 @@ public final class ObjectRepository {
             PageDefinition other = page(ref.substring(0, sep));
             String name = ref.substring(sep + 3).trim();
             return other.has(name)
-                    ? Optional.of(new Entry(other.name() + " > " + name, other.locators(name)))
+                    ? Optional.of(new Entry(other.name() + " > " + name, other.locators(name), fileName(other.name())))
                     : Optional.empty();
         }
         if (page != null && page.has(ref)) {
-            return Optional.of(new Entry(ref, page.locators(ref)));
+            return Optional.of(new Entry(ref, page.locators(ref), fileName(page.name())));
         }
         PageDefinition common = common();
         if (common.has(ref)) {
-            return Optional.of(new Entry(ref, common.locators(ref)));
+            return Optional.of(new Entry(ref, common.locators(ref), COMMON));
         }
         return Optional.empty();
     }
@@ -90,7 +96,7 @@ public final class ObjectRepository {
         List<String> resolved = entry.locators().stream()
                 .map(locator -> fill(locator, values, entry.name()))
                 .toList();
-        return toSmartElement(entry.name(), resolved);
+        return toSmartElement(entry.name(), resolved).definedIn(entry.file(), entry.locators());
     }
 
     /** Builds a SmartElement: the first locator is the primary, the rest are fallbacks. */

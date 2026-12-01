@@ -1,0 +1,51 @@
+{
+  "Heading" : {
+    "attrs" : { },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 52,
+    "index" : 0,
+    "label" : "",
+    "near" : "Secure Area Welcome to the Secure Area. When you are done click logout below. Logged in as tomsmith Logout",
+    "parent" : "div",
+    "tag" : "h2",
+    "text" : "Secure Area",
+    "w" : 968,
+    "x" : 467,
+    "y" : 192
+  },
+  "Logout button" : {
+    "attrs" : {
+      "href" : "/logout"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ "button", "secondary", "radius" ],
+    "h" : 48,
+    "index" : 3,
+    "label" : "",
+    "near" : "Secure Area Welcome to the Secure Area. When you are done click logout below. Logged in as tomsmith Logout",
+    "parent" : "div",
+    "tag" : "a",
+    "text" : "Logout",
+    "w" : 102,
+    "x" : 467,
+    "y" : 352
+  },
+  "Message" : {
+    "attrs" : {
+      "id" : "flash"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ "flash", "success" ],
+    "h" : 36,
+    "index" : 0,
+    "label" : "",
+    "near" : "You logged into a secure area! ×",
+    "parent" : "div#flash-messages",
+    "tag" : "div",
+    "text" : "You logged into a secure area! ×",
+    "w" : 970,
+    "x" : 466,
+    "y" : 98
+  }
+}

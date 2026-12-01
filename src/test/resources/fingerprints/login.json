@@ -1,0 +1,74 @@
+{
+  "Login button" : {
+    "attrs" : {
+      "type" : "submit"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ "radius" ],
+    "h" : 59,
+    "index" : 2,
+    "label" : "",
+    "near" : "Username Password Login",
+    "parent" : "form#login",
+    "tag" : "button",
+    "text" : "Login",
+    "w" : 164,
+    "x" : 467,
+    "y" : 443
+  },
+  "Message" : {
+    "attrs" : {
+      "id" : "flash"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ "flash", "error" ],
+    "h" : 36,
+    "index" : 0,
+    "label" : "",
+    "near" : "Your username is invalid! ×",
+    "parent" : "div#flash-messages",
+    "tag" : "div",
+    "text" : "Your username is invalid! ×",
+    "w" : 970,
+    "x" : 466,
+    "y" : 98
+  },
+  "Password" : {
+    "attrs" : {
+      "id" : "password",
+      "name" : "password",
+      "type" : "password"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 32,
+    "index" : 1,
+    "label" : "Password",
+    "near" : "Password",
+    "parent" : "div",
+    "tag" : "input",
+    "text" : "",
+    "w" : 469,
+    "x" : 467,
+    "y" : 397
+  },
+  "Username" : {
+    "attrs" : {
+      "id" : "username",
+      "name" : "username",
+      "type" : "text"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 32,
+    "index" : 1,
+    "label" : "Username",
+    "near" : "Username",
+    "parent" : "div",
+    "tag" : "input",
+    "text" : "",
+    "w" : 469,
+    "x" : 467,
+    "y" : 334
+  }
+}

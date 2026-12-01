@@ -1,0 +1,36 @@
+{
+  "First checkbox" : {
+    "attrs" : {
+      "type" : "checkbox"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 13,
+    "index" : 0,
+    "label" : "",
+    "near" : "checkbox 1 checkbox 2",
+    "parent" : "form#checkboxes",
+    "tag" : "input",
+    "text" : "",
+    "w" : 13,
+    "x" : 467,
+    "y" : 188
+  },
+  "Second checkbox" : {
+    "attrs" : {
+      "type" : "checkbox"
+    },
+    "captured" : "2026-12-01",
+    "classes" : [ ],
+    "h" : 13,
+    "index" : 2,
+    "label" : "",
+    "near" : "checkbox 1 checkbox 2",
+    "parent" : "form#checkboxes",
+    "tag" : "input",
+    "text" : "",
+    "w" : 13,
+    "x" : 467,
+    "y" : 217
+  }
+}

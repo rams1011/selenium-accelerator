@@ -6,6 +6,25 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (roadmap phase 1: fewer broken tests)
+- **Fingerprint self-healing**: while locators work, each element's fingerprint (attributes, text, label,
+  surroundings, position) is recorded in `src/test/resources/fingerprints/<page>.json`. When every locator fails,
+  the best-matching element is used if it scores at least `healing.threshold` (0.6) and leads the runner-up by
+  `healing.margin` (0.1), so a look-alike is never clicked. The page generator records fingerprints too.
+- **Healing report and YAML fix**: `target/healing-report.md/.json` lists every element that healed (fallback or
+  fingerprint) with the locator to use; `generate-page --heal` writes it into the page files (`--print` to
+  preview). Healed elements are also listed in the run summary.
+- **Application-aware waits**: `Waits.pageReady()` waits for requests in flight (fetch and XHR), jQuery and
+  Angular, and a quiet DOM; every element action first waits while the application is busy (`wait.app.idle`).
+- **Browser errors**: JavaScript exceptions, unhandled rejections, failed requests, `console.error` and failed
+  resources are collected per test and attached as "Browser errors"; `browser.errors.fail=true` fails the test.
+- **Replay**: failed tests get a "Replay" attachment: screencast frames (Chrome/Edge; a screenshot per action
+  elsewhere), every action with timing and url, the page's requests and errors (`replay=on-failure|always|off`).
+
+### Upgrade notes
+- Commit `src/test/resources/fingerprints/` with the page files. In CI set `healing.store.update=false`.
+- Pages with long polling or analytics requests that never finish: list them in `wait.ignore.urls`.
+
 ## [1.0.0] - not yet released
 
 First release for production use.

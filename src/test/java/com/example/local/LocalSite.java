@@ -61,6 +61,15 @@ public final class LocalSite {
                 case "/api/me" -> me(ex);
                 case "/api/items" -> send(ex, 200, "application/json",
                         "[{\"name\":\"Real item 1\"},{\"name\":\"Real item 2\"}]");
+                case "/api/slow" -> {
+                    try {
+                        Thread.sleep(1500);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    send(ex, 200, "application/json", "[1,2,3]");
+                }
+                case "/api/broken" -> send(ex, 500, "application/json", "{\"error\":\"boom\"}");
                 case "/files/report.csv" -> {
                     ex.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"report-2026.csv\"");
                     send(ex, 200, "text/csv", "id,name\n1,Ada\n2,Grace\n");
