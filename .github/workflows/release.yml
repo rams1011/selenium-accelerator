@@ -28,7 +28,7 @@ jobs:
           server-id: accelerator-releases
           server-username: REPO_USERNAME
           server-password: REPO_PASSWORD
-      - uses: browser-actions/setup-chrome@v1
+      - uses: browser-actions/setup-chrome@v2
 
       - name: Set the version from the tag
         run: mvn -B versions:set -DnewVersion="${GITHUB_REF_NAME#v}" -DgenerateBackupPoms=false
