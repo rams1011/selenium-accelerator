@@ -304,6 +304,19 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 | Browser errors | JavaScript errors and failed requests are attached to every test; optionally fail it. | `browser.errors.*` |
 | Replay | Failed tests get a "Replay" attachment: frames, actions, requests and errors in one page. | `replay` |
 
+## Authoring tools
+
+| Need | How |
+|---|---|
+| New project | `mvn archetype:generate -DarchetypeGroupId=com.accelerator -DarchetypeArtifactId=selenium-accelerator-archetype -DarchetypeVersion=1.0.0-SNAPSHOT -DgroupId=com.acme -DartifactId=acme-ui-tests -Dpackage=com.acme.ui -DbaseUrl=https://qa.acme.example` (install `archetype/` first) |
+| Record a scenario | `.\generate-page.ps1 --record --url /login --name "Sign in"`: use the app, press Enter, get a feature and new page elements |
+| Many pages at once | `.\generate-page.ps1 --url / --crawl --max-pages 10` |
+| Page objects and features from page files | `.\generate-page.ps1 --code src\test\resources\pages --package com.acme.pages --feature` |
+| Check page files | `.\generate-page.ps1 --validate`; in a test `PageFileValidator.assertValid(Path.of("src/test/resources/pages"))`; IDE autocomplete from `schemas/page.schema.json` |
+| Widgets | `DatePicker`, `Autocomplete`, `Modal`, `Toast`, `DataGrid` (virtualised grids), `RichTextEditor`, `FileDropZone`, each with Cucumber steps |
+| Test data | `${fake:fullName}`, `Fake.email()`, `Fake.fill(Customer.class)`; `Database.of("main").insertAndCleanUp(...)` |
+| Email and SMS codes | `Mailbox.get().waitFor(MailQuery.to(address).subject("code")).code()` (Mailpit, Microsoft Graph, IMAP); `SmsInbox.waitFor(number, "code")` (Twilio) |
+
 The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=true` (unit tests, browser tests against a local site, SpotBugs, coverage). See `RELEASING.md` for versions and publishing, and `CHANGELOG.md` for what changed.
 
 ## Notes
@@ -320,4 +333,5 @@ The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=tr
 4. ~~CI templates and Docker Grid~~ (done)
 5. ~~API hooks for test data setup and teardown~~ (done)
 6. AI-assisted test generation from manual test cases
-7. Accessibility checks (axe-core), visual comparison, a Maven archetype for new projects
+7. ~~Project template, recorder, generator v2, components, test data, email/SMS~~ (done: phase 2)
+8. Accessibility checks (axe-core), visual comparison, WebDriver BiDi, Appium, API module (phase 3)

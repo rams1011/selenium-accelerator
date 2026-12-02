@@ -31,7 +31,15 @@ jobs:
           cache: maven
       - uses: browser-actions/setup-chrome@v1
       - name: Unit, browser and quality checks
-        run: mvn -B verify -Pframework,quality -Dheadless=true
+        run: mvn -B install -Pframework,quality -Dheadless=true
+      - name: Project template creates a working project
+        run: |
+          mvn -B -f archetype/pom.xml install
+          mkdir -p target/archetype-it && cd target/archetype-it
+          mvn -B archetype:generate -DarchetypeGroupId=com.accelerator -DarchetypeArtifactId=selenium-accelerator-archetype \
+            -DarchetypeVersion=1.0.0-SNAPSHOT -DgroupId=com.acme -DartifactId=acme-ui-tests -Dversion=0.1.0-SNAPSHOT \
+            -Dpackage=com.acme.ui -DbaseUrl=https://example.com -DinteractiveMode=false
+          cd acme-ui-tests && mvn -B test-compile && mvn -B test -Ptestng -Dtest=PageFilesTest -Dsurefire.failIfNoSpecifiedTests=false
       - name: Test report
         if: always()
         uses: mikepenz/action-junit-report@v4

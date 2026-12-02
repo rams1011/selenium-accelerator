@@ -17,6 +17,8 @@ import java.util.regex.Pattern;
  *   ${env:USER_PASSWORD}    environment variable (keep secrets out of feature files)
  *   ${secret:app.password}  from the secret stores in secrets.providers; masked in reports and logs
  *   ${run.id}               the same id for the whole run, e.g. for naming and cleaning up test data
+ *   ${fake:fullName}        realistic fake data: fullName, email (unique), phone, city, iban, sentence, number:6,
+ *                           or a Datafaker expression such as ${fake:Address.streetName} (see Fake)
  *   ${random.email}         unique e-mail address
  *   ${random.uuid}          UUID
  *   ${random.alpha:8}       8 random letters
@@ -64,6 +66,9 @@ public final class ValueResolver {
         }
         if (token.startsWith("secret:")) {
             return com.accelerator.secrets.Secrets.get(token.substring(7).trim());
+        }
+        if (token.startsWith("fake:")) {
+            return com.accelerator.data.Fake.value(token.substring(5).trim());
         }
         if (token.equals("run.id")) {
             return com.accelerator.data.RunContext.id();

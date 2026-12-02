@@ -6,6 +6,34 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (roadmap phase 2: faster authoring)
+- **Project template**: `selenium-accelerator-archetype` (folder `archetype/`) creates a ready project with pom,
+  suites, a sample page file, feature, page object and tests, a page-file check, generator scripts for Windows and
+  macOS/Linux, the page file schema and a GitHub workflow: `mvn archetype:generate -DarchetypeArtifactId=selenium-accelerator-archetype ...`.
+- **Page file schema and checks**: `schemas/page.schema.json` gives autocomplete and checks in VS Code and IntelliJ
+  (generated files carry the `yaml-language-server` line). `generate-page --validate` and
+  `PageFileValidator.assertValid(...)` find duplicate names, misspelled prefixes (`ccs=`), invalid XPath, unclosed
+  `${...}`, two names for one locator and clashes with common.yaml.
+- **Recorder**: `generate-page --record --url /login --name "Sign in"` turns clicks, typing and selections into a
+  feature and adds new elements to the page files, reusing existing element names; passwords become
+  `${secret:recorded.password}`.
+- **Generator v2**: `--crawl` (`--max-pages`, `--follow <css>` to only follow links in e.g. the menu) writes page
+  files for every page reachable from the first one; `--scope` limits the scan, not the links, and a page without
+  the scope element is skipped instead of ending the crawl;
+  `--code <file|dir> --package ... [--feature]` writes Java page objects and feature skeletons from page files.
+- **Components**: `DatePicker` (native, typed, calendar pop-ups), `Autocomplete`, `Modal`, `Toast`, `DataGrid`
+  (ARIA grids incl. AG Grid, with scrolling through virtualised rows), `RichTextEditor` (contenteditable and iframe
+  editors), `FileDropZone`, with Cucumber steps for each.
+- **Test data**: `Fake` (Datafaker: `${fake:fullName}`, unique `Fake.email()`, `Fake.fill(Customer.class)` for
+  records and POJOs), `Database` (JDBC: query, insert with automatic cleanup) and database steps.
+- **Email and SMS**: `Mailbox` (Mailpit, Microsoft Graph, IMAP) and `SmsInbox` (Twilio) with `code()` and
+  `link(...)`, `Mailbox.uniqueAddress()`, and steps for codes and links.
+
+### Changed
+- New dependencies: Datafaker 3.0.0 and Angus Mail 2.0.3 (Jakarta Mail). Tests only: H2 and GreenMail.
+  Projects that call Datafaker directly (`Fake.faker()`): in 3.0, `internet().username()` and
+  `internet().password(...)` moved to `credentials()`.
+
 ### Added (roadmap phase 1: fewer broken tests)
 - **Fingerprint self-healing**: while locators work, each element's fingerprint (attributes, text, label,
   surroundings, position) is recorded in `src/test/resources/fingerprints/<page>.json`. When every locator fails,

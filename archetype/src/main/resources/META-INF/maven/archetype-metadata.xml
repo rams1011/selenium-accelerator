@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archetype-descriptor xmlns="http://maven.apache.org/plugins/maven-archetype-plugin/archetype-descriptor/1.1.0"
+                      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                      xsi:schemaLocation="http://maven.apache.org/plugins/maven-archetype-plugin/archetype-descriptor/1.1.0 https://maven.apache.org/xsd/archetype-descriptor-1.1.0.xsd"
+                      name="selenium-accelerator-project">
+    <requiredProperties>
+        <requiredProperty key="baseUrl">
+            <defaultValue>https://example.com</defaultValue>
+        </requiredProperty>
+        <requiredProperty key="acceleratorVersion">
+            <defaultValue>1.0.0-SNAPSHOT</defaultValue>
+        </requiredProperty>
+        <!-- __gitignore__ becomes .gitignore: dot files are dropped when the template is packaged -->
+        <requiredProperty key="gitignore">
+            <defaultValue>.gitignore</defaultValue>
+        </requiredProperty>
+    </requiredProperties>
+
+    <fileSets>
+        <!-- Java code: in the project's package -->
+        <fileSet filtered="true" packaged="true" encoding="UTF-8">
+            <directory>src/test/java</directory>
+            <includes>
+                <include>**/*.java</include>
+            </includes>
+        </fileSet>
+        <!-- Settings: base.url is filled in -->
+        <fileSet filtered="true" encoding="UTF-8">
+            <directory>src/test/resources/config</directory>
+        </fileSet>
+        <!-- Page files, features, data: copied as they are (they contain ${...} placeholders) -->
+        <fileSet filtered="false" encoding="UTF-8">
+            <directory>src/test/resources</directory>
+            <excludes>
+                <exclude>config/**</exclude>
+            </excludes>
+        </fileSet>
+        <!-- Suites name the project's package -->
+        <fileSet filtered="true" encoding="UTF-8">
+            <directory></directory>
+            <includes>
+                <include>testng.xml</include>
+                <include>testng-pages.xml</include>
+            </includes>
+        </fileSet>
+        <fileSet filtered="false" encoding="UTF-8">
+            <directory></directory>
+            <includes>
+                <include>README.md</include>
+                <include>__gitignore__</include>
+                <include>generate-page.ps1</include>
+                <include>generate-page.sh</include>
+                <include>schemas/**</include>
+                <include>.github/**</include>
+            </includes>
+        </fileSet>
+    </fileSets>
+</archetype-descriptor>

@@ -1,0 +1,12 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- TestNG page-object tests (mvn test -Ptestng). Pick groups with -Dgroups=smoke. -->
+<suite name="${artifactId} page objects" parallel="methods" thread-count="3" data-provider-thread-count="3">
+    <listeners>
+        <listener class-name="com.accelerator.listeners.RetryTransformer"/>
+    </listeners>
+    <test name="Page-object tests">
+        <packages>
+            <package name="${package}.tests"/>
+        </packages>
+    </test>
+</suite>

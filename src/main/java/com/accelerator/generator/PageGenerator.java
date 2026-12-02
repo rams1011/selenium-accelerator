@@ -71,6 +71,30 @@ public final class PageGenerator {
               --print              Print the YAML to the console instead of writing a file.
               -Dkey=value          Any config override, e.g. -Denv=qa -Dbrowser=edge -Dheadless=false
 
+            Several pages in one run:
+              --crawl              After the first page, follow its links on the same site and write a page
+                                   file for each page, named from its path ("/trips/new" -> "Trips New").
+                                   --name names the first page. Sign in first with --select or --interactive:
+                                   the session is kept for every page. --scope still limits what is scanned on
+                                   each page. Sign-out, delete and download links are not followed; pages that
+                                   differ only by an id are visited once; existing files are skipped unless
+                                   --merge or --force.
+              --max-pages <n>      Stop after n pages (default 10).
+              --follow <css>       Only follow links inside this container, e.g. "nav" or "#side-menu"
+                                   (default: links anywhere on the page).
+
+            Code from page files (no browser):
+              --code <file|dir>    Write a Java page object (and with --feature a feature skeleton) for a page
+                                   file, or every page file in a folder. Options:
+                                   --package <name>   package of the page objects (default "pages")
+                                   --java-out <dir>   default src/test/java
+                                   --feature          also write src/test/resources/features/<page>.feature
+                                   --force            overwrite existing files
+
+            Check page files (no browser):
+              --validate [dir]     YAML errors, duplicate names, misspelled locator prefixes (ccs=), invalid
+                                   XPath, unclosed ${...}, two names for one locator. Exit code 1 on errors.
+
             Update page files from a test run's healing report (no browser):
               --heal [report]      Apply target/healing-report.json (or the given file): for every element that
                                    healed, the locator that worked becomes the primary and locators that
@@ -104,6 +128,15 @@ public final class PageGenerator {
         if (Arrays.asList(args).contains("--heal")) {
             return HealApplier.run(args);   // no browser: applies target/healing-report.json to the page files
         }
+        if (Arrays.asList(args).contains("--validate")) {
+            return validate(args);          // no browser: checks the page files
+        }
+        if (Arrays.asList(args).contains("--record")) {
+            return Recorder.run(args);      // a visible browser: records what you do as a feature
+        }
+        if (Arrays.asList(args).contains("--code")) {
+            return CodeGenerator.run(args); // no browser: page objects and features from page files
+        }
         Options o = Options.parse(args);
         if (o.help) {
             System.out.println(HELP);
@@ -121,8 +154,8 @@ public final class PageGenerator {
             System.setProperty("headless", String.valueOf(!o.interactive));
         }
 
-        Path file = o.outDir.resolve(ObjectRepository.fileName(o.name) + ".yaml");
-        if (Files.exists(file) && !o.merge && !o.force && !o.print) {
+        Path file = o.name == null ? null : o.outDir.resolve(ObjectRepository.fileName(o.name) + ".yaml");
+        if (file != null && !o.crawl && Files.exists(file) && !o.merge && !o.force && !o.print) {
             throw new IllegalArgumentException(file + " already exists. Use --merge to add new elements or --force to overwrite.");
         }
 
@@ -163,40 +196,50 @@ public final class PageGenerator {
                 waitUntilStable(driver);
             }
 
-            ScanResult scan = scan(driver, o);
-            List<Element> elements = verify(driver, scan.elements);
-            String pageUrl = relative(driver.getCurrentUrl());
-
-            String yaml;
-            if (o.merge && Files.exists(file)) {
-                yaml = merge(file, elements);
-                if (yaml == null) {
-                    System.out.println("Nothing new: every scanned element is already in " + file);
-                    return 0;
-                }
-            } else {
-                yaml = render(pageUrl, driver.getCurrentUrl(), elements);
+            if (o.crawl) {
+                Crawler.crawl(driver, o);
+                return 0;
             }
-
-            if (o.print) {
-                System.out.println(yaml);
-            } else {
-                Files.createDirectories(file.getParent());
-                Files.writeString(file, yaml, StandardCharsets.UTF_8);
-                fingerprints(driver, ObjectRepository.fileName(o.name), elements);
-            }
-            summary(file, elements, o);
+            writePage(driver, o, o.name, file);
             return 0;
         } finally {
             DriverManager.quit();
         }
     }
 
+    /** Scans the current page and writes (or merges, or prints) its page file. Returns the elements written. */
+    static List<Element> writePage(WebDriver driver, Options o, String pageName, Path file) throws IOException {
+        ScanResult scan = scan(driver, o);
+        List<Element> elements = verify(driver, scan.elements);
+        String pageUrl = relative(driver.getCurrentUrl());
+
+        String yaml;
+        if (o.merge && Files.exists(file)) {
+            yaml = merge(file, elements);
+            if (yaml == null) {
+                System.out.println("Nothing new: every scanned element is already in " + file);
+                return List.of();
+            }
+        } else {
+            yaml = render(pageUrl, driver.getCurrentUrl(), elements, schemaReference(o.outDir));
+        }
+
+        if (o.print) {
+            System.out.println(yaml);
+        } else {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, yaml, StandardCharsets.UTF_8);
+            fingerprints(driver, ObjectRepository.fileName(pageName), elements);
+        }
+        summary(file, elements, o, pageName);
+        return elements;
+    }
+
     /**
      * Single-page apps keep rendering after document.readyState is "complete" (data arrives from an API).
      * Waits until the number of elements and the visible text stop changing for about a second (max 15 s).
      */
-    private static void waitUntilStable(WebDriver driver) {
+    static void waitUntilStable(WebDriver driver) {
         JavascriptExecutor js = (JavascriptExecutor) driver;
         String probe = "return document.getElementsByTagName('*').length + ':' + document.body.innerText.length";
         long deadline = System.currentTimeMillis() + 15_000;
@@ -299,6 +342,49 @@ public final class PageGenerator {
         return candidate;
     }
 
+    /** --validate [dir]: checks every page file; exit code 1 if any has an error. */
+    static int validate(String[] args) throws IOException {
+        Path dir = Path.of("src", "test", "resources", "pages");
+        for (int i = 0; i < args.length; i++) {
+            if ((args[i].equals("--validate") || args[i].equals("--out")) && i + 1 < args.length && !args[i + 1].startsWith("--")) {
+                dir = Path.of(args[++i]);
+            }
+        }
+        var problems = com.accelerator.bdd.repository.PageFileValidator.validate(dir);
+        problems.forEach(p -> System.out.println("  " + p));
+        long errors = problems.stream()
+                .filter(p -> p.severity() == com.accelerator.bdd.repository.PageFileValidator.Severity.ERROR).count();
+        System.out.printf("%n%d error(s), %d warning(s) in %s%n", errors, problems.size() - errors, dir.toAbsolutePath());
+        return errors > 0 ? 1 : 0;
+    }
+
+    /**
+     * Path from the pages folder to the page file schema, copying the schema to schemas/page.schema.json in the
+     * project the first time. Null if it can't be written (the line is then left out).
+     */
+    static String schemaReference(Path pagesDir) {
+        Path schema = Path.of("schemas", "page.schema.json");
+        try {
+            if (!Files.exists(schema)) {
+                try (InputStream in = PageGenerator.class.getClassLoader().getResourceAsStream("schemas/page.schema.json")) {
+                    if (in == null) {
+                        return null;
+                    }
+                    Files.createDirectories(schema.getParent());
+                    Files.write(schema, in.readAllBytes());
+                }
+            }
+            try {
+                return pagesDir.toAbsolutePath().normalize().relativize(schema.toAbsolutePath().normalize())
+                        .toString().replace('\\', '/');
+            } catch (IllegalArgumentException otherDrive) {
+                return schema.toAbsolutePath().normalize().toUri().toString();
+            }
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     /** Records the fingerprint of every element written, so tests can heal them later. */
     private static void fingerprints(WebDriver driver, String pageFile, List<Element> elements) {
         int saved = 0;
@@ -319,8 +405,12 @@ public final class PageGenerator {
 
     // ---------------------------------------------------------------- YAML output
 
-    private static String render(String pageUrl, String fullUrl, List<Element> elements) {
+    static String render(String pageUrl, String fullUrl, List<Element> elements, String schema) {
         StringBuilder sb = new StringBuilder();
+        if (schema != null) {
+            // Autocomplete and checks in VS Code (YAML extension) and IntelliJ
+            sb.append("# yaml-language-server: $schema=").append(schema).append('\n');
+        }
         sb.append("# Generated by PageGenerator on ").append(now()).append(" from ").append(fullUrl).append('\n');
         sb.append("# Review the names: steps refer to elements by these names, so rename freely.\n");
         sb.append("# Elements marked REVIEW only have a position-based locator; ask for a test id if you can.\n");
@@ -330,7 +420,7 @@ public final class PageGenerator {
         return sb.toString();
     }
 
-    private static void appendElements(StringBuilder sb, List<Element> elements) {
+    static void appendElements(StringBuilder sb, List<Element> elements) {
         for (Element e : elements) {
             String review = "weak".equals(e.quality) ? "   # REVIEW: position-based" : "";
             if (e.locators.size() == 1) {
@@ -406,7 +496,7 @@ public final class PageGenerator {
 
     // ---------------------------------------------------------------- console summary
 
-    private static void summary(Path file, List<Element> elements, Options o) {
+    private static void summary(Path file, List<Element> elements, Options o, String pageName) {
         int nameWidth = Math.max(7, elements.stream().mapToInt(e -> e.name.length()).max().orElse(7));
         System.out.println();
         System.out.printf("%-" + nameWidth + "s  %-10s  %-7s  %s%n", "Element", "Kind", "Quality", "Primary locator (+fallbacks)");
@@ -421,7 +511,7 @@ public final class PageGenerator {
                 elements.size(), o.merge ? " added" : "", elements.stream().filter(e -> e.locators.size() > 1).count(), weak);
         if (!o.print) {
             System.out.println("Written: " + file.toAbsolutePath());
-            System.out.println("Use it in a feature with:  Given I am on the \"" + o.name + "\" page");
+            System.out.println("Use it in a feature with:  Given I am on the \"" + pageName + "\" page");
         }
     }
 
@@ -453,6 +543,10 @@ public final class PageGenerator {
         boolean force;
         boolean print;
         boolean help;
+        boolean crawl;
+        int maxPages = 10;
+        /** --crawl: where links are collected (css); null = the whole page. */
+        String follow;
         String scope;
         String waitFor;
         List<String> include = List.of("fields", "buttons", "links", "tables", "headings", "messages");
@@ -477,6 +571,9 @@ public final class PageGenerator {
                     case "--merge" -> o.merge = true;
                     case "--force" -> o.force = true;
                     case "--print" -> o.print = true;
+                    case "--crawl" -> o.crawl = true;
+                    case "--max-pages" -> o.maxPages = Integer.parseInt(value(args, ++i, a));
+                    case "--follow" -> o.follow = value(args, ++i, a);
                     case "--url" -> o.url = value(args, ++i, a);
                     case "--name" -> o.name = value(args, ++i, a);
                     case "--scope" -> o.scope = value(args, ++i, a);
@@ -497,7 +594,7 @@ public final class PageGenerator {
                 if (o.url == null) {
                     throw new IllegalArgumentException("--url is required");
                 }
-                if (o.name == null) {
+                if (o.name == null && !o.crawl) {
                     throw new IllegalArgumentException("--name is required (the page name used in steps)");
                 }
                 if (o.merge && o.force) {

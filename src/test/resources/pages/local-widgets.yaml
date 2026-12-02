@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../../../schemas/page.schema.json
+# Local test site: widgets for the component library.
+url: /widgets.html
+elements:
+  Travel date: id=travel-date
+  Check-in: id=check-in
+  City: id=city
+  Delete request button: id=open-dialog
+  Orders: id=orders
+  Notes: id=notes
+  Body editor: id=body-editor
+  Drop zone: id=drop
+  Dropped files: id=dropped
+  Log: id=log

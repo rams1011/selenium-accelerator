@@ -1,0 +1,363 @@
+package com.accelerator.generator;
+
+import com.accelerator.bdd.repository.ObjectRepository;
+import com.accelerator.config.ConfigManager;
+import com.accelerator.core.Waits;
+import com.accelerator.driver.DriverManager;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.chromium.HasCdp;
+import org.openqa.selenium.remote.Augmenter;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+/**
+ * Records what you do in a browser as a feature file, and adds the elements you used to the page files.
+ * <pre>
+ *   .\generate-page.ps1 --record --url /login --name "Raise a request"
+ * </pre>
+ * A browser opens on the url. Click, type and select as a user would; then press Enter in the console. You get
+ * {@code src/test/resources/features/raise-a-request.feature}, and the page files gain the elements that were new.
+ * Elements already in a page file (same locator) keep their names; a page is matched to a page file by its
+ * {@code url:}. Passwords are never written: the step uses {@code ${secret:recorded.password}}.
+ * <p>Options: {@code --out <pages dir>}, {@code --features-out <dir>}, {@code -Dkey=value}.
+ */
+public final class Recorder {
+
+    private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+
+    /** One user action, as the recorder script saw it. */
+    public record Event(String action, String name, String kind, List<String> locators, String quality,
+                        String value, String path, String url) {
+    }
+
+    private final WebDriver driver;
+    private final List<Event> events = new ArrayList<>();
+    private final String script;
+
+    private Recorder(WebDriver driver) throws IOException {
+        this.driver = driver;
+        this.script = script();
+    }
+
+    /** Starts recording on the current page and every page loaded after it. */
+    public static Recorder start(WebDriver driver) throws IOException {
+        Recorder r = new Recorder(driver);
+        try {
+            WebDriver d = driver instanceof HasCdp ? driver : new Augmenter().augment(driver);
+            if (d instanceof HasCdp cdp) {
+                cdp.executeCdpCommand("Page.addScriptToEvaluateOnNewDocument", Map.of("source", r.script));
+            }
+        } catch (RuntimeException e) {
+            // not Chrome/Edge: the script is added to each page when polling
+        }
+        ((JavascriptExecutor) driver).executeScript(r.script);
+        return r;
+    }
+
+    /** Collects the events recorded so far (call it regularly, and before finishing). */
+    @SuppressWarnings("unchecked")
+    public synchronized List<Event> poll() {
+        Object raw;
+        try {
+            JavascriptExecutor js = (JavascriptExecutor) driver;
+            raw = js.executeScript("if (!window.__accRec) { return null; } return window.__accRecDrain();");
+            if (raw == null) {
+                js.executeScript(script);   // a page loaded without the script (browsers without DevTools)
+                raw = js.executeScript("return window.__accRecDrain();");
+            }
+        } catch (org.openqa.selenium.WebDriverException e) {
+            return List.copyOf(events);   // page navigating, alert open: the events wait for the next poll
+        }
+        for (Object o : (List<Object>) raw) {
+            events.add(JSON.convertValue(o, Event.class));
+        }
+        return List.copyOf(events);
+    }
+
+    /** What was written. */
+    public record Result(Path feature, List<String> pages, List<String> newElements, String text) {
+    }
+
+    /**
+     * Writes the feature and updates the page files.
+     *
+     * @param scenario the scenario (and feature file) name, e.g. "Raise a request"
+     */
+    public Result finish(String scenario, Path pagesDir, Path featuresDir) throws IOException {
+        poll();
+        Map<String, PageFile> byPath = pageFiles(pagesDir);
+        List<String> steps = new ArrayList<>();
+        List<String> pagesUsed = new ArrayList<>();
+        List<String> added = new ArrayList<>();
+        String currentPage = null;
+        for (int i = 0; i < events.size(); i++) {
+            Event e = events.get(i);
+            if (e.action().equals("type") && i + 1 < events.size() && sameElement(e, events.get(i + 1))
+                    && events.get(i + 1).action().equals("type")) {
+                continue;   // only the final text of a field counts
+            }
+            PageFile page = byPath.computeIfAbsent(Crawler.key(e.url()), k -> newPage(pagesDir, e));
+            if (!page.name.equals(currentPage)) {
+                steps.add(currentPage == null
+                        ? (page.url != null ? "Given I am on the \"" + page.name + "\" page" : "Given I am working on the \"" + page.name + "\" page")
+                        : "Then I should be on the \"" + page.name + "\" page");
+                currentPage = page.name;
+                if (!pagesUsed.contains(page.name)) {
+                    pagesUsed.add(page.name);
+                }
+            }
+            String element = page.nameFor(e, added);
+            steps.add(switch (e.action()) {
+                case "type" -> "When I enter \"" + q(e.value()) + "\" into \"" + element + "\"";
+                case "secret" -> "When I enter the secret \"${secret:recorded.password}\" into \"" + element + "\"";
+                case "select" -> "When I select \"" + q(e.value()) + "\" from \"" + element + "\"";
+                case "check" -> "When I check \"" + element + "\"";
+                case "uncheck" -> "When I uncheck \"" + element + "\"";
+                case "upload" -> "When I upload the file \"src/test/resources/files/" + q(e.value()) + "\" to \"" + element + "\"";
+                default -> "When I click \"" + element + "\"";
+            });
+        }
+        for (PageFile p : byPath.values()) {
+            p.save();
+        }
+        StringBuilder f = new StringBuilder();
+        f.append("Feature: ").append(scenario).append("\n");
+        f.append("  # Recorded on ").append(LocalDate.now()).append(". Review the values, then add the checks that matter (Then ...).\n");
+        if (steps.stream().anyMatch(s -> s.contains("${secret:recorded.password}"))) {
+            f.append("  # The password is not recorded: set the secret recorded.password (e.g. UI_RECORDED_PASSWORD), or change the step.\n");
+        }
+        f.append("\n  Scenario: ").append(scenario).append("\n");
+        String previous = "";
+        for (String s : steps) {
+            String keyword = s.substring(0, s.indexOf(' '));
+            String text = keyword.equals(previous) ? "And" + s.substring(keyword.length()) : s;
+            f.append("    ").append(text).append("\n");
+            previous = keyword;
+        }
+        f.append("    # Then \"<element>\" should contain the text \"<expected>\"\n");
+        Path feature = featuresDir.resolve(ObjectRepository.fileName(scenario) + ".feature");
+        Files.createDirectories(featuresDir);
+        Files.writeString(feature, f.toString(), StandardCharsets.UTF_8);
+        return new Result(feature, pagesUsed, added, f.toString());
+    }
+
+    // ------------------------------------------------------------------ page files
+
+    /** A page file being updated: existing elements by locator, and the new ones to append. */
+    private static final class PageFile {
+        final String name;
+        final String url;
+        final Path file;
+        final Map<String, String> byLocator = new HashMap<>();
+        final Set<String> names = new HashSet<>();
+        final List<PageGenerator.Element> fresh = new ArrayList<>();
+        final boolean exists;
+
+        PageFile(String name, String url, Path file, Map<String, List<String>> elements) {
+            this.name = name;
+            this.url = url;
+            this.file = file;
+            this.exists = Files.exists(file);
+            elements.forEach((n, locs) -> {
+                names.add(n.toLowerCase());
+                locs.forEach(l -> byLocator.putIfAbsent(l.trim(), n));
+            });
+        }
+
+        String nameFor(Event e, List<String> added) {
+            for (String l : e.locators()) {
+                String known = byLocator.get(l.trim());
+                if (known != null) {
+                    return known;
+                }
+            }
+            String n = e.name();
+            for (int i = 2; !names.add(n.toLowerCase()); i++) {
+                n = e.name() + " " + i;
+            }
+            fresh.add(new PageGenerator.Element(n, e.kind(), new ArrayList<>(e.locators()), e.quality()));
+            for (String l : e.locators()) {
+                byLocator.put(l.trim(), n);
+            }
+            added.add(name + " > " + n);
+            return n;
+        }
+
+        void save() throws IOException {
+            if (fresh.isEmpty()) {
+                return;
+            }
+            StringBuilder sb = new StringBuilder();
+            if (exists) {
+                String text = Files.readString(file, StandardCharsets.UTF_8);
+                sb.append(text);
+                if (!text.endsWith("\n")) {
+                    sb.append('\n');
+                }
+                sb.append("  # Added by the recorder on ").append(LocalDate.now()).append('\n');
+                PageGenerator.appendElements(sb, fresh);
+            } else {
+                sb.append(PageGenerator.render(url == null ? "/" : url, url, fresh,
+                        PageGenerator.schemaReference(file.getParent())));
+            }
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, sb.toString(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, PageFile> pageFiles(Path dir) throws IOException {
+        Map<String, PageFile> out = new LinkedHashMap<>();
+        if (!Files.isDirectory(dir)) {
+            return out;
+        }
+        try (Stream<Path> s = Files.list(dir)) {
+            for (Path f : s.filter(p -> p.toString().endsWith(".yaml")).sorted().toList()) {
+                Map<String, Object> root = YAML.readValue(Files.readString(f, StandardCharsets.UTF_8), Map.class);
+                Object url = root == null ? null : root.get("url");
+                if (url == null) {
+                    continue;
+                }
+                String path = String.valueOf(url).replaceAll("^https?://[^/]+", "");
+                Map<String, List<String>> elements = new LinkedHashMap<>();
+                Object raw = root.get("elements");
+                if (raw instanceof Map<?, ?> m) {
+                    ((Map<String, Object>) m).forEach((k, v) -> elements.put(k, v instanceof List<?> l
+                            ? l.stream().map(String::valueOf).toList() : List.of(String.valueOf(v))));
+                }
+                String name = titleCase(f.getFileName().toString().replaceAll("\\.yaml$", "").replace('-', ' '));
+                out.putIfAbsent(Crawler.key("http://x" + (path.startsWith("/") ? path : "/" + path)),
+                        new PageFile(name, String.valueOf(url), f, elements));
+            }
+        }
+        return out;
+    }
+
+    private static PageFile newPage(Path dir, Event e) {
+        String name = Crawler.pageName(e.url());
+        String path = e.url().replaceAll("^https?://[^/]+", "").replaceAll("#.*$", "");
+        return new PageFile(name, path, dir.resolve(ObjectRepository.fileName(name) + ".yaml"), Map.of());
+    }
+
+    // ------------------------------------------------------------------ command line
+
+    static int run(String[] args) throws IOException {
+        String url = null;
+        String name = null;
+        Path pages = Path.of("src", "test", "resources", "pages");
+        Path features = Path.of("src", "test", "resources", "features");
+        for (int i = 0; i < args.length; i++) {
+            switch (args[i]) {
+                case "--record" -> { }
+                case "--url" -> url = args[++i];
+                case "--name" -> name = args[++i];
+                case "--out" -> pages = Path.of(args[++i]);
+                case "--features-out" -> features = Path.of(args[++i]);
+                default -> {
+                    if (args[i].startsWith("-D") && args[i].contains("=")) {
+                        int eq = args[i].indexOf('=');
+                        System.setProperty(args[i].substring(2, eq), args[i].substring(eq + 1));
+                    } else {
+                        throw new IllegalArgumentException("Unknown option with --record: " + args[i]);
+                    }
+                }
+            }
+        }
+        if (url == null || name == null) {
+            throw new IllegalArgumentException("--record needs --url <start page> and --name <scenario name>");
+        }
+        System.setProperty("headless", "false");
+        try {
+            DriverManager.start();
+            WebDriver driver = DriverManager.getDriver();
+            driver.get(url.startsWith("http") ? url : ConfigManager.baseUrl() + url);
+            Waits.pageReady();
+            Recorder recorder = start(driver);
+            System.out.println();
+            System.out.println(">>> Recording. Use the application in the browser as a user would.");
+            System.out.println(">>> Press Enter here when you are done.");
+            Thread poller = new Thread(() -> {
+                while (!Thread.currentThread().isInterrupted()) {
+                    int before = recorder.events.size();
+                    List<Event> all = recorder.poll();
+                    for (Event e : all.subList(before, all.size())) {
+                        System.out.println("  " + e.action() + " " + e.name() + (e.value() == null || e.action().equals("secret") ? "" : " = " + e.value()));
+                    }
+                    try {
+                        Thread.sleep(500);
+                    } catch (InterruptedException ex) {
+                        return;
+                    }
+                }
+            }, "recorder-poll");
+            poller.setDaemon(true);
+            poller.start();
+            new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)).readLine();
+            poller.interrupt();
+            Result r = recorder.finish(name, pages, features);
+            System.out.println();
+            System.out.println(r.text());
+            System.out.println("Written: " + r.feature().toAbsolutePath());
+            System.out.println("New elements: " + (r.newElements().isEmpty() ? "none" : String.join(", ", r.newElements())));
+            return 0;
+        } finally {
+            DriverManager.quit();
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static boolean sameElement(Event a, Event b) {
+        return a.locators().equals(b.locators()) && a.path().equals(b.path());
+    }
+
+    private static String q(String s) {
+        return s == null ? "" : s.replace("\"", "\\\"");
+    }
+
+    private static String titleCase(String s) {
+        return Stream.of(s.trim().split("\\s+")).filter(w -> !w.isEmpty())
+                .map(w -> Character.toUpperCase(w.charAt(0)) + w.substring(1)).reduce((a, b) -> a + " " + b).orElse(s);
+    }
+
+    /** recorder.js with the page scanner's naming and locator helpers inside. */
+    private static String script() throws IOException {
+        String scan = resource("generator/scan.js");
+        int start = scan.indexOf("const opts = arguments[0]");
+        int end = scan.indexOf("// ------------------------------------------------------------------ scan");
+        if (start < 0 || end < 0) {
+            throw new IllegalStateException("generator/scan.js has changed: the recorder can't find its helpers");
+        }
+        String helpers = scan.substring(start, end).replace("const opts = arguments[0] || {};", "const opts = {};");
+        return resource("generator/recorder.js").replace("/*SCAN*/", helpers);
+    }
+
+    private static String resource(String name) throws IOException {
+        try (InputStream in = Recorder.class.getClassLoader().getResourceAsStream(name)) {
+            if (in == null) {
+                throw new IllegalStateException(name + " missing from the accelerator jar");
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+}

@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://selenium-accelerator/schemas/page.schema.json",
+  "title": "Selenium Accelerator page file",
+  "description": "One page of the object repository: the page's url and its named elements. Steps and page objects refer to elements by name.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "url": {
+      "type": "string",
+      "description": "Path relative to base.url (\"/login\") or a full url. Used by 'I am on the ... page' and page.open(). Leave it out for pages that can't be opened directly.",
+      "pattern": "^(/|https?://|file:)"
+    },
+    "elements": {
+      "type": "object",
+      "description": "Element name -> locator, or a list: primary locator first, then fallbacks for self-healing.",
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/locator" },
+          {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/definitions/locator" }
+          }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "locator": {
+      "type": "string",
+      "minLength": 1,
+      "description": "id=, name=, css=, xpath=, text= (exact visible text), contains= (text contains), link=, partialLink=, class=, tag=, shadow=host >> inner, or a bare XPath (starts with /) or CSS selector. ${name} is filled in when the element is used.",
+      "examples": [
+        "id=username",
+        "name=email",
+        "css=[data-testid=\"save\"]",
+        "text=Sign in",
+        "contains=Welcome",
+        "xpath=//tr[td='${orderId}']",
+        "shadow=app-shell >> user-menu >> button.sign-out"
+      ],
+      "anyOf": [
+        { "pattern": "^(id|name|css|xpath|link|partialLink|class|tag|text|contains|shadow)\\s*=" },
+        { "pattern": "^[/(]" },
+        { "not": { "pattern": "^[A-Za-z]+\\s*=" } }
+      ]
+    }
+  }
+}

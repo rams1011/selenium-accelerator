@@ -1,0 +1,9 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- Cucumber features (mvn test). Scenarios run in parallel (mvn test -Dthreads=N). -->
+<suite name="${artifactId} features" data-provider-thread-count="3">
+    <test name="Features">
+        <classes>
+            <class name="${package}.runners.CucumberRunner"/>
+        </classes>
+    </test>
+</suite>

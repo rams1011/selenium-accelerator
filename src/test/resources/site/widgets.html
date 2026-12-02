@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>Widgets</title>
+<style>
+  body { font: 14px sans-serif; }
+  .calendar-popup { position: absolute; z-index: 10; background: #fff; border: 1px solid #999; padding: 6px; }
+  #orders { position: relative; z-index: 0; }
+  .calendar-popup button.day { width: 28px; }
+  .calendar-popup .outside { color: #bbb; }
+  [role=listbox] { border: 1px solid #999; margin: 0; padding: 0; list-style: none; width: 200px; }
+  [role=option] { padding: 3px; cursor: pointer; }
+  [role=dialog] { position: fixed; z-index: 10; top: 80px; left: 80px; background: #fff; border: 2px solid #333; padding: 16px; }
+  .toast { position: fixed; bottom: 10px; right: 10px; background: #333; color: #fff; padding: 8px; }
+  .ag-body-viewport { height: 150px; overflow-y: auto; position: relative; }
+  [role=row] { display: flex; height: 25px; }
+  [role=row] > * { width: 120px; }
+  .editor { border: 1px solid #999; min-height: 40px; }
+  .drop { border: 2px dashed #999; padding: 20px; }
+</style>
+</head>
+<body>
+<h1>Widgets</h1>
+
+<!-- Date pickers: a text field with a format, and a read-only field with a calendar -->
+<label>Travel date <input id="travel-date" placeholder="dd/mm/yyyy"></label>
+<label>Check-in <input id="check-in" readonly></label>
+<div class="calendar-popup" role="dialog" aria-label="Choose a date calendar" hidden>
+  <button type="button" aria-label="Previous month">&lt;</button>
+  <span class="calendar-heading" aria-live="polite"></span>
+  <button type="button" aria-label="Next month">&gt;</button>
+  <div class="days"></div>
+</div>
+
+<!-- Type-ahead with suggestions that arrive after a short delay -->
+<label>City <input id="city" role="combobox" aria-autocomplete="list" aria-controls="city-list"></label>
+<ul id="city-list" role="listbox" hidden></ul>
+
+<!-- Dialog and toast -->
+<button id="open-dialog" type="button">Delete request</button>
+<div id="dialog" role="dialog" aria-labelledby="dialog-title" hidden>
+  <h2 id="dialog-title">Delete request?</h2>
+  <p>This can't be undone.</p>
+  <button type="button" id="dialog-delete">Delete</button>
+  <button type="button" aria-label="Close" id="dialog-x">x</button>
+</div>
+<div class="toast" role="status" hidden></div>
+
+<!-- Virtualised grid: 1000 rows, only those on screen are rendered (like AG Grid) -->
+<div id="orders" role="grid" aria-rowcount="1001">
+  <div role="row" class="header">
+    <div role="columnheader" aria-colindex="1">Order</div>
+    <div role="columnheader" aria-colindex="2">Status</div>
+    <div role="columnheader" aria-colindex="3">Action</div>
+  </div>
+  <div class="ag-body-viewport"><div class="spacer"><div class="rows"></div></div></div>
+</div>
+
+<!-- Rich text: a contenteditable editor and an editor in an iframe -->
+<div id="notes" class="editor" contenteditable="true"><p>old notes</p></div>
+<iframe id="body-editor" title="Body editor"></iframe>
+
+<!-- Drop zone -->
+<div id="drop" class="drop">Drop files here</div>
+<ul id="dropped"></ul>
+
+<p id="log"></p>
+<script>
+  const log = t => document.getElementById('log').textContent = t;
+
+  // ---- calendar
+  const popup = document.querySelector('.calendar-popup');
+  let shown = new Date(2027, 0, 1);
+  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  function drawCalendar() {
+    popup.querySelector('.calendar-heading').textContent = months[shown.getMonth()] + ' ' + shown.getFullYear();
+    const days = popup.querySelector('.days'); days.innerHTML = '';
+    // two "outside" days from the previous month first, as many calendars do
+    [30, 31].forEach(d => { const b = document.createElement('button'); b.type = 'button'; b.className = 'day outside'; b.textContent = d; days.appendChild(b); });
+    const count = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
+    for (let d = 1; d <= count; d++) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'day'; b.textContent = d;
+      b.addEventListener('click', () => {
+        const mm = String(shown.getMonth() + 1).padStart(2, '0'), dd = String(d).padStart(2, '0');
+        document.getElementById('check-in').value = dd + '/' + mm + '/' + shown.getFullYear();
+        popup.hidden = true;
+      });
+      days.appendChild(b);
+    }
+  }
+  document.getElementById('check-in').addEventListener('click', () => { popup.hidden = false; drawCalendar(); });
+  popup.querySelector('[aria-label="Next month"]').addEventListener('click', () => { shown.setMonth(shown.getMonth() + 1); drawCalendar(); });
+  popup.querySelector('[aria-label="Previous month"]').addEventListener('click', () => { shown.setMonth(shown.getMonth() - 1); drawCalendar(); });
+
+  // ---- type-ahead
+  const cities = ['Pune', 'Puducherry', 'Mumbai', 'Chennai', 'Bengaluru'];
+  const city = document.getElementById('city'), list = document.getElementById('city-list');
+  city.addEventListener('input', () => {
+    list.hidden = true;
+    setTimeout(() => {
+      const q = city.value.toLowerCase();
+      list.innerHTML = '';
+      cities.filter(c => q && c.toLowerCase().startsWith(q)).forEach(c => {
+        const li = document.createElement('li'); li.setAttribute('role', 'option'); li.textContent = c;
+        li.addEventListener('click', () => { city.value = c; list.hidden = true; log('city ' + c); });
+        list.appendChild(li);
+      });
+      list.hidden = list.children.length === 0;
+    }, 400);
+  });
+
+  // ---- dialog and toast
+  const dialog = document.getElementById('dialog'), toast = document.querySelector('.toast');
+  document.getElementById('open-dialog').addEventListener('click', () => dialog.hidden = false);
+  document.getElementById('dialog-x').addEventListener('click', () => dialog.hidden = true);
+  document.getElementById('dialog-delete').addEventListener('click', () => {
+    dialog.hidden = true;
+    setTimeout(() => { toast.textContent = 'Request deleted'; toast.hidden = false; }, 300);
+    setTimeout(() => toast.hidden = true, 2300);
+  });
+
+  // ---- virtualised grid
+  const viewport = document.querySelector('.ag-body-viewport'), rows = document.querySelector('.rows');
+  document.querySelector('.spacer').style.height = (1000 * 25) + 'px';
+  rows.style.position = 'absolute';
+  function drawRows() {
+    const first = Math.floor(viewport.scrollTop / 25);
+    rows.style.top = (first * 25) + 'px';
+    rows.innerHTML = '';
+    for (let i = first; i < Math.min(1000, first + 8); i++) {
+      const r = document.createElement('div'); r.setAttribute('role', 'row'); r.setAttribute('aria-rowindex', i + 2);
+      r.innerHTML = '<div role="gridcell" aria-colindex="1">TR-' + (1000 + i) + '</div>'
+        + '<div role="gridcell" aria-colindex="2">' + (i % 3 === 0 ? 'Approved' : 'Pending') + '</div>'
+        + '<div role="gridcell" aria-colindex="3"><button type="button" class="edit">Edit</button></div>';
+      r.querySelector('.edit').addEventListener('click', () => log('edit TR-' + (1000 + i)));
+      rows.appendChild(r);
+    }
+  }
+  viewport.addEventListener('scroll', drawRows);
+  drawRows();
+
+  // ---- iframe editor
+  const frame = document.getElementById('body-editor');
+  frame.srcdoc = '<html><body contenteditable="true"><p>old body</p></body></html>';
+
+  // ---- drop zone
+  const drop = document.getElementById('drop');
+  drop.addEventListener('dragover', e => e.preventDefault());
+  drop.addEventListener('drop', e => {
+    e.preventDefault();
+    for (const f of e.dataTransfer.files) {
+      const li = document.createElement('li'); li.textContent = f.name + ' (' + f.size + ' bytes)';
+      document.getElementById('dropped').appendChild(li);
+    }
+  });
+</script>
+</body>
+</html>

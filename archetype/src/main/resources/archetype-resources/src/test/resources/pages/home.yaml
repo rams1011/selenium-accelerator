@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=../../../../schemas/page.schema.json
+# The home page. Replace it with a generated one:  .\generate-page.ps1 --url / --name Home --force
+url: /
+elements:
+  Page body: tag=body

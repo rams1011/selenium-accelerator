@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>${groupId}</groupId>
+    <artifactId>${artifactId}</artifactId>
+    <version>${version}</version>
+    <name>${artifactId}</name>
+    <description>UI tests built on the Selenium accelerator: Cucumber features and TestNG page-object tests</description>
+
+    <properties>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <accelerator.version>${acceleratorVersion}</accelerator.version>
+        <allure.version>2.29.0</allure.version>
+        <aspectj.version>1.9.27</aspectj.version>
+        <!-- Parallel browsers: mvn test -Dthreads=4 -->
+        <threads>3</threads>
+        <!-- Suite to run; the testng profile switches it to the page-object tests -->
+        <suite>testng.xml</suite>
+    </properties>
+
+    <dependencies>
+        <!-- Engine, generic steps, hooks, YAML page files, page generator, data, reporting -->
+        <dependency>
+            <groupId>com.accelerator</groupId>
+            <artifactId>selenium-accelerator</artifactId>
+            <version>${accelerator.version}</version>
+        </dependency>
+        <!-- Add your database's JDBC driver here if tests use Database (test data in the database) -->
+    </dependencies>
+
+    <!--
+      One Allure adapter per run, so nothing is reported twice:
+        mvn test            Cucumber features (testng.xml), Allure Cucumber adapter
+        mvn test -Ptestng   TestNG page-object tests (testng-pages.xml), Allure TestNG adapter
+    -->
+    <profiles>
+        <profile>
+            <id>bdd</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <dependencies>
+                <dependency>
+                    <groupId>io.qameta.allure</groupId>
+                    <artifactId>allure-cucumber7-jvm</artifactId>
+                    <version>${allure.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>testng</id>
+            <properties>
+                <suite>testng-pages.xml</suite>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>io.qameta.allure</groupId>
+                    <artifactId>allure-testng</artifactId>
+                    <version>${allure.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <!-- Keeps parameter names, so @TestData columns are matched to test parameters by name. -->
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
+                <configuration>
+                    <suiteXmlFiles>
+                        <suiteXmlFile>${suite}</suiteXmlFile>
+                    </suiteXmlFiles>
+                    <argLine>
+                        -javaagent:"${settings.localRepository}/org/aspectj/aspectjweaver/${aspectj.version}/aspectjweaver-${aspectj.version}.jar"
+                        -Djdk.net.unixdomain.tmpdir="${project.build.directory}"
+                    </argLine>
+                    <threadCount>${threads}</threadCount>
+                    <properties>
+                        <property>
+                            <name>dataproviderthreadcount</name>
+                            <value>${threads}</value>
+                        </property>
+                    </properties>
+                    <systemPropertyVariables>
+                        <allure.results.directory>${project.build.directory}/allure-results</allure.results.directory>
+                    </systemPropertyVariables>
+                </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.aspectj</groupId>
+                        <artifactId>aspectjweaver</artifactId>
+                        <version>${aspectj.version}</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+            <plugin>
+                <groupId>io.qameta.allure</groupId>
+                <artifactId>allure-maven</artifactId>
+                <version>2.15.2</version>
+                <configuration>
+                    <reportVersion>${allure.version}</reportVersion>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

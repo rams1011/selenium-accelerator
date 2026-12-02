@@ -170,6 +170,7 @@ td.wrap code, .tbl.prose td code { white-space: normal; overflow-wrap: anywhere;
     <li><a href="#run">Running tests</a></li>
     <li><a href="#grid">Grid and CI</a></li>
     <li><a href="#reports">Reports and failures</a></li>
+    <li><a href="#authoring">Authoring tools</a></li>
     <li><a href="#production">Production features</a></li>
     <li><a href="#faq">Troubleshooting</a></li>
   </ol>
@@ -711,6 +712,93 @@ And I select "Pro" from "Plan dropdown"</code></pre>
   <p>Settling covers most pages. If a grid or chart appears after a slow call, wait for it explicitly:</p>
 <pre><code>.\generate-page.ps1 --url /reports --name Reports --wait-for ".grid-loaded"</code></pre>
 
+  <h3 id="crawl">A whole section of the site: <code>--crawl</code></h3>
+  <p>For a new project, or a part of the application nobody has described yet, scanning page by page is slow. <code>--crawl</code> starts on one page, follows its links, and writes a page file for every page it reaches, in one run.</p>
+<pre><code><span class="c"># the application's main pages, at most 15</span>
+.\generate-page.ps1 --url / --name Home --crawl --max-pages 15
+
+<span class="c"># signed in first, scanning only the main content, following only the side menu</span>
+.\generate-page.ps1 --url /trips --name "My Trips" --select id=dev-user "Ravi" `
+    --crawl --scope main --follow "aside nav" --max-pages 20</code></pre>
+
+  <h4>How a crawl works</h4>
+  <div class="flow" aria-label="How a crawl works">
+    <div class="st"><b>1 &#xB7; Start</b><span>open <code>--url</code>, run <code>--select</code> / <code>--click</code> / <code>--interactive</code> once (sign in)</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st hi"><b>2 &#xB7; Scan the page</b><span>as a normal run: settle, scan inside <code>--scope</code>, verify locators, write the file</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st"><b>3 &#xB7; Collect links</b><span>every <code>&lt;a href&gt;</code> on the page, or inside <code>--follow</code>; keep the new ones on the same site</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st"><b>4 &#xB7; Next page</b><span>oldest link first (breadth-first), until <code>--max-pages</code> or no links are left</span></div>
+  </div>
+  <p>The browser stays open for the whole crawl, so a sign-in at the start lasts for every page. Each page gets the same settling, scanning, locator checks and fingerprints as a single-page run.</p>
+
+  <h4>Which links are followed</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Rule</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td class="wrap">Only links on the same site (scheme, host and port of the first page)</td><td class="wrap">No external sites, help portals or identity providers.</td></tr>
+      <tr><td class="wrap">Only <code>&lt;a href&gt;</code> links, anywhere on the page, or inside <code>--follow &lt;css&gt;</code> if given</td><td class="wrap">Menus are usually outside <code>--scope main</code>, so <code>--scope</code> doesn't limit the links: use <code>--follow "nav"</code> for that.</td></tr>
+      <tr><td class="wrap">Not followed: links containing logout, sign-out, delete, remove, destroy or unsubscribe, and files (.pdf, .zip, .csv, .xlsx, .docx, images)</td><td class="wrap">A crawl must not sign out, change data or download files.</td></tr>
+      <tr><td class="wrap">Pages that differ only by an id or the query string are visited once: <code>/orders/17</code> and <code>/orders/18</code>, <code>/trips/TR-2026-00123</code> and <code>/trips/TR-2026-00124</code>, <code>/list?page=2</code></td><td class="wrap">One page file per kind of page, not per record.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>How pages are named</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>Address</th><th>Page name</th><th>File</th></tr></thead>
+    <tbody>
+      <tr><td>first page</td><td>the <code>--name</code> you gave</td><td>from the name</td></tr>
+      <tr><td><code>/</code></td><td>Home</td><td><code>home.yaml</code></td></tr>
+      <tr><td><code>/trips/new</code></td><td>Trips New</td><td><code>trips-new.yaml</code></td></tr>
+      <tr><td><code>/orders/17</code></td><td>Orders Details</td><td><code>orders-details.yaml</code></td></tr>
+      <tr><td><code>/my_profile.html</code></td><td>My Profile</td><td><code>my-profile.yaml</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Rename pages afterwards by renaming the file (the page name in steps is the file name with spaces) and checking the steps and <code>pageFile()</code> that use it.</p>
+
+  <h4>What you see</h4>
+<pre><code>[1/15] https://qa.acme.example/ -&gt; Home
+  ...element table, as for one page...
+Written: src/test/resources/pages/home.yaml
+
+[2/15] https://qa.acme.example/trips -&gt; Trips
+Written: src/test/resources/pages/trips.yaml
+
+[3/15] https://qa.acme.example/trips/new -&gt; Trips New
+Skipped 'Trips New': src/test/resources/pages/trips-new.yaml exists (use --merge or --force)
+...
+Crawled 15 page(s), wrote 13 page file(s): [Home, Trips, ...]
+6 more page(s) found but not visited (--max-pages 15)</code></pre>
+
+  <h4>Existing files and other options</h4>
+  <ul>
+    <li><b>Existing page files are never touched</b> unless you add <code>--merge</code> (append only the new elements, keeping your renames) or <code>--force</code> (overwrite). Re-crawling with <code>--merge</code> after a release picks up new fields on every page.</li>
+    <li><code>--scope</code>, <code>--include</code>, <code>--max</code>, <code>--out</code>, <code>--print</code> and <code>-D</code> settings work as for one page and apply to every page. A page without the <code>--scope</code> element is skipped with a message, and its links are still followed.</li>
+    <li><code>--click</code> and <code>--select</code> run once, on the first page only. Tabs, wizard steps and dialogs inside a page are not opened by a crawl: add them afterwards with a single-page run, <code>--click ... --merge</code>.</li>
+  </ul>
+
+  <h4>After a crawl</h4>
+  <ol class="steps">
+    <li><div><b>Delete the pages no test needs</b>, such as about or help pages.</div></li>
+    <li><div><b>Move the menu and header to <code>common.yaml</code></b>, or crawl with <code>--scope main</code> from the start so they aren't repeated in every page file.</div></li>
+    <li><div><b>Check the urls of detail pages.</b> A page reached through <code>/orders/17</code> gets <code>url: /orders/17</code>, one specific record: remove the url, or open the page from its list in the tests.</div></li>
+    <li><div><b>Review names and <code># REVIEW</code> lines</b>, as for any generated file (<a href="#gen-review">After generating</a>), then <code>--validate</code>.</div></li>
+    <li><div><b>Generate page objects and feature skeletons</b> for the new pages: <code>.\generate-page.ps1 --code src\test\resources\pages --package com.acme.pages --feature</code>.</div></li>
+  </ol>
+
+  <h4>When a crawl stops early</h4>
+  <div class="tbl prose"><table>
+    <thead><tr><th>What you see</th><th>Cause and fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>Crawled 1 page(s)</code></td><td>The page's navigation isn't made of <code>&lt;a href&gt;</code> links: buttons or click handlers that change the route. Crawl from a page that has real links, or scan those pages one by one (<code>--url /reports --name Reports</code>).</td></tr>
+      <tr><td><code>No element matches --follow "..."</code></td><td>The <code>--follow</code> selector isn't on that page. Use one every page has, such as <code>nav</code>, or leave it out.</td></tr>
+      <tr><td>Every page after the first is the sign-in page</td><td>The session didn't last: sign in with <code>--interactive</code> (in the browser that crawls), or with <code>--select</code>/<code>--click</code> on the first page.</td></tr>
+      <tr><td><code>Skipped '...': ... exists</code></td><td>Expected: add <code>--merge</code> to add new elements to existing files, or <code>--force</code> to rewrite them.</td></tr>
+      <tr><td><code>Skipped '...': it has no main (--scope)</code></td><td>That page has a different layout (sign-in, error page). Fine to skip; scan it alone if a test needs it.</td></tr>
+    </tbody>
+  </table></div>
+
   <h3>Try it without writing anything</h3>
   <p><code>--print</code> shows the YAML and the summary but writes no file. Use it to try a <code>--scope</code> or a click sequence first.</p>
 <pre><code>.\generate-page.ps1 --url /settings --name Settings --click "text=Billing" --print</code></pre>
@@ -772,7 +860,10 @@ SmartElement billingTab = element("Billing tab");</code></pre>
     <thead><tr><th>Option</th><th>Use it to</th></tr></thead>
     <tbody>
       <tr><td><code>--url &lt;url&gt;</code></td><td>Page to scan; required. Relative paths are added to <code>base.url</code>.</td></tr>
-      <tr><td><code>--name &lt;page name&gt;</code></td><td>Name used in steps and <code>pageFile()</code>; required. Sets the file name.</td></tr>
+      <tr><td><code>--name &lt;page name&gt;</code></td><td>Name used in steps and <code>pageFile()</code>; required (with <code>--crawl</code>, optional: it names the first page). Sets the file name.</td></tr>
+      <tr><td><code>--crawl</code></td><td>Follow links from the first page and write a page file per page. See <a href="#crawl">A whole section of the site</a>.</td></tr>
+      <tr><td><code>--max-pages &lt;n&gt;</code></td><td>With <code>--crawl</code>: stop after n pages; default 10.</td></tr>
+      <tr><td><code>--follow &lt;css&gt;</code></td><td>With <code>--crawl</code>: only follow links inside this container, e.g. <code>"aside nav"</code>. Default: links anywhere on the page.</td></tr>
       <tr><td><code>--interactive</code></td><td>Open a visible browser and wait for Enter, so you can sign in or click through first.</td></tr>
       <tr><td><code>--click &lt;locator&gt;</code></td><td>Click before scanning. Repeat it for several clicks, run in order.</td></tr>
       <tr><td><code>--select &lt;locator&gt; &lt;text&gt;</code></td><td>Pick the first option containing the text in a <code>&lt;select&gt;</code> before scanning. Runs in order with the clicks.</td></tr>
@@ -786,6 +877,7 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td><code>--print</code></td><td>Print the YAML instead of writing a file.</td></tr>
       <tr><td><code>-Dkey=value</code></td><td>Any setting, for example <code>-Denv=qa -Dbrowser=edge -Dheadless=false</code>.</td></tr>
       <tr><td><code>--help</code></td><td>Print the option list.</td></tr>
+      <tr><td><code>--record</code>, <code>--code</code>, <code>--validate</code>, <code>--heal</code></td><td>Other commands of the same script: <a href="#record">record a scenario</a>, <a href="#generator2">page objects and features</a>, <a href="#generator2">check page files</a>, <a href="#healing">apply a healing report</a>.</td></tr>
     </tbody>
   </table></div>
 
@@ -994,6 +1086,29 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td class="wrap"><code>Given I use the test data "wrong-user" from "testdata/logins.csv"</code></td><td>Row whose first column is <code>wrong-user</code>; columns become variables.</td></tr>
       <tr><td class="wrap"><code>Given I use the test data "flight" from "testdata/bookings.xlsx#Desk" as "flight"</code></td><td>Stored as <code>${flight.vendor}</code>, &#x2026;</td></tr>
       <tr><td class="wrap"><code>When I fill in the form with the test data "day-trip" from "testdata/bookings.yaml"</code></td><td>Fills every field on the current page whose name matches a column; empty cells are skipped, other columns ignored. Columns also become variables. See <a href="#forms">Forms with many fields</a>.</td></tr>
+      <tr><td class="wrap"><code>Given the database "main" has these rows in "customers":</code> + table</td><td>Inserted, then deleted after the scenario (by the first column).</td></tr>
+      <tr><td class="wrap"><code>Then the database "main" should have 1 row in "orders" where "customer_id" is "9001"</code></td><td>Waits until the count matches.</td></tr>
+      <tr><td class="wrap"><code>When I store the result of "select status from orders where id = 9" on the database "main" as "status"</code></td><td>First column of the first row.</td></tr>
+      <tr class="grp"><td colspan="2">Sign-in, browsers and tabs</td></tr>
+      <tr><td class="wrap"><code>Given I sign in as user "admin"</code></td><td>Test user from <code>users.admin.*</code>; signs in once per run, then reuses the session.</td></tr>
+      <tr><td class="wrap"><code>When I switch to the browser "approver"</code> &#xB7; <code>"main"</code></td><td>A second browser with its own cookies; "main" is the first one.</td></tr>
+      <tr><td class="wrap"><code>When I open a new tab with the url "/reports"</code> &#xB7; <code>When I switch to the tab with "Reports"</code></td><td>Tab by title or url.</td></tr>
+      <tr class="grp"><td colspan="2">API</td></tr>
+      <tr><td class="wrap"><code>Given I call the API "POST" "/api/customers" with:</code> + doc string</td><td><code>api.base.url</code>, <code>api.token</code> secret.</td></tr>
+      <tr><td class="wrap"><code>Then the API response status should be 201</code> &#xB7; <code>When I store "id" from the API response as "customerId"</code></td><td>Paths like <code>customer.address.city</code> or <code>items.0.sku</code>.</td></tr>
+      <tr><td class="wrap"><code>Given I delete "/api/customers/${customerId}" through the API after the scenario</code></td><td>Cleanup, newest first.</td></tr>
+      <tr class="grp"><td colspan="2">Widgets</td></tr>
+      <tr><td class="wrap"><code>When I pick the date "${today+14}" in "Departure date"</code></td><td>Calendar for read-only fields, typed or set otherwise.</td></tr>
+      <tr><td class="wrap"><code>When I type "Pun" into "City" and choose "Pune"</code></td><td>Type-ahead suggestions.</td></tr>
+      <tr><td class="wrap"><code>Then a dialog with the title "Delete?" should be open</code> &#xB7; <code>When I click "Delete" in the dialog</code> &#xB7; <code>When I close the dialog</code> &#xB7; <code>Then no dialog should be open</code></td><td></td></tr>
+      <tr><td class="wrap"><code>Then the message "Request saved" should appear</code></td><td>Toasts, snackbars, flash messages.</td></tr>
+      <tr><td class="wrap"><code>Then in the grid "Orders" the row with "Order" "TR-17" should have "Status" "Approved"</code> &#xB7; <code>Then the grid "Orders" should have a row with "Order" "TR-17"</code></td><td>Scrolls through virtualised grids.</td></tr>
+      <tr><td class="wrap"><code>When I set the text of the editor "Notes" to "..."</code> &#xB7; <code>When I drop the file "files/a.pdf" onto "Attachments"</code></td><td></td></tr>
+      <tr class="grp"><td colspan="2">Email and SMS</td></tr>
+      <tr><td class="wrap"><code>Given I use a new email address as "email"</code></td><td>Unique per test (<code>mail.address</code>).</td></tr>
+      <tr><td class="wrap"><code>When I wait for an email to "${email}" with the subject "..."</code> &#xB7; <code>... containing "..."</code></td><td><code>mail.provider</code>: mailpit, graph or imap.</td></tr>
+      <tr><td class="wrap"><code>When I store the code from the email as "code"</code> &#xB7; <code>When I open the link in the email containing "/confirm"</code> &#xB7; <code>When I store the link in the email containing "..." as "link"</code></td><td>Codes are masked in reports.</td></tr>
+      <tr><td class="wrap"><code>When I store the code from the SMS to "+15555550100" as "code"</code></td><td>Twilio number.</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -1402,6 +1517,94 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
     <li><b>Logs</b> go to the console through logback, one line per action, with the test name.</li>
     <li>For retry in TestNG, add the <code>RetryTransformer</code> listener to the suite file. The sample suites already have it.</li>
   </ul>
+</section>
+
+<!-- ============================================================ AUTHORING -->
+<section id="authoring">
+  <h2>Authoring tools</h2>
+  <p>Tools that remove the slow parts of writing tests: starting a project, describing pages, writing the first scenario, handling tricky widgets, and making data, emails and codes.</p>
+
+  <h3 id="template">A new project in one command</h3>
+<pre><code>mvn archetype:generate -DarchetypeGroupId=com.accelerator -DarchetypeArtifactId=selenium-accelerator-archetype \
+    -DarchetypeVersion=1.0.0-SNAPSHOT -DgroupId=com.acme -DartifactId=acme-ui-tests \
+    -Dpackage=com.acme.ui -DbaseUrl=https://qa.acme.example</code></pre>
+  <p>The project builds and its sample tests pass straight away. It has the pom with both run modes (<code>mvn test</code> for features, <code>mvn test -Ptestng</code> for page objects), a sample page file, feature, page object and test, a test that checks every page file, the generator scripts for Windows and macOS/Linux, the page file schema, a GitHub workflow and a README. (Install it once with <code>mvn install</code> in the accelerator's <code>archetype</code> folder, or from your Maven repository once it is published.)</p>
+
+  <h3 id="record">Record a scenario</h3>
+<pre><code>.\generate-page.ps1 --record --url /login --name "Raise a request"</code></pre>
+  <p>A browser opens. Use the application as a user would, then press Enter in the console. The recorder writes <code>features/raise-a-request.feature</code> and adds the elements you used to the page files:</p>
+<pre><code><span class="k">Scenario:</span> Raise a request
+  <span class="k">Given</span> I am on the "Login" page
+  <span class="k">When</span> I enter "ada" into "Username"
+  <span class="k">And</span> I enter the secret "${secret:recorded.password}" into "Password"
+  <span class="k">And</span> I click "Sign in button"
+  <span class="k">Then</span> I should be on the "New Request" page
+  <span class="k">When</span> I select "Orbit" from "Project dropdown"
+  <span class="k">And</span> I click "Save draft button"
+  <span class="c"># Then "&lt;element&gt;" should contain the text "&lt;expected&gt;"</span></code></pre>
+  <ul>
+    <li>Elements already in a page file (same locator) keep their names; a page is matched to its page file by <code>url:</code>. New elements are named and ranked like the generator's and appended under a dated comment.</li>
+    <li>Typing is recorded once per field (the final text); passwords are never written.</li>
+    <li>Add the checks yourself: the recorder can't know what matters.</li>
+  </ul>
+
+  <h3 id="generator2">Many pages, page objects and features</h3>
+  <div class="tbl prose"><table>
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>--url / --crawl --max-pages 10</code></td><td>Scans the first page, follows its links on the same site and writes a page file for each page, named from its path. Pages that differ only by an id count once; sign-out, delete and download links are not followed. See <a href="#crawl">A whole section of the site: --crawl</a> for how it works and its options.</td></tr>
+      <tr><td><code>--code pages\login.yaml --package com.acme.pages</code></td><td>A Java page object: a field per element, and <code>enterX</code>, <code>clickX</code>, <code>selectX</code>, <code>setX(boolean)</code> or <code>xText()</code> by the element's kind. Elements with <code>${...}</code> become methods that take the value.</td></tr>
+      <tr><td><code>--code src\test\resources\pages --feature</code></td><td>Every page file, plus a feature skeleton per page with the steps filled in and <code>&lt;values&gt;</code> to replace. Existing files are kept unless <code>--force</code>.</td></tr>
+      <tr><td><code>--validate</code></td><td>Checks every page file: YAML errors, duplicate names, misspelled prefixes (<code>ccs=</code>), invalid XPath, unclosed <code>${</code>, two names for one locator, clashes with common.yaml. Exit code 1 on errors. In a test: <code>PageFileValidator.assertValid(Path.of("src/test/resources/pages"))</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Generated page files start with <code># yaml-language-server: $schema=...</code>: with the YAML extension in VS Code, or in IntelliJ, you get autocomplete and checks for locator formats while editing.</p>
+
+  <h3 id="components">Widgets</h3>
+  <div class="tbl prose"><table>
+    <thead><tr><th>Widget</th><th>Java</th><th>Step</th></tr></thead>
+    <tbody>
+      <tr><td>Date field or calendar</td><td><code>new DatePicker(page.departOn).set(date)</code> &#xB7; <code>.pick(date)</code> for read-only fields</td><td><code>I pick the date "${today+14}" in "Departure date"</code></td></tr>
+      <tr><td>Type-ahead</td><td><code>new Autocomplete(page.city).choose("Pun", "Pune")</code></td><td><code>I type "Pun" into "City" and choose "Pune"</code></td></tr>
+      <tr><td>Dialog</td><td><code>Modal.current().title()</code> &#xB7; <code>.click("Delete")</code> &#xB7; <code>.close()</code></td><td><code>a dialog with the title "..." should be open</code> &#xB7; <code>I click "Delete" in the dialog</code> &#xB7; <code>I close the dialog</code></td></tr>
+      <tr><td>Toast / snackbar</td><td><code>Toast.waitFor("saved")</code></td><td><code>the message "Request saved" should appear</code></td></tr>
+      <tr><td>Data grid (AG Grid, MUI, ARIA)</td><td><code>new DataGrid(page.orders).cell("Order", "TR-17", "Status")</code> &#xB7; <code>clickInRow(...)</code>; scrolls through virtualised rows</td><td><code>in the grid "Orders" the row with "Order" "TR-17" should have "Status" "Approved"</code></td></tr>
+      <tr><td>Rich-text editor</td><td><code>new RichTextEditor(page.notes).setText("...")</code> (contenteditable and iframe editors)</td><td><code>I set the text of the editor "Notes" to "..."</code></td></tr>
+      <tr><td>Drop zone</td><td><code>new FileDropZone(page.attachments).drop(path)</code></td><td><code>I drop the file "files/agenda.pdf" onto "Attachments"</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="fakedata">Test data: fake values, filled records, the database</h3>
+<pre><code>Fake.value("city")                                   <span class="c">// realistic values in fake.locale (en, en-IN, de ...)</span>
+Fake.email()                                         <span class="c">// unique for the run, at example.com</span>
+Customer c = Fake.fill(Customer.class, Map.of("country", "India"));   <span class="c">// filled by field names</span>
+
+Database db = Database.of("main");                   <span class="c">// db.main.url, .user, secret .password</span>
+db.insertAndCleanUp("customers", Map.of("id", 9001, "name", Fake.value("fullName")), "id");
+int open = db.value("select count(*) from orders where customer_id = ?", 9001);</code></pre>
+<pre><code><span class="k">When</span> I enter "${fake:fullName}" into "Name"
+<span class="k">Given</span> the database "main" has these rows in "customers":
+  | id   | name             | city |
+  | 9001 | ${fake:fullName} | Pune |
+<span class="k">Then</span> the database "main" should have 1 row in "orders" where "customer_id" is "9001"</code></pre>
+  <p>Rows inserted this way are deleted after the test or scenario. Add your database's JDBC driver to the project. <code>fake.seed</code> makes fake values repeatable.</p>
+
+  <h3 id="mail">Codes and links by email or SMS</h3>
+<pre><code><span class="k">Given</span> I use a new email address as "email"
+<span class="k">When</span> I enter "${email}" into "Email"
+<span class="k">And</span> I click "Sign up button"
+<span class="k">And</span> I wait for an email to "${email}" with the subject "Confirm your account"
+<span class="k">And</span> I open the link in the email containing "/confirm"</code></pre>
+  <div class="tbl prose"><table>
+    <thead><tr><th>Provider</th><th>Settings</th></tr></thead>
+    <tbody>
+      <tr><td>Mailpit (test mail server that catches everything)</td><td><code>mail.provider=mailpit</code>, <code>mail.mailpit.url</code></td></tr>
+      <tr><td>Microsoft 365 mailbox</td><td><code>mail.provider=graph</code>, <code>mail.graph.tenant</code>, <code>.client.id</code>, secret <code>.client.secret</code>, <code>.user</code></td></tr>
+      <tr><td>Any IMAP mailbox</td><td><code>mail.provider=imap</code>, <code>mail.imap.host</code>, <code>.user</code>, secret <code>.password</code></td></tr>
+      <tr><td>SMS (Twilio number)</td><td><code>sms.twilio.account.sid</code>, secret <code>sms.twilio.auth.token</code>; step <code>I store the code from the SMS to "+1555..." as "code"</code></td></tr>
+    </tbody>
+  </table></div>
+  <p><code>Mailbox.uniqueAddress()</code> uses plus addressing (<code>mail.address=qa+{id}@example.org</code>), so every test gets its own address in one mailbox. Codes are found with <code>message.code.pattern</code> (6 digits by default) and masked in reports once read.</p>
 </section>
 
 <!-- ============================================================ PRODUCTION -->

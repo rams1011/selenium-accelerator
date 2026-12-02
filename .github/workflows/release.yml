@@ -41,6 +41,16 @@ jobs:
           mvn -B deploy -Pframework,quality,release -Dheadless=true
           -Drelease.repo.url="${{ vars.RELEASE_REPO_URL }}"
 
+      - name: Publish the project template (same version)
+        env:
+          REPO_USERNAME: ${{ secrets.REPO_USERNAME || github.actor }}
+          REPO_PASSWORD: ${{ secrets.REPO_PASSWORD || secrets.GITHUB_TOKEN }}
+        run: |
+          mvn -B -f archetype/pom.xml versions:set -DnewVersion="${GITHUB_REF_NAME#v}" -DgenerateBackupPoms=false
+          sed -i "s|<defaultValue>[0-9][^<]*-SNAPSHOT</defaultValue>|<defaultValue>${GITHUB_REF_NAME#v}</defaultValue>|" \
+            archetype/src/main/resources/META-INF/maven/archetype-metadata.xml
+          mvn -B -f archetype/pom.xml deploy -Drelease.repo.url="${{ vars.RELEASE_REPO_URL }}"
+
       - name: GitHub release with notes from CHANGELOG.md
         env:
           GH_TOKEN: ${{ github.token }}

@@ -96,6 +96,32 @@
             <artifactId>poi-ooxml</artifactId>
             <version>${poi.version}</version>
         </dependency>
+        <!-- Realistic test data in many locales: ${fake:...} and Fake -->
+        <dependency>
+            <groupId>net.datafaker</groupId>
+            <artifactId>datafaker</artifactId>
+            <version>3.0.0</version>
+        </dependency>
+        <!-- IMAP mailboxes for email codes and links (Mailbox) -->
+        <dependency>
+            <groupId>org.eclipse.angus</groupId>
+            <artifactId>angus-mail</artifactId>
+            <version>2.0.3</version>
+        </dependency>
+        <!-- In-memory mail server for the framework's own IMAP tests -->
+        <dependency>
+            <groupId>com.icegreen</groupId>
+            <artifactId>greenmail</artifactId>
+            <version>2.1.2</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- In-memory database for the framework's own Database tests; projects add their own JDBC driver -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.5.252</version>
+            <scope>test</scope>
+        </dependency>
         <!-- POI logs through log4j-api; send that to SLF4J/logback like everything else -->
         <dependency>
             <groupId>org.apache.logging.log4j</groupId>
