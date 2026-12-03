@@ -82,6 +82,29 @@ public final class PageGenerator {
               --max-pages <n>      Stop after n pages (default 10).
               --follow <css>       Only follow links inside this container, e.g. "nav" or "#side-menu"
                                    (default: links anywhere on the page).
+              --explore            Also click what isn't a link (buttons, menu items, tabs, router links) on
+                                   every page: a click that changes the address finds a new page; one that
+                                   opens a dialog, tab or section adds its new elements to the page's file.
+                                   The page is reloaded after each click. Never clicked: anything whose text,
+                                   id or class says delete, remove, submit, save, send, pay, confirm, approve,
+                                   reject, sign out, reset, archive, upload, download ... and form submit
+                                   buttons. Use against a test environment. Combine with --crawl.
+              --explore-clicks <n> Most clicks per page (default 25).
+              --explore-skip <re>  More words never to click, as a regular expression, e.g. "publish|book".
+              --urls <file>        Scan the pages listed in a file, one url or path per line (# for comments):
+                                   e.g. the output of OWASP ZAP's AJAX Spider, Katana or Crawlee, which find
+                                   pages that have no links to them. --url is optional (where to sign in first;
+                                   it is scanned too); otherwise the first listed page is opened first.
+              --save-urls <file>   Also write the list of pages scanned to this file (e.g.
+                                   src/test/resources/pages/urls.txt), to commit and rescan later with
+                                   --urls <file> --merge. Every multi-page run writes target/crawl-report.md
+                                   (each page: how it was found, what happened; leftovers; urls left out; what
+                                   --explore didn't click) and target/crawl-urls.txt.
+              --sitemap [url]      Scan the pages in the site's sitemap (default <base.url>/sitemap.xml; sitemap
+                                   indexes and .xml.gz are read too).
+                                   A list is scanned in full unless --max-pages; add --crawl to also follow
+                                   links from the listed pages. Urls on other sites, sign-out and download urls,
+                                   and second urls for the same page (another id) are left out.
 
             Code from page files (no browser):
               --code <file|dir>    Write a Java page object (and with --feature a feature skeleton) for a page
@@ -154,15 +177,39 @@ public final class PageGenerator {
             System.setProperty("headless", String.valueOf(!o.interactive));
         }
 
+        // Pages from a url list (any crawler's output) or the sitemap, before the browser starts
+        // url -> where it came from, for the crawl report
+        Map<String, String> sources = new LinkedHashMap<>();
+        if (o.urlsFile != null) {
+            List<String> fromFile = UrlSources.fromFile(o.urlsFile, ConfigManager.baseUrl());
+            fromFile.forEach(u -> sources.putIfAbsent(u, "list " + o.urlsFile.getFileName()));
+            System.out.printf("%d url(s) in %s%n", fromFile.size(), o.urlsFile);
+        }
+        if (o.sitemap != null) {
+            String sitemap = absolute(o.sitemap.isEmpty() ? "/sitemap.xml" : o.sitemap);
+            List<String> fromSitemap = UrlSources.fromSitemap(sitemap);
+            System.out.printf("%d url(s) in %s%n", fromSitemap.size(), sitemap);
+            fromSitemap.forEach(u -> sources.putIfAbsent(u, "sitemap"));
+        }
+        List<String> listed = new ArrayList<>(sources.keySet());
+        boolean multiPage = o.crawl || o.explore || o.urlsFile != null || o.sitemap != null;
+        if ((o.urlsFile != null || o.sitemap != null) && listed.isEmpty() && o.url == null) {
+            throw new IllegalArgumentException("No urls to scan in " + (o.urlsFile != null ? o.urlsFile : "the sitemap"));
+        }
+        if (multiPage && !o.maxPagesSet && !o.crawl && !o.explore) {
+            o.maxPages = Integer.MAX_VALUE;   // a list is scanned in full unless --max-pages says otherwise
+        }
+
         Path file = o.name == null ? null : o.outDir.resolve(ObjectRepository.fileName(o.name) + ".yaml");
-        if (file != null && !o.crawl && Files.exists(file) && !o.merge && !o.force && !o.print) {
+        if (file != null && !multiPage && Files.exists(file) && !o.merge && !o.force && !o.print) {
             throw new IllegalArgumentException(file + " already exists. Use --merge to add new elements or --force to overwrite.");
         }
 
         try {
             DriverManager.start();
             WebDriver driver = DriverManager.getDriver();
-            String target = absolute(o.url);
+            // With a list and no --url, the first listed page is where sign-in actions run
+            String target = absolute(o.url != null ? o.url : listed.get(0));
             System.out.println("Opening " + target);
             driver.get(target);
             Waits.pageReady();
@@ -196,8 +243,9 @@ public final class PageGenerator {
                 waitUntilStable(driver);
             }
 
-            if (o.crawl) {
-                Crawler.crawl(driver, o);
+            if (multiPage) {
+                // --url (or the first listed page, already open) is scanned first, then the list
+                Crawler.crawl(driver, o, sources, true);
                 return 0;
             }
             writePage(driver, o, o.name, file);
@@ -217,7 +265,9 @@ public final class PageGenerator {
         if (o.merge && Files.exists(file)) {
             yaml = merge(file, elements);
             if (yaml == null) {
-                System.out.println("Nothing new: every scanned element is already in " + file);
+                if (!o.quiet) {
+                    System.out.println("Nothing new: every scanned element is already in " + file);
+                }
                 return List.of();
             }
         } else {
@@ -229,9 +279,11 @@ public final class PageGenerator {
         } else {
             Files.createDirectories(file.getParent());
             Files.writeString(file, yaml, StandardCharsets.UTF_8);
-            fingerprints(driver, ObjectRepository.fileName(pageName), elements);
+            fingerprints(driver, ObjectRepository.fileName(pageName), elements, o.quiet);
         }
-        summary(file, elements, o, pageName);
+        if (!o.quiet) {
+            summary(file, elements, o, pageName);
+        }
         return elements;
     }
 
@@ -386,7 +438,7 @@ public final class PageGenerator {
     }
 
     /** Records the fingerprint of every element written, so tests can heal them later. */
-    private static void fingerprints(WebDriver driver, String pageFile, List<Element> elements) {
+    private static void fingerprints(WebDriver driver, String pageFile, List<Element> elements, boolean quiet) {
         int saved = 0;
         for (Element e : elements) {
             List<org.openqa.selenium.WebElement> found = driver.findElements(LocatorParser.parse(e.locators.get(0)));
@@ -399,6 +451,9 @@ public final class PageGenerator {
             }
         }
         com.accelerator.healing.Fingerprints.save();
+        if (quiet) {
+            return;
+        }
         System.out.printf("Fingerprints of %d element(s) saved to %s%n", saved,
                 Path.of(ConfigManager.get("healing.store", "src/test/resources/fingerprints"), pageFile + ".json"));
     }
@@ -544,7 +599,21 @@ public final class PageGenerator {
         boolean print;
         boolean help;
         boolean crawl;
+        /** --explore: click navigation that isn't a link, and merge tabs and dialogs into the page files. */
+        boolean explore;
+        int exploreClicks = 25;
+        /** --explore-skip: more words (a regular expression) whose elements are never clicked. */
+        String exploreSkip;
+        /** No element table or messages from writePage (explore's merges). */
+        boolean quiet;
         int maxPages = 10;
+        boolean maxPagesSet;
+        /** --urls: a file of urls to scan. */
+        Path urlsFile;
+        /** --save-urls: also write the pages scanned to this file (input for --urls next time). */
+        Path saveUrls;
+        /** --sitemap: the sitemap url or path; "" = /sitemap.xml; null = not used. */
+        String sitemap;
         /** --crawl: where links are collected (css); null = the whole page. */
         String follow;
         String scope;
@@ -572,7 +641,16 @@ public final class PageGenerator {
                     case "--force" -> o.force = true;
                     case "--print" -> o.print = true;
                     case "--crawl" -> o.crawl = true;
-                    case "--max-pages" -> o.maxPages = Integer.parseInt(value(args, ++i, a));
+                    case "--max-pages" -> {
+                        o.maxPages = Integer.parseInt(value(args, ++i, a));
+                        o.maxPagesSet = true;
+                    }
+                    case "--explore" -> o.explore = true;
+                    case "--explore-clicks" -> o.exploreClicks = Integer.parseInt(value(args, ++i, a));
+                    case "--explore-skip" -> o.exploreSkip = value(args, ++i, a);
+                    case "--urls" -> o.urlsFile = Path.of(value(args, ++i, a));
+                    case "--save-urls" -> o.saveUrls = Path.of(value(args, ++i, a));
+                    case "--sitemap" -> o.sitemap = i + 1 < args.length && !args[i + 1].startsWith("-") ? args[++i] : "";
                     case "--follow" -> o.follow = value(args, ++i, a);
                     case "--url" -> o.url = value(args, ++i, a);
                     case "--name" -> o.name = value(args, ++i, a);
@@ -591,10 +669,14 @@ public final class PageGenerator {
                 }
             }
             if (!o.help) {
-                if (o.url == null) {
-                    throw new IllegalArgumentException("--url is required");
+                boolean list = o.urlsFile != null || o.sitemap != null;
+                if (o.url == null && !list) {
+                    throw new IllegalArgumentException("--url is required (or --urls <file> / --sitemap)");
                 }
-                if (o.name == null && !o.crawl) {
+                if (o.urlsFile != null && !java.nio.file.Files.isRegularFile(o.urlsFile)) {
+                    throw new IllegalArgumentException("--urls: no file " + o.urlsFile.toAbsolutePath());
+                }
+                if (o.name == null && !o.crawl && !o.explore && !list) {
                     throw new IllegalArgumentException("--name is required (the page name used in steps)");
                 }
                 if (o.merge && o.force) {

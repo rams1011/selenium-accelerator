@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>App</title>
+<style>
+  [role=dialog] { position: fixed; top: 60px; left: 60px; background: #fff; border: 2px solid #333; padding: 12px; }
+  nav > * { margin-right: 8px; cursor: pointer; }
+</style>
+</head>
+<body>
+<!-- A single-page app: navigation is buttons and client-side routes, not links -->
+<nav>
+  <button type="button" id="nav-home" data-route="/app/home">Home</button>
+  <button type="button" id="nav-orders" data-route="/app/orders">Orders</button>
+  <span role="link" tabindex="0" id="nav-reports" data-route="/app/reports">Reports</span>
+  <button type="button" id="sign-out" data-danger="1">Sign out</button>
+</nav>
+<main id="view"></main>
+<div id="help" role="dialog" aria-labelledby="help-title" hidden>
+  <h2 id="help-title">Help</h2>
+  <label>Search help <input id="help-search"></label>
+  <button type="button" aria-label="Close" id="help-close">x</button>
+</div>
+<script>
+  const views = {
+    '/app/home': `<h1>Home</h1>
+      <div role="tablist">
+        <button type="button" role="tab" id="tab-profile" aria-selected="true">Profile</button>
+        <button type="button" role="tab" id="tab-prefs">Preferences</button>
+      </div>
+      <section id="panel-profile"><label>Display name <input id="display-name"></label></section>
+      <section id="panel-prefs" hidden>
+        <label>Time zone <select id="time-zone"><option>UTC</option><option>IST</option></select></label>
+        <label><input type="checkbox" id="email-me"> Email me</label>
+      </section>
+      <button type="button" id="open-help">Help</button>
+      <button type="button" id="delete-account" data-danger="1">Delete account</button>
+      <form id="notes" action="/api/notes" method="post">
+        <label>Note <input id="note" name="note"></label>
+        <button id="add-note">Add note</button>
+      </form>`,
+    '/app/orders': `<h1>Orders</h1>
+      <button type="button" data-route="/app/orders/17">Open order 17</button>
+      <button type="button" data-route="/app/orders/18">Open order 18</button>`,
+    '/app/reports': `<h1>Reports</h1><label>From date <input id="from-date" type="date"></label>`
+  };
+  function render() {
+    const path = location.pathname;
+    document.getElementById('view').innerHTML = path.startsWith('/app/orders/')
+      ? '<h1>Order ' + path.split('/').pop() + '</h1><label>Comment <textarea id="comment"></textarea></label>'
+      : (views[path] || views['/app/home']);
+    const prefs = document.getElementById('tab-prefs');
+    if (prefs) {
+      prefs.addEventListener('click', () => {
+        document.getElementById('panel-profile').hidden = true;
+        document.getElementById('panel-prefs').hidden = false;
+      });
+      document.getElementById('open-help').addEventListener('click', () => document.getElementById('help').hidden = false);
+    }
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-route], [data-danger]');
+    if (!t) return;
+    if (t.dataset.danger) { fetch('/api/danger', { method: 'POST' }); return; }
+    history.pushState({}, '', t.dataset.route);
+    render();
+  });
+  document.getElementById('help-close').addEventListener('click', () => document.getElementById('help').hidden = true);
+  window.addEventListener('popstate', render);
+  render();
+</script>
+</body>
+</html>

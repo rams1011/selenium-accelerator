@@ -76,5 +76,24 @@ public class CodeGeneratorTest {
         Assert.assertEquals(Crawler.pageName("http://x.test/my_profile.html"), "My Profile");
         Assert.assertEquals(Crawler.key("http://x.test/orders/17?tab=2#top"), Crawler.key("http://x.test/orders/18"));
         Assert.assertEquals(Crawler.key("http://x.test/trips/TR-2026-00123"), Crawler.key("http://x.test/trips/TR-2026-00124"));
+        // hash routes are pages; other fragments are not
+        Assert.assertEquals(Crawler.clean("http://x.test/#top"), "http://x.test/");
+        Assert.assertEquals(Crawler.clean("http://x.test/#/orders"), "http://x.test/#/orders");
+        Assert.assertNotEquals(Crawler.key("http://x.test/#/orders"), Crawler.key("http://x.test/#/settings"));
+        Assert.assertEquals(Crawler.key("http://x.test/#!/orders/17"), Crawler.key("http://x.test/#!/orders/18"));
+        Assert.assertEquals(Crawler.pageName("http://x.test/index.html#/settings/billing"), "Settings Billing");
+    }
+
+    @Test
+    public void destructiveWordsAreRecognised() {
+        java.util.regex.Pattern p = java.util.regex.Pattern.compile("\\b(" + Crawler.DESTRUCTIVE + ")\\b",
+                java.util.regex.Pattern.CASE_INSENSITIVE);
+        for (String risky : new String[]{"Delete account", "Sign out", "Log out", "Submit request", "Pay now",
+                "Approve", "Save changes", "Cancel trip", "Download report"}) {
+            Assert.assertTrue(p.matcher(risky).find(), risky);
+        }
+        for (String fine : new String[]{"Orders", "Preferences", "Help", "Open order 17", "Next", "Filters"}) {
+            Assert.assertFalse(p.matcher(fine).find(), fine);
+        }
     }
 }

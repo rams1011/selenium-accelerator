@@ -41,9 +41,21 @@ public class Autocomplete {
         String[] chosen = new String[1];
         Allure.step("Type '" + typed + "' into '" + input.name() + "' and choose '" + option + "'", () -> {
             input.clearAndType(typed);
-            Verify.eventually("a suggestion '" + option + "' for '" + input.name() + "'",
-                    () -> match(option).map(e -> e.getText().trim()).orElse(null), t -> (chosen[0] = t) != null);
-            Clicks.click(match(option).orElseThrow());
+            // Lists are rebuilt after each keystroke: find and click in one go, again if the option was replaced.
+            Verify.eventually("a suggestion '" + option + "' for '" + input.name() + "'", () -> {
+                try {
+                    Optional<WebElement> m = match(option);
+                    if (m.isEmpty()) {
+                        return null;
+                    }
+                    String text = m.get().getText().trim();
+                    Clicks.click(m.get());
+                    return text;
+                } catch (org.openqa.selenium.StaleElementReferenceException
+                         | org.openqa.selenium.ElementNotInteractableException e) {
+                    return null;
+                }
+            }, t -> (chosen[0] = t) != null);
         });
         return chosen[0];
     }

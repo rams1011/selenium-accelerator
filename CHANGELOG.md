@@ -19,7 +19,15 @@ Each release lists what test projects must change under "Upgrade notes".
   `${secret:recorded.password}`.
 - **Generator v2**: `--crawl` (`--max-pages`, `--follow <css>` to only follow links in e.g. the menu) writes page
   files for every page reachable from the first one; `--scope` limits the scan, not the links, and a page without
-  the scope element is skipped instead of ending the crawl;
+  the scope element is skipped instead of ending the crawl; `--urls <file>` scans a list of pages (e.g. exported
+  from OWASP ZAP's AJAX Spider, Katana or Crawlee) and `--sitemap [url]` the pages in the sitemap (indexes and
+  .xml.gz too), for pages no link leads to; `--explore` clicks buttons, menu items, tabs and router links on each
+  page (never ones that look like delete, submit, save, pay, approve, sign out, download ...; more with
+  `--explore-skip`, at most `--explore-clicks` per page): new addresses become pages, dialogs and tabs are merged
+  into the page file; hash routes (`#/orders`) count as pages; every multi-page run writes
+  `target/crawl-report.md` (each page with how it was found and what happened, leftovers, urls left out, what
+  --explore didn't click) and `target/crawl-urls.txt`, and `--save-urls <file>` keeps the list with the project for
+  `--urls <file> --merge` later;
   `--code <file|dir> --package ... [--feature]` writes Java page objects and feature skeletons from page files.
 - **Components**: `DatePicker` (native, typed, calendar pop-ups), `Autocomplete`, `Modal`, `Toast`, `DataGrid`
   (ARIA grids incl. AG Grid, with scrolling through virtualised rows), `RichTextEditor` (contenteditable and iframe

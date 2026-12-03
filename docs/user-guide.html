@@ -778,6 +778,95 @@ Crawled 15 page(s), wrote 13 page file(s): [Home, Trips, ...]
     <li><code>--click</code> and <code>--select</code> run once, on the first page only. Tabs, wizard steps and dialogs inside a page are not opened by a crawl: add them afterwards with a single-page run, <code>--click ... --merge</code>.</li>
   </ul>
 
+  <h4>Pages that no link leads to: <code>--urls</code> and <code>--sitemap</code></h4>
+  <p>A crawl only finds pages reachable through <code>&lt;a href&gt;</code> links. When navigation uses buttons or client-side routing, give the generator the list of pages instead, and it scans each one with the same sign-in, settling and checks:</p>
+<pre><code><span class="c"># from the site's sitemap (default &lt;base.url&gt;/sitemap.xml; sitemap indexes and .xml.gz work)</span>
+.\generate-page.ps1 --sitemap
+
+<span class="c"># from a file: one url or path per line, # for comments</span>
+.\generate-page.ps1 --urls pages-to-scan.txt
+
+<span class="c"># sign in on --url first (it is scanned too), then scan the list</span>
+.\generate-page.ps1 --url /login --select id=dev-user "Ravi" --urls pages-to-scan.txt --scope main</code></pre>
+  <p>The file can be written by hand, or exported from a tool that discovers pages by clicking through the application or rendering its JavaScript, for example the AJAX Spider of OWASP ZAP (export the found URLs to a text file), Katana in headless mode, or a Crawlee script. Lines like <code>GET https://...</code> and JSON lines with a url in them are read too: the first url or path on each line counts.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Behaviour</th><th>Detail</th></tr></thead>
+    <tbody>
+      <tr><td class="wrap">Order</td><td class="wrap"><code>--url</code> first (or the first listed page if there is no <code>--url</code>), then the list in its order.</td></tr>
+      <tr><td class="wrap">Left out</td><td class="wrap">Urls on other sites, sign-out, delete and download urls, and a second url for the same page (another id or query string). The console says how many.</td></tr>
+      <tr><td class="wrap">How many</td><td class="wrap">The whole list, unless <code>--max-pages</code>.</td></tr>
+      <tr><td class="wrap">Links</td><td class="wrap">Not followed from the listed pages. Add <code>--crawl</code> to follow them as well (then <code>--max-pages</code> defaults to 10 again).</td></tr>
+      <tr><td class="wrap">Names, files, <code>--merge</code>/<code>--force</code>, <code>--scope</code></td><td class="wrap">As for a crawl. <code>--name</code> names the first page only.</td></tr>
+    </tbody>
+  </table></div>
+<pre><code>5 url(s) in pages-to-scan.txt
+3 page(s) to scan; 1 url(s) on other sites left out; 1 sign-out, delete or download url(s) left out
+[1/3] https://qa.acme.example/login -&gt; Login
+...
+Crawled 3 page(s), wrote 3 page file(s): [Login, Orders, Reports]</code></pre>
+
+  <h4>Navigation that isn't a link: <code>--explore</code></h4>
+  <p>Single-page apps often navigate with buttons, menu items and client-side routes instead of links, and hide fields behind tabs and dialogs. <code>--explore</code> clicks through each page to find them, in the same signed-in browser:</p>
+<pre><code>.\generate-page.ps1 --url / --name Home --crawl --explore --max-pages 20 --scope main</code></pre>
+  <div class="flow" aria-label="What explore does with each click">
+    <div class="st"><b>1 &#xB7; Find</b><span>visible buttons, <code>role=link/menuitem/tab</code>, router links, <code>[onclick]</code>; not plain links (crawl follows those)</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st bad"><b>2 &#xB7; Skip risky ones</b><span>delete, submit, save, pay, approve, sign out, download... and form submit buttons</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st hi"><b>3 &#xB7; Click</b><span>address changed: a new page to scan; same address with a dialog, tab or section: its new elements go into this page's file</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st"><b>4 &#xB7; Reset</b><span>back to the page (reloaded) before the next click</span></div>
+  </div>
+<pre><code>[1/20] https://qa.acme.example/app/home -&gt; Home
+  explore: 'Orders' -&gt; new page https://qa.acme.example/app/orders
+  explore: not clicking 'Sign out' (could change data or sign out)
+  explore: 'Preferences' -&gt; new content on the page, 2 element(s) added to home.yaml
+  explore: 'Help' -&gt; a dialog, 3 element(s) added to home.yaml
+  explore: not clicking 'Delete account' (could change data or sign out)
+...
+Explored: 9 click(s), 3 new page(s) found by clicking, 5 element(s) added from tabs and dialogs,
+2 element(s) not clicked as possibly changing data</code></pre>
+  <div class="tbl prose"><table>
+    <thead><tr><th>Option or rule</th><th>Detail</th></tr></thead>
+    <tbody>
+      <tr><td><code>--explore</code></td><td>With <code>--crawl</code> it adds clicking to link following; alone, pages are found by clicking only. Works with <code>--urls</code> and <code>--sitemap</code> too.</td></tr>
+      <tr><td><code>--explore-clicks &lt;n&gt;</code></td><td>Most clicks per page; default 25. A menu that navigated on one page isn't clicked again on every other page.</td></tr>
+      <tr><td><code>--explore-skip &lt;regex&gt;</code></td><td>More words never to click, e.g. <code>"publish|book|refund"</code>, on top of the built-in list: delete, remove, destroy, erase, discard, submit, save, send, pay, purchase, buy, checkout, place order, confirm, approve, reject, decline, sign out, log out, unsubscribe, reset, clear all, archive, deactivate, disable, close account, withdraw, cancel request/order/booking/trip, upload, import, export, download, print. The text, aria-label, id and class are checked.</td></tr>
+      <tr><td><code>--follow &lt;css&gt;</code></td><td>Limits the elements clicked as well as the links followed, e.g. <code>"nav"</code> to click only the menu.</td></tr>
+      <tr><td>Never clicked</td><td>Disabled elements, buttons that would submit a form, text fields, and anything matching the words above. Explore doesn't type, so wizards that need input don't move forward: use <code>--click ... --merge</code> or the recorder for those.</td></tr>
+      <tr><td>Hash routes</td><td><code>#/orders</code> and <code>#!/orders</code> count as pages (for crawling too); other fragments, such as <code>#top</code>, don't.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout warn">Explore clicks things. The built-in list keeps it away from actions that change data, but an application can name a risky button anything ("OK", "Go"): run it against a test environment with test data, and add your application's words with <code>--explore-skip</code>.</div>
+
+  <h4>The crawl report and the saved list of pages</h4>
+  <p>Every multi-page run (<code>--crawl</code>, <code>--explore</code>, <code>--urls</code>, <code>--sitemap</code>) writes two files to <code>target/</code>:</p>
+  <div class="tbl prose"><table>
+    <thead><tr><th>File</th><th>What's in it</th></tr></thead>
+    <tbody>
+      <tr><td><code>crawl-report.md</code></td><td>Every page scanned, with how it was found (start, list, sitemap, link on another page, click on a button) and what happened (written, merged, skipped because the file exists or the <code>--scope</code> element is missing). Then the tabs and dialogs merged by <code>--explore</code>, the pages found but not visited because of <code>--max-pages</code>, the urls left out (other sites, sign-out, delete or download, a second url for the same page) and the elements <code>--explore</code> didn't click.</td></tr>
+      <tr><td><code>crawl-urls.txt</code></td><td>The pages scanned, one per line, with the ones left over at <code>--max-pages</code> as <code>#</code> comments: input for <code>--urls</code>.</td></tr>
+    </tbody>
+  </table></div>
+<pre><code><span class="c"># keep the list with the project, then rescan exactly those pages after a release</span>
+.\generate-page.ps1 --url / --name Home --crawl --explore --max-pages 30 --save-urls src\test\resources\pages\urls.txt
+.\generate-page.ps1 --urls src\test\resources\pages\urls.txt --merge</code></pre>
+<pre><code># Page generator crawl report
+2026-12-01 21:40 - --crawl --explore, 4 page(s) scanned (--max-pages 30).
+
+| Url | Found by | Page | File | Outcome |
+|---|---|---|---|---|
+| https://qa.acme.example/ | start | Home | src/test/resources/pages/home.yaml | written: 18 element(s) |
+| https://qa.acme.example/orders | click on 'Orders' on https://qa.acme.example/ | Orders | .../orders.yaml | written: 9 element(s) |
+| https://qa.acme.example/reports | link on https://qa.acme.example/ | Reports | .../reports.yaml | skipped: the file exists (--merge or --force) |
+
+## Tabs, dialogs and sections found by clicking
+- 'Preferences' on https://qa.acme.example/: new content on the page, 2 element(s) added to home.yaml
+
+## Not clicked by --explore (could change data or sign out)
+- 'Delete account' on https://qa.acme.example/</code></pre>
+  <p>Edit the saved list to choose which pages to keep scanning: delete lines, or remove the <code>#</code> from a leftover page to include it. The report folder follows <code>summary.dir</code> (default <code>target</code>), like the run summary.</p>
+
   <h4>After a crawl</h4>
   <ol class="steps">
     <li><div><b>Delete the pages no test needs</b>, such as about or help pages.</div></li>
@@ -791,7 +880,7 @@ Crawled 15 page(s), wrote 13 page file(s): [Home, Trips, ...]
   <div class="tbl prose"><table>
     <thead><tr><th>What you see</th><th>Cause and fix</th></tr></thead>
     <tbody>
-      <tr><td><code>Crawled 1 page(s)</code></td><td>The page's navigation isn't made of <code>&lt;a href&gt;</code> links: buttons or click handlers that change the route. Crawl from a page that has real links, or scan those pages one by one (<code>--url /reports --name Reports</code>).</td></tr>
+      <tr><td><code>Crawled 1 page(s)</code></td><td>The page's navigation isn't made of <code>&lt;a href&gt;</code> links: buttons or click handlers that change the route. Add <code>--explore</code>, or use <code>--sitemap</code> or a list of pages with <code>--urls</code>.</td></tr>
       <tr><td><code>No element matches --follow "..."</code></td><td>The <code>--follow</code> selector isn't on that page. Use one every page has, such as <code>nav</code>, or leave it out.</td></tr>
       <tr><td>Every page after the first is the sign-in page</td><td>The session didn't last: sign in with <code>--interactive</code> (in the browser that crawls), or with <code>--select</code>/<code>--click</code> on the first page.</td></tr>
       <tr><td><code>Skipped '...': ... exists</code></td><td>Expected: add <code>--merge</code> to add new elements to existing files, or <code>--force</code> to rewrite them.</td></tr>
@@ -859,11 +948,16 @@ SmartElement billingTab = element("Billing tab");</code></pre>
   <div class="tbl"><table>
     <thead><tr><th>Option</th><th>Use it to</th></tr></thead>
     <tbody>
-      <tr><td><code>--url &lt;url&gt;</code></td><td>Page to scan; required. Relative paths are added to <code>base.url</code>.</td></tr>
+      <tr><td><code>--url &lt;url&gt;</code></td><td>Page to scan; required, except with <code>--urls</code> or <code>--sitemap</code>. Relative paths are added to <code>base.url</code>.</td></tr>
       <tr><td><code>--name &lt;page name&gt;</code></td><td>Name used in steps and <code>pageFile()</code>; required (with <code>--crawl</code>, optional: it names the first page). Sets the file name.</td></tr>
       <tr><td><code>--crawl</code></td><td>Follow links from the first page and write a page file per page. See <a href="#crawl">A whole section of the site</a>.</td></tr>
       <tr><td><code>--max-pages &lt;n&gt;</code></td><td>With <code>--crawl</code>: stop after n pages; default 10.</td></tr>
       <tr><td><code>--follow &lt;css&gt;</code></td><td>With <code>--crawl</code>: only follow links inside this container, e.g. <code>"aside nav"</code>. Default: links anywhere on the page.</td></tr>
+      <tr><td><code>--explore</code></td><td>Click buttons, menu items, tabs and router links on each page: new addresses become pages, dialogs and tabs are merged into the page file; risky elements are never clicked. See <a href="#crawl">Navigation that isn't a link</a>.</td></tr>
+      <tr><td><code>--explore-clicks &lt;n&gt;</code> &#xB7; <code>--explore-skip &lt;regex&gt;</code></td><td>Most clicks per page (default 25) &#xB7; more words never to click.</td></tr>
+      <tr><td><code>--urls &lt;file&gt;</code></td><td>Scan the pages listed in a file (one url or path per line). <code>--url</code> becomes optional. See <a href="#crawl">Pages that no link leads to</a>.</td></tr>
+      <tr><td><code>--sitemap [url]</code></td><td>Scan the pages in the sitemap; default <code>&lt;base.url&gt;/sitemap.xml</code>.</td></tr>
+      <tr><td><code>--save-urls &lt;file&gt;</code></td><td>Also write the list of pages scanned to this file, for <code>--urls &lt;file&gt; --merge</code> later. Every multi-page run writes <code>target/crawl-report.md</code> and <code>target/crawl-urls.txt</code>.</td></tr>
       <tr><td><code>--interactive</code></td><td>Open a visible browser and wait for Enter, so you can sign in or click through first.</td></tr>
       <tr><td><code>--click &lt;locator&gt;</code></td><td>Click before scanning. Repeat it for several clicks, run in order.</td></tr>
       <tr><td><code>--select &lt;locator&gt; &lt;text&gt;</code></td><td>Pick the first option containing the text in a <code>&lt;select&gt;</code> before scanning. Runs in order with the clicks.</td></tr>

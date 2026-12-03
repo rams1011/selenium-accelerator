@@ -310,7 +310,7 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 |---|---|
 | New project | `mvn archetype:generate -DarchetypeGroupId=com.accelerator -DarchetypeArtifactId=selenium-accelerator-archetype -DarchetypeVersion=1.0.0-SNAPSHOT -DgroupId=com.acme -DartifactId=acme-ui-tests -Dpackage=com.acme.ui -DbaseUrl=https://qa.acme.example` (install `archetype/` first) |
 | Record a scenario | `.\generate-page.ps1 --record --url /login --name "Sign in"`: use the app, press Enter, get a feature and new page elements |
-| Many pages at once | `.\generate-page.ps1 --url / --crawl --max-pages 10` |
+| Many pages at once | `.\generate-page.ps1 --url / --crawl --max-pages 10`; add `--explore` to click buttons, menus, tabs and dialogs too (risky actions are never clicked); pages without links to them: `--sitemap`, or `--urls pages.txt` (e.g. from OWASP ZAP or Katana). Each run writes `target/crawl-report.md` and `target/crawl-urls.txt`; `--save-urls src\test\resources\pages\urls.txt` keeps the list for `--urls ... --merge` later |
 | Page objects and features from page files | `.\generate-page.ps1 --code src\test\resources\pages --package com.acme.pages --feature` |
 | Check page files | `.\generate-page.ps1 --validate`; in a test `PageFileValidator.assertValid(Path.of("src/test/resources/pages"))`; IDE autocomplete from `schemas/page.schema.json` |
 | Widgets | `DatePicker`, `Autocomplete`, `Modal`, `Toast`, `DataGrid` (virtualised grids), `RichTextEditor`, `FileDropZone`, each with Cucumber steps |

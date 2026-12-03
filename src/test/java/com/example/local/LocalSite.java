@@ -28,6 +28,10 @@ public final class LocalSite {
     private static final Map<String, String> SESSIONS = new ConcurrentHashMap<>();
     /** Number of successful sign-ins through the form, to check that sessions are reused. */
     public static final AtomicInteger SIGN_INS = new AtomicInteger();
+    /** Clicks on the app's "Delete account" and "Sign out": --explore must never make them. */
+    public static final AtomicInteger DANGEROUS_CLICKS = new AtomicInteger();
+    /** Form submissions in the app: --explore must never submit a form. */
+    public static final AtomicInteger NOTE_POSTS = new AtomicInteger();
 
     private LocalSite() {
     }
@@ -70,11 +74,29 @@ public final class LocalSite {
                     send(ex, 200, "application/json", "[1,2,3]");
                 }
                 case "/api/broken" -> send(ex, 500, "application/json", "{\"error\":\"boom\"}");
+                case "/sitemap.xml" -> send(ex, 200, "application/xml",
+                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                                + "<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
+                                + "<sitemap><loc>" + url() + "/sitemap-pages.xml</loc></sitemap></sitemapindex>");
+                case "/sitemap-pages.xml" -> send(ex, 200, "application/xml",
+                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                                + "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
+                                + "<url><loc>" + url() + "/widgets.html</loc></url>"
+                                + "<url><loc>" + url() + "/shadow.html</loc></url>"
+                                + "<url><loc>https://elsewhere.example/about</loc></url></urlset>");
                 case "/files/report.csv" -> {
                     ex.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"report-2026.csv\"");
                     send(ex, 200, "text/csv", "id,name\n1,Ada\n2,Grace\n");
                 }
-                default -> page(ex, path.equals("/") ? "/home.html" : path);
+                case "/api/danger" -> {
+                    DANGEROUS_CLICKS.incrementAndGet();
+                    send(ex, 200, "application/json", "{}");
+                }
+                case "/api/notes" -> {
+                    NOTE_POSTS.incrementAndGet();
+                    send(ex, 200, "application/json", "{}");
+                }
+                default -> page(ex, path.equals("/") ? "/home.html" : path.startsWith("/app") ? "/app.html" : path);
             }
         } finally {
             ex.close();
