@@ -16,6 +16,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -70,12 +72,21 @@ public final class PageFileValidator {
         }
     }
 
+    /** Record numbers in visible text: TR-2026-00123, a UUID; plain numbers (17) only on a page for one record. */
+    private static final Pattern RECORD_WORD = Pattern.compile("[A-Z]{2,}-\\d[\\d-]*|[0-9a-fA-F]{8}-[0-9a-fA-F-]{8,}");
+    private static final Pattern NUMBER = Pattern.compile("\\d+");
+    private static final Pattern EXACT_TEXT = Pattern.compile("^text=(.+)$|normalize-space\\(\\)\\s*=\\s*'([^']+)'");
+
     public static List<Problem> validateFile(Path file, Map<String, List<String>> commonElements) throws IOException {
         List<Problem> problems = new ArrayList<>();
         Map<String, List<String>> elements = elements(file, problems);
         Map<String, String> byLocator = new HashMap<>();
+        boolean recordPage = recordPage(file);
         for (Map.Entry<String, List<String>> e : elements.entrySet()) {
             String name = e.getKey();
+            recordText(name, e.getValue(), recordPage).ifPresent(word -> problems.add(new Problem(file, Severity.WARNING, name,
+                    "the text has a record number (" + word + "): it only finds this record; find it by the part that"
+                            + " stays, e.g. xpath=//h1[contains(normalize-space(), '...')], and rename it")));
             if (commonElements.containsKey(name)) {
                 problems.add(new Problem(file, Severity.WARNING, name,
                         "common.yaml has an element with the same name; this page's one is used here"));
@@ -89,6 +100,44 @@ public final class PageFileValidator {
             }
         }
         return problems;
+    }
+
+    /** The first locator's exact text, if it holds a record number. */
+    static java.util.Optional<String> recordText(String name, List<String> locators, boolean recordPage) {
+        if (locators.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        Matcher m = EXACT_TEXT.matcher(locators.get(0).trim());
+        if (!m.find()) {
+            return java.util.Optional.empty();
+        }
+        String text = m.group(1) != null ? m.group(1) : m.group(2);
+        for (String word : text.split("[\\s,;:()]+")) {
+            if (RECORD_WORD.matcher(word).matches() || (recordPage && NUMBER.matcher(word).matches())) {
+                return java.util.Optional.of(word);
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    /** True when the page file's url names one record: /orders/17, /people/&lt;uuid&gt;, /trips/TR-2026-00123. */
+    @SuppressWarnings("unchecked")
+    private static boolean recordPage(Path file) {
+        try {
+            Map<String, Object> root = YAML.readValue(Files.readString(file, StandardCharsets.UTF_8), Map.class);
+            Object url = root == null ? null : root.get("url");
+            if (url == null) {
+                return false;
+            }
+            for (String seg : String.valueOf(url).replaceAll("[?].*$", "").split("[/#!]+")) {
+                if (NUMBER.matcher(seg).matches() || RECORD_WORD.matcher(seg).matches() || seg.matches("[0-9a-fA-F-]{16,}")) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     @SuppressWarnings("unchecked")

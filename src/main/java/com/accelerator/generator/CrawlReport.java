@@ -32,6 +32,7 @@ final class CrawlReport {
     private final Map<String, Entry> leftOut = new LinkedHashMap<>();
     private final List<String> notClicked = new ArrayList<>();
     private final List<String> states = new ArrayList<>();
+    private final List<String> data = new ArrayList<>();
     private final Map<String, String> found = new LinkedHashMap<>();
     private final String started = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
 
@@ -60,6 +61,21 @@ final class CrawlReport {
         states.add("'" + label + "' on " + pageUrl + ": " + what);
     }
 
+    /** Something the scanner treated as test data rather than part of the page, for the "Looks like data" list. */
+    void data(Path file, String what) {
+        data.add(code(file.getFileName().toString()) + ": " + what);
+    }
+
+    /** Elements that became one element per row (${...}). */
+    void dataFrom(Path file, List<PageGenerator.Element> elements) {
+        for (PageGenerator.Element e : elements) {
+            if (!e.params.isEmpty()) {
+                data(file, "'" + e.name + "' is one element for every row: " + String.join(", ", e.params.entrySet().stream()
+                        .map(p -> "${" + p.getKey() + "} (here " + p.getValue() + ")").toList()));
+            }
+        }
+    }
+
     List<String> scanned() {
         return new ArrayList<>(pages.keySet());
     }
@@ -69,16 +85,66 @@ final class CrawlReport {
         Path dir = Path.of(ConfigManager.get("summary.dir", "target"));
         Files.createDirectories(dir);
         Path report = dir.resolve("crawl-report.md");
-        Files.writeString(report, markdown(o, notVisited), StandardCharsets.UTF_8);
+        replace(report, markdown(o, notVisited));
         String list = urlList(o, notVisited);
-        Files.writeString(dir.resolve("crawl-urls.txt"), list, StandardCharsets.UTF_8);
+        replace(dir.resolve("crawl-urls.txt"), list);
         if (o.saveUrls != null) {
             if (o.saveUrls.toAbsolutePath().getParent() != null) {
                 Files.createDirectories(o.saveUrls.toAbsolutePath().getParent());
             }
-            Files.writeString(o.saveUrls, list, StandardCharsets.UTF_8);
+            replace(o.saveUrls, list);
         }
         return report;
+    }
+
+    /** Writes next to the file, then swaps it in: an open viewer never sees an empty or half-written file. */
+    private static void replace(Path file, String content) throws IOException {
+        Path dir = file.toAbsolutePath().getParent();
+        Path temp = Files.createTempFile(dir, file.getFileName().toString(), ".tmp");
+        try {
+            Files.writeString(temp, content, StandardCharsets.UTF_8);
+            try {
+                Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    /** scheme://host[:port] of the first page scanned: urls on that site are shown as paths (/trips). */
+    private String site() {
+        String first = pages.isEmpty() ? (leftOut.isEmpty() ? null : leftOut.keySet().iterator().next())
+                : pages.keySet().iterator().next();
+        if (first == null) {
+            return null;
+        }
+        try {
+            java.net.URI u = java.net.URI.create(first);
+            return u.getScheme() == null || u.getRawAuthority() == null ? null : u.getScheme() + "://" + u.getRawAuthority();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Every url of the site inside the text becomes its path: "link on https://x/trips" -> "link on /trips". */
+    private static String shorten(String text, String site) {
+        if (site == null || text == null) {
+            return text;
+        }
+        String s = text.replace(site + "/", "/");
+        return s.replaceAll(java.util.regex.Pattern.quote(site) + "(?![\\w.-])", "/");
+    }
+
+    /** A table cell: paths in code style (no auto-linking, no wrapping inside), | escaped. */
+    private static String cell(String text) {
+        return text == null ? "" : text.replace("|", "\\|");
+    }
+
+    private static String code(String text) {
+        return text == null || text.isEmpty() ? "" : "`" + text.replace("|", "\\|") + "`";
     }
 
     String urlList(PageGenerator.Options o, List<String> notVisited) {
@@ -94,30 +160,43 @@ final class CrawlReport {
     }
 
     String markdown(PageGenerator.Options o, List<String> notVisited) {
+        String site = site();
         StringBuilder sb = new StringBuilder("# Page generator crawl report\n\n");
-        sb.append(started).append(" - ").append(mode(o)).append(", ").append(pages.size()).append(" page(s) scanned")
-                .append(o.maxPages == Integer.MAX_VALUE ? "" : " (--max-pages " + o.maxPages + ")").append(".\n");
-        sb.append("Scan the same pages again: `.\\generate-page.ps1 --urls target/crawl-urls.txt --merge`")
-                .append(o.saveUrls == null ? "" : " (also saved to `" + o.saveUrls.toString().replace('\\', '/') + "`)").append(".\n\n");
-        sb.append("## Pages\n\n| Url | Found by | Page | File | Outcome |\n|---|---|---|---|---|\n");
-        pages.values().forEach(e -> sb.append("| ").append(e.url()).append(" | ").append(e.found()).append(" | ")
-                .append(e.page()).append(" | ").append(e.file()).append(" | ").append(e.outcome()).append(" |\n"));
+        sb.append("- **Run:** ").append(started).append(", ").append(code(mode(o))).append(", ").append(pages.size())
+                .append(" page(s) scanned").append(o.maxPages == Integer.MAX_VALUE ? "" : " (--max-pages " + o.maxPages + ")").append('\n');
+        if (site != null) {
+            sb.append("- **Site:** ").append(site).append(" (paths below are on this site)\n");
+        }
+        sb.append("- **Page files:** ").append(code(o.outDir.toString().replace('\\', '/'))).append('\n');
+        sb.append("- **Scan the same pages again:** `.\\generate-page.ps1 --urls target/crawl-urls.txt --merge`")
+                .append(o.saveUrls == null ? "" : " (also saved to " + code(o.saveUrls.toString().replace('\\', '/')) + ")").append("\n\n");
+        sb.append("## Pages\n\n| Page | Path | Found by | Outcome | File |\n|---|---|---|---|---|\n");
+        pages.values().forEach(e -> sb.append("| ").append(cell(e.page())).append(" | ").append(code(shorten(e.url(), site)))
+                .append(" | ").append(cell(shorten(e.found(), site))).append(" | ").append(cell(e.outcome())).append(" | ")
+                .append(code(e.file().isEmpty() ? "" : Path.of(e.file()).getFileName().toString())).append(" |\n"));
         if (!states.isEmpty()) {
             sb.append("\n## Tabs, dialogs and sections found by clicking\n\n");
-            states.forEach(s -> sb.append("- ").append(s).append('\n'));
+            states.forEach(s -> sb.append("- ").append(shorten(s, site)).append('\n'));
+        }
+        if (!data.isEmpty()) {
+            sb.append("\n## Looks like data\n\n")
+                    .append("Text of one record (names, request numbers, amounts, dates) is kept out of element names and locators. ")
+                    .append("Check these, and list your own test data in `generator.data.values` or ")
+                    .append(code(DataValues.DEFAULT_FILE)).append(".\n\n");
+            data.forEach(d -> sb.append("- ").append(shorten(d, site)).append('\n'));
         }
         if (!notVisited.isEmpty()) {
             sb.append("\n## Found but not visited (--max-pages)\n\n");
-            notVisited.forEach(u -> sb.append("- ").append(u).append(" (").append(howFound(u)).append(")\n"));
+            notVisited.forEach(u -> sb.append("- ").append(code(shorten(u, site))).append(" (").append(shorten(howFound(u), site)).append(")\n"));
         }
         if (!leftOut.isEmpty()) {
             sb.append("\n## Left out\n\n| Url | Found by | Why |\n|---|---|---|\n");
-            leftOut.values().forEach(e -> sb.append("| ").append(e.url()).append(" | ").append(e.found()).append(" | ")
-                    .append(e.outcome()).append(" |\n"));
+            leftOut.values().forEach(e -> sb.append("| ").append(code(shorten(e.url(), site))).append(" | ")
+                    .append(cell(shorten(e.found(), site))).append(" | ").append(cell(e.outcome())).append(" |\n"));
         }
         if (!notClicked.isEmpty()) {
             sb.append("\n## Not clicked by --explore (could change data or sign out)\n\n");
-            notClicked.forEach(s -> sb.append("- ").append(s).append('\n'));
+            notClicked.forEach(s -> sb.append("- ").append(shorten(s, site)).append('\n'));
         }
         return sb.toString();
     }
@@ -129,6 +208,9 @@ final class CrawlReport {
         }
         if (o.explore) {
             m.add("--explore");
+        }
+        if (o.watch) {
+            m.add("--watch");
         }
         if (o.urlsFile != null) {
             m.add("--urls " + o.urlsFile.toString().replace('\\', '/'));

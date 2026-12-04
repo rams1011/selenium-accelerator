@@ -1,0 +1,65 @@
+// --watch: a "Capture" button (bottom right) and Alt+Shift+C, so the person navigating can ask for what is on screen
+// now (an open dialog, tab or panel) to be added to the page file. The button lives in a closed shadow root: the
+// page scanner never sees it. Requests are counted here and collected by the generator (window.__accWatchTake).
+(() => {
+  if (window.__accWatch) return;
+  window.__accWatch = true;
+  let requests = 0;
+  let flash = () => {};
+  window.__accWatchTake = () => { const n = requests; requests = 0; return n; };
+  window.__accWatchCapture = () => { requests++; flash(); };
+
+  window.addEventListener('keydown', e => {
+    if (e.altKey && e.shiftKey && e.code === 'KeyC') {
+      e.preventDefault();
+      e.stopPropagation();
+      window.__accWatchCapture();
+    }
+  }, true);
+
+  const host = document.createElement('acc-watch');
+  host.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;display:block;';
+  const root = host.attachShadow({ mode: 'closed' });
+  root.innerHTML = '<style>'
+    + ':host{all:initial}'
+    + '.bar{display:flex;align-items:center;gap:8px;font:13px/1.3 system-ui,sans-serif}'
+    + '.status{max-width:340px;padding:7px 12px;border-radius:6px;background:#1f2328;color:#fff;'
+    + 'box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:0;transform:translateY(4px);transition:opacity .2s,transform .2s}'
+    + '.status.show{opacity:1;transform:none}'
+    + '.status.busy::before{content:"";display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:50%;'
+    + 'border:2px solid #fff;border-right-color:transparent;vertical-align:-1px;animation:spin .8s linear infinite}'
+    + '.status.done{background:#1a7f37}.status.info{background:#1f2328}.status.warn{background:#9a6700}'
+    + '@keyframes spin{to{transform:rotate(360deg)}}'
+    + '@media (prefers-reduced-motion:reduce){.status{transition:none}.status.busy::before{animation:none}}'
+    + 'button{font:600 13px system-ui,sans-serif;padding:8px 14px;border-radius:6px;border:1px solid #1a7f37;'
+    + 'background:#fff;color:#1a7f37;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer}'
+    + 'button:focus-visible{outline:2px solid #0969da;outline-offset:2px}</style>'
+    + '<div class="bar"><div class="status" role="status" aria-live="polite"></div>'
+    + '<button type="button" title="Page generator (--watch). New pages, forms and dialogs are added by themselves;'
+    + ' click to add anything else on screen now. Shortcut: Alt+Shift+C">Capture</button></div>';
+  const button = root.querySelector('button');
+  const status = root.querySelector('.status');
+  let hideTimer;
+  // Set by the generator: what it is doing (busy) or has done (done / info / warn). Done messages fade after a while.
+  window.__accWatchStatus = (text, kind) => {
+    clearTimeout(hideTimer);
+    window.__accWatchLast = text;
+    status.textContent = text;
+    status.className = 'status show ' + (kind || 'info');
+    if (kind !== 'busy') hideTimer = setTimeout(() => status.classList.remove('show'), 4500);
+  };
+  // Keep the click to ourselves: a dialog that closes on "click outside" stays open while it is captured
+  ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(t => host.addEventListener(t, e => e.stopPropagation()));
+  button.addEventListener('click', () => window.__accWatchCapture());
+  // The generator collects the request within half a second and then reports what it added
+  flash = () => window.__accWatchStatus('Page generator: capture requested…', 'busy');
+
+  // Outside <body>, so apps that replace the body keep the button; put back if something removes it
+  const place = () => {
+    if (document.documentElement && !document.documentElement.contains(host)) {
+      document.documentElement.appendChild(host);
+    }
+  };
+  place();
+  setInterval(place, 1000);
+})();

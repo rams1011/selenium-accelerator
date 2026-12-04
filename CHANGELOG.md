@@ -29,6 +29,41 @@ Each release lists what test projects must change under "Upgrade notes".
   --explore didn't click) and `target/crawl-urls.txt`, and `--save-urls <file>` keeps the list with the project for
   `--urls <file> --merge` later;
   `--code <file|dir> --package ... [--feature]` writes Java page objects and feature skeletons from page files.
+- **Watch mode**: `generate-page --url / --watch` opens a visible browser; every page you open is scanned once it has
+  loaded (pages that differ by an id count once, existing files are merged), and the Capture button, Alt+Shift+C or
+  `c` + Enter merge an open dialog, tab or panel into the page's file. A form, dialog or tab that opens on the same
+  page (e.g. "Add expense") is merged by itself once its new fields have settled (`--no-auto-capture` to turn off).
+  A status pill next to the Capture button shows on the page what is being scanned and what was saved.
+- **Merging**: an element is "already in the file" only if its best locator is there, or a fallback is there under
+  the same name. A shared generic fallback (`css=button[type='submit']`) no longer hides a new element, so an edit
+  form's "Save" button is added next to the add form's button. `q` + Enter or closing the browser ends it
+  and writes the crawl report. Other sites and sign-out or download pages are not scanned. Also usable from code:
+  `Watcher.start(driver, ...)`, `step()`, `finish()`.
+- **Page objects that follow the page file**: `--code` writes `<Page>Base` (elements and generated methods,
+  rewritten on every run) and `<Page> extends <Page>Base` (written once, for your own methods); `--single-file` keeps
+  one class. New generated methods: values (`nameValue()`, a dropdown's selected text, `isCfo()` for checkboxes and
+  radios), `isLoaded()` and `waitUntilLoaded()`, run by `open()`, and `open(String id)` when the page file's url names
+  one record. `BasePage` has `openPath(path)` and the `onOpened()` hook; `SmartElement.selectedText()`.
+- **More from `--code`**: links return the page they open (from the fingerprint's href and the page files' urls),
+  `pages/common.yaml` becomes `CommonPage` with `common()` on every page, `${...}` elements get their action
+  (`clickRemoveItem(String item)`), date inputs take a `LocalDate`, file inputs `uploadX(Path)`, tables give a
+  `WebTable` and messages `isXDisplayed()`. `--test` writes a TestNG class per page; the feature template fills in the
+  whole form and sends it. `BasePage.whenLoaded()` for a page reached by a click.
+- **Record numbers and counts**: headings, buttons and links whose text has a record number (EC-2026-00002) or a
+  count badge (In progress 13) are named and found by the part that stays (`//h3[contains(normalize-space(),
+  'In progress')]`); `--validate` warns about text locators with a record number. `--watch` adds a status, alert or
+  toast message that appears after an action (e.g. "Profile saved.").
+- **Record data in page files**: a heading, link or button whose text is a value in one of the page's fields (the
+  person's name on their profile) is named after its role ("Page heading" for the h1) and found by its place
+  (`css=main h1`), not its text, so it works for every record.
+- **Data is kept out of page files**: an element whose text or label holds a record number, e-mail address or
+  known value is written once for the list, with `${record}`, `${email}` or `${name}` in its locator and the value as
+  a comment; amounts, dates, times, phone numbers, ages and percentages are cut from names and locators. Known
+  values come from `generator.data.values`, `src/test/resources/generator/data-values.txt` (`generator.data.file`)
+  and from comparing two records: `--watch` and `--crawl` check the second record of a page against its file and
+  rename elements named after the first record's data. The crawl report lists them under "Looks like data".
+- **Crawl report layout**: the site is named once and the tables show paths and file names, so rows stay readable;
+  the report and url lists are written to a temporary file and swapped in, so an open viewer never shows them empty.
 - **Components**: `DatePicker` (native, typed, calendar pop-ups), `Autocomplete`, `Modal`, `Toast`, `DataGrid`
   (ARIA grids incl. AG Grid, with scrolling through virtualised rows), `RichTextEditor` (contenteditable and iframe
   editors), `FileDropZone`, with Cucumber steps for each.
@@ -58,6 +93,9 @@ Each release lists what test projects must change under "Upgrade notes".
   elsewhere), every action with timing and url, the page's requests and errors (`replay=on-failure|always|off`).
 
 ### Upgrade notes
+- `--code` now writes `<Page>Base.java` next to your `<Page>.java`. A page object written by an earlier `--code`
+  stays as it is (a note says so): move your own methods into a class that extends the base, run with `--force`, or
+  keep one class with `--single-file`.
 - Commit `src/test/resources/fingerprints/` with the page files. In CI set `healing.store.update=false`.
 - Pages with long polling or analytics requests that never finish: list them in `wait.ignore.urls`.
 

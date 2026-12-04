@@ -27,7 +27,9 @@ import java.util.stream.Stream;
  *   .\generate-page.ps1 --code src\test\resources\pages\login.yaml --package com.acme.pages --feature
  *   .\generate-page.ps1 --code src\test\resources\pages --package com.acme.pages        every page file
  * </pre>
- * Existing files are kept unless {@code --force}: rename and extend the generated code freely.
+ * Each page gets two classes: {@code LoginPageBase} with the elements and generated methods, rewritten on every
+ * run so it follows the page file, and {@code LoginPage extends LoginPageBase}, written once, for your own methods.
+ * {@code --single-file} writes one class instead (kept unless {@code --force}).
  */
 public final class CodeGenerator {
 
@@ -42,10 +44,31 @@ public final class CodeGenerator {
 
     enum Kind { FIELD, CLICK, SELECT, CHECK, RADIO, READ }
 
-    record Element(String name, String base, Kind kind, List<String> placeholders) {
+    /** {@code attrs}: what the fingerprint recorded (href, type ...) plus "tag", when there is a fingerprint. */
+    record Element(String name, String base, Kind kind, List<String> placeholders, List<String> locators,
+                   Map<String, String> attrs) {
+        Element(String name, String base, Kind kind, List<String> placeholders, List<String> locators) {
+            this(name, base, kind, placeholders, locators, Map.of());
+        }
+
+        String attr(String key) {
+            return attrs.getOrDefault(key, "");
+        }
     }
 
-    record Page(String pageName, String fileName, String url, List<Element> elements) {
+    /**
+     * {@code links}: element name -> page object class it leads to (from the fingerprint's href and the other page
+     * files' urls). {@code common}: whether pages/common.yaml exists, for a {@code common()} accessor.
+     */
+    record Page(String pageName, String fileName, String url, List<Element> elements, Map<String, String> links,
+                boolean common) {
+        Page(String pageName, String fileName, String url, List<Element> elements) {
+            this(pageName, fileName, url, elements, Map.of(), false);
+        }
+
+        boolean isCommon() {
+            return fileName.equals("common");
+        }
     }
 
     private CodeGenerator() {
@@ -58,6 +81,9 @@ public final class CodeGenerator {
         Path featureOut = Path.of("src", "test", "resources", "features");
         boolean feature = false;
         boolean force = false;
+        boolean single = false;
+        boolean test = false;
+        String testPkg = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--code" -> source = Path.of(args[++i]);
@@ -66,6 +92,9 @@ public final class CodeGenerator {
                 case "--feature-out" -> featureOut = Path.of(args[++i]);
                 case "--feature" -> feature = true;
                 case "--force" -> force = true;
+                case "--single-file" -> single = true;
+                case "--test" -> test = true;
+                case "--test-package" -> testPkg = args[++i];
                 default -> {
                     if (!args[i].startsWith("-D")) {
                         throw new IllegalArgumentException("Unknown option with --code: " + args[i]);
@@ -76,24 +105,99 @@ public final class CodeGenerator {
         if (source == null || !Files.exists(source)) {
             throw new IllegalArgumentException("--code needs a page file or a folder of page files: " + source);
         }
-        List<Path> files;
-        if (Files.isDirectory(source)) {
-            try (Stream<Path> s = Files.list(source)) {
-                files = s.filter(p -> p.toString().endsWith(".yaml") && !p.getFileName().toString().equals("common.yaml"))
-                        .sorted().toList();
+        // Every page file of the folder is read, also for one file: links are resolved to the page they lead to
+        Path pagesDir = Files.isDirectory(source) ? source : source.toAbsolutePath().getParent();
+        List<Path> all;
+        try (Stream<Path> s = Files.list(pagesDir)) {
+            all = s.filter(p -> p.toString().endsWith(".yaml")).sorted().toList();
+        }
+        boolean common = all.stream().anyMatch(p -> p.getFileName().toString().equals("common.yaml"));
+        Map<Path, Page> read = new LinkedHashMap<>();
+        for (Path f : all) {
+            read.put(f, read(f));
+        }
+        Path one = source;
+        List<Path> files = Files.isDirectory(source) ? all
+                : List.of(all.stream().filter(p -> sameFile(p, one)).findFirst().orElse(one));
+        if (testPkg == null) {
+            testPkg = pkg.endsWith(".pages") ? pkg.substring(0, pkg.length() - ".pages".length()) + ".tests" : pkg + ".tests";
+        }
+        // A link or common() may only name a class that exists or is written now
+        Path pkgDir = javaOut.resolve(pkg.replace('.', '/'));
+        Set<String> available = new java.util.HashSet<>();
+        for (Path f : files) {
+            available.add(className(read.containsKey(f) ? read.get(f) : read(f)));
+        }
+        for (Page p : read.values()) {
+            if (Files.exists(pkgDir.resolve(className(p) + ".java"))) {
+                available.add(className(p));
             }
-        } else {
-            files = List.of(source);
         }
         for (Path f : files) {
-            Page page = read(f);
-            Path java = javaOut.resolve(pkg.replace('.', '/')).resolve(className(page) + ".java");
-            write(java, javaClass(page, pkg), force);
-            if (feature) {
+            Page page = withLinks(read.containsKey(f) ? read.get(f) : read(f), read.values(), common, available::contains);
+            Path dir = pkgDir;
+            String cls = className(page);
+            if (single) {
+                write(dir.resolve(cls + ".java"), javaClass(page, pkg), force);
+            } else {
+                write(dir.resolve(cls + "Base.java"), javaClass(page, pkg, cls + "Base", cls), true);
+                Path own = dir.resolve(cls + ".java");
+                if (Files.exists(own) && !force && !Files.readString(own, StandardCharsets.UTF_8).contains("extends " + cls + "Base")) {
+                    System.out.println("  note     " + own + " does not extend " + cls + "Base: move your own methods into a class"
+                            + " that does, or run again with --force (overwrites it) or --single-file");
+                }
+                write(own, ownClass(page, pkg, cls), force);
+            }
+            if (feature && !page.isCommon()) {
                 write(featureOut.resolve(page.fileName() + ".feature"), feature(page), force);
+            }
+            if (test && !page.isCommon()) {
+                String testCls = testClassName(page);
+                write(javaOut.resolve(testPkg.replace('.', '/')).resolve(testCls + ".java"), testClass(page, pkg, testPkg), force);
             }
         }
         return 0;
+    }
+
+    private static boolean sameFile(Path a, Path b) {
+        try {
+            return Files.isSameFile(a, b);
+        } catch (IOException e) {
+            return a.toAbsolutePath().normalize().equals(b.toAbsolutePath().normalize());
+        }
+    }
+
+    /** The page with the pages its links lead to (fingerprint href matched to the page files' urls). */
+    static Page withLinks(Page page, java.util.Collection<Page> pages, boolean common,
+                          java.util.function.Predicate<String> available) {
+        Map<String, String> links = new LinkedHashMap<>();
+        for (Element e : page.elements()) {
+            String href = e.attr("href");
+            if (e.kind() != Kind.CLICK || href.isBlank() || !e.placeholders().isEmpty()) {
+                continue;
+            }
+            for (Page target : pages) {
+                if (target.url() != null && !target.isCommon() && samePage(href, target.url())
+                        && available.test(className(target))) {
+                    links.put(e.name(), className(target));
+                    break;
+                }
+            }
+        }
+        return new Page(page.pageName(), page.fileName(), page.url(), page.elements(), links,
+                common && !page.isCommon() && available.test("CommonPage"));
+    }
+
+    /** /admin/people and /admin/people/ are one page; so are /orders/17 and /orders/18. */
+    static boolean samePage(String href, String url) {
+        String a = href.replaceFirst("^https?://[^/]+", "");
+        String b = url.replaceFirst("^https?://[^/]+", "");
+        try {
+            return Crawler.key("http://x" + (a.startsWith("/") ? a : "/" + a))
+                    .equals(Crawler.key("http://x" + (b.startsWith("/") ? b : "/" + b)));
+        } catch (IllegalArgumentException e) {
+            return false;   // not a url we can read (spaces, javascript: ...)
+        }
     }
 
     private static void write(Path file, String content, boolean force) throws IOException {
@@ -113,6 +217,7 @@ public final class CodeGenerator {
         String pageName = titleCase(fileName.replace('-', ' '));
         List<Element> elements = new ArrayList<>();
         Map<String, Object> raw = (Map<String, Object>) (root == null ? Map.of() : root.getOrDefault("elements", Map.of()));
+        Map<String, Map<String, String>> fingerprints = fingerprints(file, fileName);
         for (Map.Entry<String, Object> e : raw.entrySet()) {
             List<String> locators = e.getValue() instanceof List<?> l ? l.stream().map(String::valueOf).toList()
                     : List.of(String.valueOf(e.getValue()));
@@ -126,9 +231,43 @@ public final class CodeGenerator {
                 }
             }
             String[] split = kind(e.getKey());
-            elements.add(new Element(e.getKey(), split[0], Kind.valueOf(split[1]), List.copyOf(placeholders)));
+            elements.add(new Element(e.getKey(), split[0], Kind.valueOf(split[1]), List.copyOf(placeholders), locators,
+                    fingerprints.getOrDefault(e.getKey(), Map.of())));
         }
         return new Page(pageName, fileName, root == null ? null : (String) root.get("url"), elements);
+    }
+
+    /**
+     * What the page generator recorded about each element in {@code fingerprints/<page>.json} next to the pages
+     * folder: its attributes (href, type ...) and "tag". Empty when there is no fingerprint file.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Map<String, String>> fingerprints(Path pageFile, String fileName) {
+        Path parent = pageFile.toAbsolutePath().getParent();
+        Path json = parent == null || parent.getParent() == null ? null
+                : parent.getParent().resolve("fingerprints").resolve(fileName + ".json");
+        if (json == null || !Files.exists(json)) {
+            return Map.of();
+        }
+        Map<String, Map<String, String>> out = new LinkedHashMap<>();
+        try {
+            Map<String, Object> all = new ObjectMapper().readValue(json.toFile(), Map.class);
+            for (Map.Entry<String, Object> e : all.entrySet()) {
+                if (e.getValue() instanceof Map<?, ?> fp) {
+                    Map<String, String> attrs = new LinkedHashMap<>();
+                    if (fp.get("attrs") instanceof Map<?, ?> a) {
+                        a.forEach((k, v) -> attrs.put(String.valueOf(k), String.valueOf(v)));
+                    }
+                    if (fp.get("tag") != null) {
+                        attrs.put("tag", String.valueOf(fp.get("tag")));
+                    }
+                    out.put(e.getKey(), attrs);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            System.out.println("  note     " + json + " could not be read (" + e.getMessage() + "): links and input types are not used");
+        }
+        return out;
     }
 
     /** "Login button" -> {"Login", CLICK}; "Username" -> {"Username", FIELD}. */
@@ -140,6 +279,9 @@ public final class CodeGenerator {
                 {" heading", "READ"}, {" message", "READ"}, {" table", "READ"}, {" error", "READ"}, {" results", "READ"},
                 {" text", "READ"}, {" label", "READ"}, {" title", "READ"}, {" preview", "READ"}};
         for (String[] s : suffixes) {
+            if (lower.equals(s[0].trim())) {
+                return new String[]{name, s[1]};   // just "Table" or "Button": the word is the name
+            }
             if (lower.endsWith(s[0])) {
                 boolean keepSuffix = s[1].equals("READ") && (s[0].equals(" error") || s[0].equals(" results"));
                 return new String[]{keepSuffix ? name : name.substring(0, name.length() - s[0].length()), s[1]};
@@ -148,58 +290,321 @@ public final class CodeGenerator {
         return new String[]{name, "FIELD"};
     }
 
+    /** One class with everything ({@code --single-file}). */
     static String javaClass(Page page, String pkg) {
         String cls = className(page);
+        return javaClass(page, pkg, cls, cls);
+    }
+
+    /** The class for your own methods: written once, extends the generated base. */
+    static String ownClass(Page page, String pkg, String cls) {
+        return "package " + pkg + ";\n\n"
+                + "/**\n * The " + page.pageName() + " page: add your own methods and checks here.\n"
+                + " * Elements and generated methods are in {@link " + cls + "Base}, which --code rewrites from pages/"
+                + page.fileName() + ".yaml.\n */\n"
+                + "public class " + cls + " extends " + cls + "Base {\n}\n";
+    }
+
+    /**
+     * The page object code. {@code cls} is the class written; {@code self} the page class methods return: the same
+     * class for {@code --single-file}, otherwise the class that extends this generated base.
+     */
+    static String javaClass(Page page, String pkg, String cls, String self) {
+        boolean base = !cls.equals(self);
+        String me = base ? "self()" : "this";
+        Element anchor = anchor(page);
         StringBuilder sb = new StringBuilder();
         sb.append("package ").append(pkg).append(";\n\n");
         sb.append("import com.accelerator.base.BasePage;\n");
-        sb.append("import com.accelerator.core.SmartElement;\n\n");
+        if (page.elements().stream().anyMatch(e -> isTable(e) && e.placeholders().isEmpty())) {
+            sb.append("import com.accelerator.components.WebTable;\n");
+        }
+        if (anchor != null) {
+            sb.append("import com.accelerator.config.ConfigManager;\n");
+        }
+        sb.append("import com.accelerator.core.SmartElement;\n");
+        boolean dates = page.elements().stream().anyMatch(e -> e.kind() == Kind.FIELD && e.attr("type").equals("date"));
+        boolean files = page.elements().stream().anyMatch(e -> e.kind() == Kind.FIELD && e.attr("type").equals("file"));
+        if (files) {
+            sb.append("\nimport java.nio.file.Path;\n");
+        }
+        if (dates) {
+            sb.append(files ? "" : "\n").append("import java.time.LocalDate;\n");
+        }
+        sb.append('\n');
         sb.append("/**\n * The ").append(page.pageName()).append(" page. Elements and url: pages/").append(page.fileName())
-                .append(".yaml.\n * Generated on ").append(LocalDate.now())
-                .append(" by the page generator (--code): rename and extend freely.\n */\n");
-        sb.append("public class ").append(cls).append(" extends BasePage {\n\n");
+                .append(".yaml.\n * Generated on ").append(LocalDate.now());
+        if (base) {
+            sb.append(" by the page generator (--code), which rewrites this file:\n * add your own methods to {@link ")
+                    .append(self).append("}.\n */\n");
+            sb.append("public abstract class ").append(cls).append(" extends BasePage {\n\n");
+        } else {
+            sb.append(" by the page generator (--code): rename and extend freely.\n */\n");
+            sb.append("public class ").append(cls).append(" extends BasePage {\n\n");
+        }
         Map<Element, String> fields = new LinkedHashMap<>();
         Set<String> taken = new LinkedHashSet<>();
         for (Element e : page.elements()) {
             String field = unique(identifier(e.name(), false), taken);
             fields.put(e, field);
             if (e.placeholders().isEmpty()) {
-                sb.append("    private final SmartElement ").append(field).append(" = element(\"").append(escape(e.name())).append("\");\n");
+                sb.append(base ? "    protected" : "    private").append(" final SmartElement ").append(field)
+                        .append(" = element(\"").append(escape(e.name())).append("\");\n");
             }
         }
         sb.append("\n    @Override\n    protected String pageFile() {\n        return \"").append(escape(page.pageName())).append("\";\n    }\n");
-        Set<String> methods = new LinkedHashSet<>();
+        if (base) {
+            sb.append("\n    private ").append(self).append(" self() {\n        return (").append(self).append(") this;\n    }\n");
+        }
+        Set<String> methods = new LinkedHashSet<>(List.of("open", "isLoaded", "waitUntilLoaded", "self", "pageFile",
+                "common", "whenLoaded", "openPath", "onOpened", "currentUrl", "refresh", "fillFrom"));
+        openFor(sb, page, self);
+        if (page.common()) {
+            sb.append("\n    /** The header, menu and other parts every page has: pages/common.yaml. */\n")
+                    .append("    public CommonPage common() {\n        return new CommonPage();\n    }\n");
+        }
+        if (anchor != null) {
+            String f = fields.get(anchor);
+            String what = escape(anchor.name()).replace("*/", "*\\/");
+            sb.append("\n    /** True when \"").append(what).append("\" shows: the page has loaded. */\n")
+                    .append("    public boolean isLoaded() {\n        return ").append(f).append(".isDisplayed();\n    }\n");
+            sb.append("\n    /** Waits up to timeout.explicit for \"").append(what).append("\"; fails if the page does not load. */\n")
+                    .append("    public ").append(self).append(" waitUntilLoaded() {\n")
+                    .append("        if (!").append(f).append(".isDisplayed(ConfigManager.explicitTimeout())) {\n")
+                    .append("            throw new AssertionError(\"").append(escape(page.pageName()))
+                    .append(" page did not load: '").append(escape(anchor.name())).append("' is not visible at \" + currentUrl());\n")
+                    .append("        }\n        return ").append(me).append(";\n    }\n");
+            sb.append("\n    @Override\n    protected void onOpened() {\n        waitUntilLoaded();\n    }\n");
+        }
         for (Map.Entry<Element, String> entry : fields.entrySet()) {
             Element e = entry.getKey();
             String f = entry.getValue();
-            String base = identifier(e.base(), true);
+            String b = identifier(e.base(), true);
+            String lower = Character.toLowerCase(b.charAt(0)) + b.substring(1);
             if (!e.placeholders().isEmpty()) {
-                String params = String.join(", ", e.placeholders().stream().map(p -> "String " + identifier(p, false)).toList());
-                String pairs = String.join(", ", e.placeholders().stream().map(p -> "\"" + p + "\", " + identifier(p, false)).toList());
-                method(sb, methods, f, "    /** " + e.name() + ", for the given " + String.join(", ", e.placeholders()) + ". */\n"
-                        + "    public SmartElement " + f + "(" + params + ") {\n        return element(\"" + escape(e.name()) + "\", "
-                        + pairs + ");\n    }\n");
+                placeholderMethods(sb, methods, e, f, b, lower, self, me);
                 continue;
             }
+            String type = e.attr("type");
             switch (e.kind()) {
-                case FIELD -> method(sb, methods, "enter" + base, "    public " + cls + " enter" + base + "(String value) {\n        "
-                        + f + ".type(value);\n        return this;\n    }\n");
-                case CLICK -> method(sb, methods, "click" + base, "    public " + cls + " click" + base + "() {\n        "
-                        + f + ".click();\n        return this;\n    }\n");
-                case SELECT -> method(sb, methods, "select" + base, "    /** Picks the first option containing the text. */\n"
-                        + "    public " + cls + " select" + base + "(String option) {\n        "
-                        + f + ".selectContaining(option);\n        return this;\n    }\n");
-                case CHECK -> method(sb, methods, "set" + base, "    public " + cls + " set" + base + "(boolean ticked) {\n        if (ticked) {\n            "
-                        + f + ".check();\n        } else {\n            " + f + ".uncheck();\n        }\n        return this;\n    }\n");
-                case RADIO -> method(sb, methods, "choose" + base, "    public " + cls + " choose" + base + "() {\n        "
-                        + f + ".check();\n        return this;\n    }\n");
-                case READ -> method(sb, methods, Character.toLowerCase(base.charAt(0)) + base.substring(1) + "Text",
-                        "    public String " + Character.toLowerCase(base.charAt(0)) + base.substring(1) + "Text() {\n        return "
-                                + f + ".getText();\n    }\n");
+                case FIELD -> {
+                    if (type.equals("file")) {
+                        method(sb, methods, "upload" + b, "    public " + self + " upload" + b + "(Path file) {\n        "
+                                + "this." + f + ".uploadFile(file.toAbsolutePath().toString());\n        return " + me + ";\n    }\n");
+                        break;
+                    }
+                    if (DATE_TYPES.contains(type)) {
+                        // typed keys depend on the browser's locale: set the value the way the input stores it
+                        method(sb, methods, "enter" + b, "    /** The value as the " + type + " input stores it"
+                                + (type.equals("date") ? ", e.g. 2026-12-31" : "") + ". */\n"
+                                + "    public " + self + " enter" + b + "(String value) {\n        "
+                                + "this." + f + ".setValue(value);\n        return " + me + ";\n    }\n");
+                        if (type.equals("date")) {
+                            sb.append("\n    public ").append(self).append(" enter").append(b).append("(LocalDate date) {\n        ")
+                                    .append("this.").append(f).append(".setValue(date.toString());\n        return ").append(me).append(";\n    }\n");
+                        }
+                    } else {
+                        method(sb, methods, "enter" + b, "    public " + self + " enter" + b + "(String value) {\n        "
+                                + "this." + f + ".type(value);\n        return " + me + ";\n    }\n");
+                    }
+                    method(sb, methods, lower + "Value", "    /** The value in the field now. */\n    public String " + lower
+                            + "Value() {\n        return " + f + ".getValue();\n    }\n");
+                }
+                case CLICK -> {
+                    String target = page.links().get(e.name());
+                    if (target != null && !target.equals(self)) {
+                        method(sb, methods, "click" + b, "    /** Opens the " + target.replaceAll("Page$", "") + " page. */\n"
+                                + "    public " + target + " click" + b + "() {\n        "
+                                + f + ".click();\n        return new " + target + "().whenLoaded();\n    }\n");
+                    } else {
+                        method(sb, methods, "click" + b, "    public " + self + " click" + b + "() {\n        "
+                                + f + ".click();\n        return " + me + ";\n    }\n");
+                    }
+                }
+                case SELECT -> {
+                    method(sb, methods, "select" + b, "    /** Picks the first option containing the text. */\n"
+                            + "    public " + self + " select" + b + "(String option) {\n        "
+                            + "this." + f + ".selectContaining(option);\n        return " + me + ";\n    }\n");
+                    method(sb, methods, lower + "Value", "    /** The text of the selected option. */\n    public String " + lower
+                            + "Value() {\n        return " + f + ".selectedText();\n    }\n");
+                }
+                case CHECK -> {
+                    method(sb, methods, "set" + b, "    public " + self + " set" + b + "(boolean ticked) {\n        if (ticked) {\n            "
+                            + "this." + f + ".check();\n        } else {\n            " + "this." + f + ".uncheck();\n        }\n        return " + me + ";\n    }\n");
+                    method(sb, methods, "is" + b, "    /** True when ticked. */\n    public boolean is" + b + "() {\n        return "
+                            + f + ".isSelected();\n    }\n");
+                }
+                case RADIO -> {
+                    method(sb, methods, "choose" + b, "    public " + self + " choose" + b + "() {\n        "
+                            + f + ".check();\n        return " + me + ";\n    }\n");
+                    method(sb, methods, "is" + b, "    /** True when chosen. */\n    public boolean is" + b + "() {\n        return "
+                            + f + ".isSelected();\n    }\n");
+                }
+                case READ -> {
+                    method(sb, methods, lower + "Text",
+                            "    public String " + lower + "Text() {\n        return " + f + ".getText();\n    }\n");
+                    if (isTable(e)) {
+                        method(sb, methods, lower + "Table", "    /** Rows and cells, by column header. */\n    public WebTable "
+                                + lower + "Table() {\n        return new WebTable(" + f + ".by());\n    }\n");
+                    }
+                    if (isMessage(e)) {
+                        method(sb, methods, "is" + b + "Displayed", "    /** True when it shows (messages appear after an action). */\n"
+                                + "    public boolean is" + b + "Displayed() {\n        return " + f + ".isDisplayed();\n    }\n");
+                    }
+                }
             }
         }
         sb.append("}\n");
         return sb.toString();
+    }
+
+    private static final Set<String> DATE_TYPES = Set.of("date", "datetime-local", "time", "month", "week");
+
+    static boolean isTable(Element e) {
+        return e.kind() == Kind.READ && (e.attr("tag").equals("table") || e.name().toLowerCase(Locale.ROOT).matches("(.*\\s)?table"));
+    }
+
+    static boolean isMessage(Element e) {
+        return e.kind() == Kind.READ && e.name().toLowerCase(Locale.ROOT).matches("(.*\\s)?(message|error|toast|alert)");
+    }
+
+    /** An element with {@code ${...}} in its locators: the element itself, and its action, for the given values. */
+    private static void placeholderMethods(StringBuilder sb, Set<String> methods, Element e, String f, String b, String lower,
+                                           String self, String me) {
+        List<String> names = e.placeholders().stream().map(p -> identifier(p, false)).toList();
+        String params = String.join(", ", names.stream().map(p -> "String " + p).toList());
+        String pairs = String.join(", ", e.placeholders().stream().map(p -> "\"" + p + "\", " + identifier(p, false)).toList());
+        String call = f + "(" + String.join(", ", names) + ")";
+        String forWhat = ", for the given " + String.join(", ", e.placeholders());
+        method(sb, methods, f, "    /** " + e.name() + forWhat + ". */\n"
+                + "    public SmartElement " + f + "(" + params + ") {\n        return element(\"" + escape(e.name()) + "\", "
+                + pairs + ");\n    }\n");
+        switch (e.kind()) {
+            case CLICK -> method(sb, methods, "click" + b, "    public " + self + " click" + b + "(" + params + ") {\n        "
+                    + call + ".click();\n        return " + me + ";\n    }\n");
+            case FIELD -> method(sb, methods, "enter" + b, "    public " + self + " enter" + b + "(" + params + ", String value) {\n        "
+                    + call + ".type(value);\n        return " + me + ";\n    }\n");
+            case SELECT -> method(sb, methods, "select" + b, "    public " + self + " select" + b + "(" + params + ", String option) {\n        "
+                    + call + ".selectContaining(option);\n        return " + me + ";\n    }\n");
+            case CHECK, RADIO -> {
+                method(sb, methods, "set" + b, "    public " + self + " set" + b + "(" + params + ", boolean ticked) {\n        if (ticked) {\n            "
+                        + call + ".check();\n        } else {\n            " + call + ".uncheck();\n        }\n        return " + me + ";\n    }\n");
+                method(sb, methods, "is" + b, "    public boolean is" + b + "(" + params + ") {\n        return " + call + ".isSelected();\n    }\n");
+            }
+            case READ -> method(sb, methods, lower + "Text", "    public String " + lower + "Text(" + params + ") {\n        return "
+                    + call + ".getText();\n    }\n");
+        }
+    }
+
+    /**
+     * The element whose presence shows the page has loaded: the first one in the page file with a stable locator,
+     * usually the page's own heading. Elements merged later from dialogs and tabs come further down the file, so
+     * they are not chosen. Positional locators, text with a record number in it (Order 17, EC-2026-00002), messages
+     * (empty until an action), checkboxes and radios (often hidden behind a styled box) and elements with
+     * placeholders don't count.
+     */
+    static Element anchor(Page page) {
+        for (Element e : page.elements()) {
+            if (!e.placeholders().isEmpty() || e.locators().isEmpty() || e.kind() == Kind.CHECK || e.kind() == Kind.RADIO
+                    || e.name().toLowerCase(Locale.ROOT).matches(".*\\b(message|error|results|toast|preview)$")) {
+                continue;
+            }
+            String first = e.locators().get(0);
+            boolean positional = first.contains("nth-of-type") || first.contains("nth-child");
+            if (!positional && !recordText(first)) {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    /** A text locator whose text has a record number (Order 17, EC-2026-00002) or a count stuck to a word (New13). */
+    static boolean recordText(String locator) {
+        if (!locator.startsWith("text=") && !locator.contains("normalize-space()=")) {
+            return false;
+        }
+        return java.util.Arrays.stream(locator.replaceAll("^text=|^xpath=", "").split("[\\s'\"()\\[\\]=]+"))
+                .anyMatch(w -> !w.isEmpty() && (Crawler.ID.matcher(w).matches() || w.matches("[A-Za-z]+\\d+")));
+    }
+
+    /**
+     * {@code open(String id)} when the page file's url names one record: {@code ${name}} placeholders become
+     * parameters, and so do path segments that look like ids (17, a UUID, TR-2026-00123).
+     */
+    private static void openFor(StringBuilder sb, Page page, String self) {
+        String url = page.url();
+        if (url == null || url.isBlank()) {
+            return;
+        }
+        List<String> params = new ArrayList<>();
+        String expr;
+        Matcher m = PLACEHOLDER.matcher(url);
+        if (m.find()) {
+            m.reset();
+            StringBuilder e = new StringBuilder("path()");
+            while (m.find()) {
+                String p = identifier(m.group(1), false);
+                if (!params.contains(p)) {
+                    params.add(p);
+                    e.append(".replace(\"").append(escape(m.group())).append("\", ").append(p).append(")");
+                }
+            }
+            expr = e.toString();
+        } else {
+            int q = indexOfAny(url, '?', '#');
+            String path = q < 0 ? url : url.substring(0, q);
+            String rest = q < 0 ? "" : url.substring(q);
+            // a hash route keeps its own path: /#/orders/17
+            String prefix = "";
+            if (rest.startsWith("#/") || rest.startsWith("#!/")) {
+                prefix = path + rest.substring(0, rest.indexOf('/'));
+                int q2 = rest.indexOf('?');
+                path = q2 < 0 ? rest.substring(rest.indexOf('/')) : rest.substring(rest.indexOf('/'), q2);
+                rest = q2 < 0 ? "" : rest.substring(q2);
+            }
+            List<String> parts = new ArrayList<>();
+            StringBuilder literal = new StringBuilder(prefix);
+            String[] segments = path.split("/", -1);
+            for (int i = 0; i < segments.length; i++) {
+                String seg = segments[i];
+                if (i > 0) {
+                    literal.append('/');
+                }
+                if (!seg.isEmpty() && Crawler.ID.matcher(seg).matches()) {
+                    String p = params.isEmpty() ? "id" : "id" + (params.size() + 1);
+                    params.add(p);
+                    parts.add("\"" + escape(literal.toString()) + "\"");
+                    parts.add(p);
+                    literal.setLength(0);
+                } else {
+                    literal.append(seg);
+                }
+            }
+            if (params.isEmpty()) {
+                return;
+            }
+            literal.append(rest);
+            if (!literal.isEmpty()) {
+                parts.add("\"" + escape(literal.toString()) + "\"");
+            }
+            expr = String.join(" + ", parts);
+        }
+        String args = String.join(", ", params.stream().map(p -> "String " + p).toList());
+        sb.append("\n    /** Opens the page for another record. {@code open()} opens the one in the page file: ")
+                .append(escape(url).replace("*/", "*\\/").replace("@", "{@literal @}")).append(" */\n")
+                .append("    public ").append(self).append(" open(").append(args).append(") {\n")
+                .append("        return openPath(").append(expr).append(");\n    }\n");
+    }
+
+    private static int indexOfAny(String s, char... chars) {
+        int best = -1;
+        for (char c : chars) {
+            int i = s.indexOf(c);
+            if (i >= 0 && (best < 0 || i < best)) {
+                best = i;
+            }
+        }
+        return best;
     }
 
     static String feature(Page page) {
@@ -207,32 +612,144 @@ public final class CodeGenerator {
         sb.append("Feature: ").append(page.pageName()).append("\n");
         sb.append("  # Generated on ").append(LocalDate.now()).append(" from pages/").append(page.fileName())
                 .append(".yaml. Replace the <values>, keep the steps you need and add the checks that matter.\n\n");
-        sb.append("  Scenario: Use the ").append(page.pageName()).append(" page\n");
-        sb.append(page.url() != null ? "    Given I am on the \"" : "    Given I am working on the \"").append(page.pageName()).append("\" page\n");
-        List<Element> fields = page.elements().stream().filter(e -> e.kind() == Kind.FIELD && e.placeholders().isEmpty()).toList();
+        String given = (page.url() != null ? "    Given I am on the \"" : "    Given I am working on the \"") + page.pageName() + "\" page\n";
+        List<Element> plain = page.elements().stream().filter(e -> e.placeholders().isEmpty()).toList();
+
+        // What the page shows: its headings (by being there: the text may be styled in capitals)
+        List<Element> headings = plain.stream().filter(e -> e.kind() == Kind.READ && !isMessage(e) && !isTable(e)
+                && e.name().toLowerCase(Locale.ROOT).endsWith("heading")).limit(4).toList();
+        sb.append("  Scenario: The ").append(page.pageName()).append(" page shows what it should\n").append(given);
+        if (headings.isEmpty()) {
+            sb.append("    Then the page should contain \"<expected>\"\n");
+        }
+        for (int i = 0; i < headings.size(); i++) {
+            sb.append(i == 0 ? "    Then \"" : "    And \"").append(headings.get(i).name()).append("\" should be visible\n");
+        }
+
+        // The form: every field, dropdown, checkbox and radio, then the button that sends it
+        List<Element> fields = plain.stream().filter(e -> e.kind() == Kind.FIELD && !e.attr("type").equals("file")
+                && !DATE_TYPES.contains(e.attr("type"))).toList();
+        List<Element> others = plain.stream().filter(e -> e.kind() == Kind.SELECT || e.kind() == Kind.CHECK || e.kind() == Kind.RADIO
+                || (e.kind() == Kind.FIELD && (e.attr("type").equals("file") || DATE_TYPES.contains(e.attr("type"))))).toList();
+        if (fields.isEmpty() && others.isEmpty()) {
+            return sb.toString();
+        }
+        sb.append("\n  Scenario: Fill in the ").append(page.pageName()).append(" form\n").append(given);
+        String when = "    When ";
         if (!fields.isEmpty()) {
-            sb.append("    When I fill in the following:\n");
+            sb.append(when).append("I fill in the following:\n");
+            when = "    And ";
             int width = fields.stream().mapToInt(e -> e.name().length()).max().orElse(10);
             for (Element e : fields) {
                 sb.append("      | ").append(pad(e.name(), width)).append(" | <").append(e.base().toLowerCase(Locale.ROOT)).append("> |\n");
             }
         }
-        for (Element e : page.elements()) {
-            if (!e.placeholders().isEmpty()) {
+        boolean radioDone = false;
+        for (Element e : others) {
+            String value = e.base().toLowerCase(Locale.ROOT);
+            switch (e.kind()) {
+                case SELECT -> sb.append(when).append("I select \"<").append(value).append(">\" from \"").append(e.name()).append("\"\n");
+                case CHECK -> sb.append(when).append("I check \"").append(e.name()).append("\"\n");
+                case RADIO -> {
+                    if (radioDone) {
+                        continue;   // one choice per group is enough for a start
+                    }
+                    radioDone = true;
+                    sb.append(when).append("I click \"").append(e.name()).append("\"\n");
+                }
+                default -> sb.append(when).append("I set the value \"<")
+                        .append(e.attr("type").equals("date") ? "yyyy-mm-dd" : value).append(">\" into \"").append(e.name()).append("\"\n");
+            }
+            when = "    And ";
+        }
+        plain.stream().filter(e -> e.kind() == Kind.CLICK && !e.name().toLowerCase(Locale.ROOT).endsWith(" link"))
+                .filter(e -> e.base().toLowerCase(Locale.ROOT).matches(".*\\b(save|submit|send|create|add|continue|next|confirm|apply"
+                        + "|search|sign in|log in|login|register|book|update|request)\\b.*"))
+                .findFirst()
+                .or(() -> plain.stream().filter(e -> e.kind() == Kind.CLICK && e.name().toLowerCase(Locale.ROOT).endsWith("button")).findFirst())
+                .ifPresent(e -> sb.append("    And I click \"").append(e.name()).append("\"\n"));
+        plain.stream().filter(CodeGenerator::isMessage).findFirst()
+                .ifPresentOrElse(e -> sb.append("    Then \"").append(e.name()).append("\" should contain the text \"<expected>\"\n"),
+                        () -> sb.append("    Then the page should contain \"<expected>\"\n"));
+        return sb.toString();
+    }
+
+    /** "Admin People Details" -> AdminPeopleDetailsTest. */
+    static String testClassName(Page page) {
+        return className(page).replaceAll("Page$", "") + "Test";
+    }
+
+    /**
+     * {@code --test}: a TestNG class per page that opens it and checks it loaded, with its headings, and a start for
+     * filling in its form. Written once: make it yours.
+     */
+    static String testClass(Page page, String pkg, String testPkg) {
+        String cls = className(page);
+        String test = testClassName(page);
+        Element anchor = anchor(page);
+        List<Element> plain = page.elements().stream().filter(e -> e.placeholders().isEmpty()).toList();
+        StringBuilder sb = new StringBuilder();
+        sb.append("package ").append(testPkg).append(";\n\n");
+        sb.append("import com.accelerator.base.BaseTest;\n");
+        sb.append("import com.accelerator.core.Verify;\n");
+        if (!testPkg.equals(pkg)) {
+            sb.append("import ").append(pkg).append('.').append(cls).append(";\n");
+        }
+        sb.append("import org.testng.annotations.Test;\n\n");
+        sb.append("/**\n * The ").append(page.pageName()).append(" page (pages/").append(page.fileName())
+                .append(".yaml). Written by the page generator (--code --test) on ").append(LocalDate.now())
+                .append(":\n * a start, kept from now on. Sign in first if the page needs it.\n */\n");
+        sb.append("public class ").append(test).append(" extends BaseTest {\n\n");
+        sb.append("    @Test(description = \"The ").append(escape(page.pageName())).append(" page opens\")\n");
+        sb.append("    public void opens() {\n");
+        sb.append("        ").append(cls).append(" page = new ").append(cls).append("().open();\n");
+        if (anchor != null) {
+            sb.append("\n        Verify.isTrue(\"").append(escape(page.pageName())).append(" page loaded\", page::isLoaded);\n");
+        }
+        for (Element e : plain) {
+            if (e.kind() != Kind.READ || isMessage(e) || isTable(e) || !e.name().toLowerCase(Locale.ROOT).endsWith("heading")) {
                 continue;
             }
+            String first = e.locators().get(0);
+            if (!first.startsWith("text=") || recordText(first)) {
+                continue;
+            }
+            String text = first.substring("text=".length()).trim();
+            String b = identifier(e.base(), true);
+            String getter = Character.toLowerCase(b.charAt(0)) + b.substring(1) + "Text";
+            // the heading may be styled in capitals: compare without case
+            sb.append("        Verify.isTrue(\"").append(escape(e.name())).append(" says ").append(escape(text))
+                    .append("\", () -> page.").append(getter).append("().equalsIgnoreCase(\"").append(escape(text)).append("\"));\n");
+        }
+        sb.append("    }\n");
+        List<String> steps = new ArrayList<>();
+        for (Element e : plain) {
+            String b = identifier(e.base(), true);
             switch (e.kind()) {
-                case SELECT -> sb.append("    And I select \"<").append(e.base().toLowerCase(Locale.ROOT)).append(">\" from \"").append(e.name()).append("\"\n");
-                case CHECK -> sb.append("    And I check \"").append(e.name()).append("\"\n");
+                case FIELD -> {
+                    if (!e.attr("type").equals("file")) {
+                        steps.add("enter" + b + "(\"" + (e.attr("type").equals("date") ? "2026-12-31" : "...") + "\")");
+                    }
+                }
+                case SELECT -> steps.add("select" + b + "(\"...\")");
+                case CHECK -> steps.add("set" + b + "(true)");
                 default -> {
                 }
             }
+            if (steps.size() == 3) {
+                break;
+            }
         }
-        page.elements().stream().filter(e -> e.kind() == Kind.CLICK && e.placeholders().isEmpty()).findFirst()
-                .ifPresent(e -> sb.append("    And I click \"").append(e.name()).append("\"\n"));
-        page.elements().stream().filter(e -> e.kind() == Kind.READ && e.placeholders().isEmpty()).findFirst()
-                .ifPresentOrElse(e -> sb.append("    Then \"").append(e.name()).append("\" should contain the text \"<expected>\"\n"),
-                        () -> sb.append("    Then the page should contain \"<expected>\"\n"));
+        plain.stream().filter(e -> e.kind() == Kind.CLICK && e.name().toLowerCase(Locale.ROOT).endsWith("button")).findFirst()
+                .ifPresent(e -> steps.add("click" + identifier(e.base(), true) + "()"));
+        if (!steps.isEmpty()) {
+            sb.append("\n    // Next: fill in the form and check the result, e.g.\n");
+            sb.append("    //   new ").append(cls).append("().open()\n");
+            for (String s : steps) {
+                sb.append("    //           .").append(s).append('\n');
+            }
+        }
+        sb.append("}\n");
         return sb.toString();
     }
 

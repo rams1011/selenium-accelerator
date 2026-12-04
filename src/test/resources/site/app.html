@@ -41,13 +41,23 @@
     '/app/orders': `<h1>Orders</h1>
       <button type="button" data-route="/app/orders/17">Open order 17</button>
       <button type="button" data-route="/app/orders/18">Open order 18</button>`,
-    '/app/reports': `<h1>Reports</h1><label>From date <input id="from-date" type="date"></label>`
+    '/app/reports': `<h1>Reports</h1><label>From date <input id="from-date" type="date"></label>
+      <button type="button" id="run-report">Run report</button>`
   };
   function render() {
     const path = location.pathname;
+    // a person's page: nothing on it says the heading is data, only another person's page does
+    const people = { '1': 'Dana Weiss', '2': 'Omar Haddad' };
     document.getElementById('view').innerHTML = path.startsWith('/app/orders/')
       ? '<h1>Order ' + path.split('/').pop() + '</h1><label>Comment <textarea id="comment"></textarea></label>'
+      : path.startsWith('/app/people/')
+      ? '<section><h1>' + people[path.split('/').pop()] + '</h1><h2>Contact</h2><p>Phone and e-mail</p></section>'
       : (views[path] || views['/app/home']);
+    const run = document.getElementById('run-report');
+    if (run) {
+      // like a save: a message that only exists once the action is done
+      run.addEventListener('click', () => run.insertAdjacentHTML('afterend', '<div class="alert ok" role="status">Report ready.</div>'));
+    }
     const prefs = document.getElementById('tab-prefs');
     if (prefs) {
       prefs.addEventListener('click', () => {

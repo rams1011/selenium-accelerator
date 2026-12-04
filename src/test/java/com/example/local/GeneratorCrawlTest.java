@@ -1,5 +1,10 @@
 package com.example.local;
 
+import com.accelerator.generator.Watcher;
+import org.openqa.selenium.By;
+import org.openqa.selenium.Keys;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.interactions.Actions;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -16,6 +21,7 @@ public class GeneratorCrawlTest {
     @org.testng.annotations.AfterMethod(alwaysRun = true)
     public void restoreReportFolder() {
         System.clearProperty("summary.dir");
+        System.clearProperty("generator.data.values");
     }
 
     @Test
@@ -29,11 +35,18 @@ public class GeneratorCrawlTest {
         Assert.assertEquals(exit, 0);
 
         String report = Files.readString(reports.resolve("crawl-report.md"));
-        Assert.assertTrue(report.contains("/home.html | start | Home |"), report);
-        Assert.assertTrue(report.contains("| written: "), report);
+        // The site is named once; the table shows paths, so rows stay short
+        Assert.assertTrue(report.contains("- **Site:** http://"), report);
+        Assert.assertTrue(report.contains("| Home | `/home.html` | start | written: "), report);
+        Assert.assertTrue(report.contains("| `home.yaml` |"), "file name only: " + report);
         Assert.assertTrue(report.contains("## Found but not visited (--max-pages)"), report);
-        Assert.assertTrue(report.contains("/items.html (link on "), "how the leftover page was found: " + report);
-        Assert.assertTrue(report.contains("/files/report.csv | link on ") && report.contains("sign-out, delete or download"), report);
+        Assert.assertTrue(report.contains("- `/items.html` (link on /home.html)"), "how the leftover page was found: " + report);
+        Assert.assertTrue(report.contains("| `/files/report.csv` | link on /home.html | sign-out, delete or download |"), report);
+        Assert.assertFalse(report.lines().filter(l -> l.startsWith("| ")).anyMatch(l -> l.contains("http")),
+                "no full urls in the tables: " + report);
+        try (Stream<Path> s = Files.list(reports)) {
+            Assert.assertTrue(s.noneMatch(p -> p.toString().endsWith(".tmp")), "no temporary files left");
+        }
 
         String list = Files.readString(saved);
         Assert.assertEquals(list, Files.readString(reports.resolve("crawl-urls.txt")), "--save-urls has the same list");
@@ -45,7 +58,7 @@ public class GeneratorCrawlTest {
                 "-Dhealing.store.update=false", "-Dsummary.dir=" + reports);
         Assert.assertEquals(again, 0);
         String second = Files.readString(reports.resolve("crawl-report.md"));
-        Assert.assertTrue(second.contains("| list urls.txt | Home |") && second.contains("merged: nothing new"), second);
+        Assert.assertTrue(second.contains("| Home | `/home.html` | list urls.txt | merged: nothing new |"), second);
     }
 
     @Test
@@ -158,10 +171,203 @@ public class GeneratorCrawlTest {
         Assert.assertEquals(files(out), List.of("app-home.yaml"));
     }
 
+    // ------------------------------------------------------------------ --watch (Selenium stands in for the person)
+
+    @Test
+    public void watchWritesThePagesYouOpenAndWhatYouCapture() throws Exception {
+        Path out = Files.createTempDirectory("watch");
+        Path reports = Files.createTempDirectory("watch-reports");
+        Path saved = reports.resolve("urls.txt");
+        System.setProperty("summary.dir", reports.toString());
+        com.accelerator.driver.DriverManager.start();
+        try {
+            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/home");
+            com.accelerator.core.Waits.pageReady();
+            Watcher w = Watcher.start(d, "--url", "/app/home", "--name", "App Home", "--out", out.toString(),
+                    "--save-urls", saved.toString());
+
+            Assert.assertTrue(String.valueOf(w.step()).contains("/app/home -> App Home: written"), "the start page");
+            Assert.assertTrue(String.valueOf(w.lastStatus()).matches("Page generator: Saved \\d+ element\\(s\\) in app-home.yaml"),
+                    "the page shows what was saved: " + w.lastStatus());
+            Assert.assertNull(w.step(), "nothing new while you stay on the page");
+
+            // You click through the app (buttons and client-side routes, no links)
+            d.findElement(By.id("nav-orders")).click();
+            Assert.assertTrue(String.valueOf(w.step()).contains("/app/orders -> App Orders: written"));
+            d.findElement(By.xpath("//button[.='Open order 17']")).click();
+            Assert.assertTrue(String.valueOf(w.step()).contains("/app/orders/17 -> App Orders Details: written"));
+            d.navigate().back();
+            Assert.assertNull(w.step(), "Orders is already done");
+            d.findElement(By.xpath("//button[.='Open order 18']")).click();
+            String compared = String.valueOf(w.step());
+            Assert.assertTrue(compared.contains("compared /app/orders/18 with /app/orders/17: no data in the element names"),
+                    "order 18 is the same page as order 17, checked once for data: " + compared);
+            Assert.assertNull(w.step(), "compared once");
+
+            // A dialog: captured with the keyboard shortcut, only the dialog is scanned
+            d.findElement(By.id("nav-home")).click();
+            Assert.assertNull(w.step());
+            d.findElement(By.id("open-help")).click();
+            new Actions(d).keyDown(Keys.ALT).keyDown(Keys.SHIFT).sendKeys("c").keyUp(Keys.SHIFT).keyUp(Keys.ALT).perform();
+            String dialog = String.valueOf(w.step());
+            Assert.assertTrue(dialog.contains("a dialog") && dialog.contains("added to app-home.yaml"), dialog);
+            Assert.assertTrue(String.valueOf(w.lastStatus()).matches(
+                    "Page generator: added \\d+ element\\(s\\) from the dialog to app-home.yaml"), w.lastStatus());
+            String home = Files.readString(out.resolve("app-home.yaml"));
+            Assert.assertTrue(home.contains("Search help"), home);
+            Assert.assertFalse(home.contains("Time zone"), "the Preferences tab wasn't open yet");
+
+            // A tab with new fields: added by itself once the fields have settled (no Capture needed)
+            d.findElement(By.id("help-close")).click();
+            d.findElement(By.id("tab-prefs")).click();
+            Assert.assertNull(w.step(), "the first look only notes the new fields");
+            Assert.assertEquals(w.lastStatus(), "Page generator: new fields found, adding them…");
+            String tab = String.valueOf(w.step());
+            Assert.assertTrue(tab.contains("new fields on /app/home: the page as it is now"), tab);
+            Assert.assertTrue(String.valueOf(w.lastStatus()).matches(
+                    "Page generator: added \\d+ element\\(s\\) from the new fields to app-home.yaml"), w.lastStatus());
+            Assert.assertNull(w.step(), "captured once");
+            home = Files.readString(out.resolve("app-home.yaml"));
+            Assert.assertTrue(home.contains("Time zone"), home);
+            Assert.assertFalse(home.contains("Capture"), "the Capture button is never scanned: " + home);
+
+            String report = Files.readString(w.finish());
+            Assert.assertTrue(report.contains("`--watch`"), report);
+            Assert.assertTrue(report.contains("| App Home | `/app/home` | start | written: "), report);
+            Assert.assertTrue(report.contains("| App Orders | `/app/orders` | you opened it | written: "), report);
+            Assert.assertTrue(report.contains("- 'Capture' on /app/home: a dialog,"), report);
+            Assert.assertTrue(report.contains("- 'New fields' on /app/home: the page as it is now,"), report);
+            Assert.assertEquals(files(out), List.of("app-home.yaml", "app-orders-details.yaml", "app-orders.yaml"));
+            Assert.assertTrue(Files.readString(saved).contains("/app/orders/17"), Files.readString(saved));        } finally {
+            com.accelerator.driver.DriverManager.quit();
+        }
+    }
+
+    @Test
+    public void watchMergesIntoExistingFiles() throws Exception {
+        Path out = Files.createTempDirectory("watch");
+        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        com.accelerator.driver.DriverManager.start();
+        try {
+            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/reports");
+            com.accelerator.core.Waits.pageReady();
+            String first = String.valueOf(Watcher.start(d, "--url", "/app/reports", "--out", out.toString()).step());
+            Assert.assertTrue(first.contains("App Reports: written"), first);
+            Path file = out.resolve("app-reports.yaml");
+            Files.writeString(file, Files.readString(file).replace("From date:", "Report start date:"));
+
+            String again = String.valueOf(Watcher.start(d, "--url", "/app/reports", "--out", out.toString()).step());
+            Assert.assertTrue(again.contains("merged: nothing new"), again);
+            Assert.assertTrue(Files.readString(file).contains("Report start date:"), "your rename is kept");
+        } finally {
+            com.accelerator.driver.DriverManager.quit();
+        }
+    }
+
+    @Test
+    public void dataInAListBecomesParametersAndIsKeptOutOfNames() throws Exception {
+        Path out = Files.createTempDirectory("inbox");
+        int exit = (int) invoke("--url", "/inbox.html", "--name", "Inbox", "--out", out.toString(),
+                "-Dhealing.store.update=false", "-Dgenerator.data.values=Priya Nair; Ravi Kumar");
+        Assert.assertEquals(exit, 0);
+        String yaml = Files.readString(out.resolve("inbox.yaml"));
+        // without the comments ("# ${record}: e.g. TR-2026-50058") no record, person or amount is left
+        String code = String.join("\n", yaml.lines().map(l -> l.replaceAll("\\s+#.*$", "")).toList());
+        for (String data : new String[]{"TR-2026-50058", "EC-2026-00001", "Priya Nair", "Ravi Kumar", "12,500", "10d late", "3 Dec"}) {
+            Assert.assertFalse(code.contains(data), data + " in\n" + yaml);
+        }
+        // one element for every row
+        Assert.assertTrue(yaml.contains("Record button:") && yaml.contains("//div[@role='button'][contains(normalize-space(), '${record}')]"), yaml);
+        Assert.assertTrue(yaml.contains("Select record checkbox:") && yaml.contains("css=input[aria-label='Select ${record}']"), yaml);
+        Assert.assertTrue(yaml.contains("Record link:") && yaml.contains("xpath=//a[contains(normalize-space(), '${record}')]"), yaml);
+        Assert.assertFalse(yaml.contains("Record link 2") || yaml.contains("Record button 2"), "rows collapse into one: " + yaml);
+        Assert.assertTrue(yaml.contains("${record}: e.g. TR-2026-50058"), "the example stays as a comment: " + yaml);
+        Assert.assertTrue(yaml.contains("Name link:") && yaml.contains("xpath=//a[contains(normalize-space(), '${name}')]"), "a known person: " + yaml);
+        // names from labels and placeholders keep the part before the data
+        Assert.assertTrue(yaml.contains("Add a note for:"), yaml);
+        Assert.assertTrue(yaml.contains("Defaults to the estimate:"), yaml);
+        Assert.assertTrue(yaml.contains("Due heading:"), yaml);
+        Assert.assertTrue(yaml.contains("Approve button:") && yaml.contains("text=Approve"), "the rest is as before: " + yaml);
+    }
+
+    @Test
+    public void watchFindsDataByComparingTwoRecords() throws Exception {
+        Path out = Files.createTempDirectory("watch");
+        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        com.accelerator.driver.DriverManager.start();
+        try {
+            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/people/1");
+            com.accelerator.core.Waits.pageReady();
+            Watcher w = Watcher.start(d, "--url", "/app/people/1", "--out", out.toString());
+            w.step();
+            Path file = out.resolve("app-people-details.yaml");
+            Assert.assertTrue(Files.readString(file).contains("Dana Weiss heading:"), "one record alone can't tell: " + Files.readString(file));
+
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/people/2");
+            com.accelerator.core.Waits.pageReady();
+            String compared = String.valueOf(w.step());
+            Assert.assertTrue(compared.contains("1 element(s) named after data fixed"), compared);
+            String yaml = Files.readString(file);
+            Assert.assertTrue(yaml.contains("Page heading:") && !yaml.contains("Dana Weiss"), yaml);
+            Assert.assertTrue(yaml.contains("Contact heading:") && yaml.contains("text=Contact"), "the same text on both records stays: " + yaml);
+            Assert.assertTrue(com.accelerator.generator.DataValues.learned().contains("Omar Haddad"), "data for the rest of the run");
+            Path report = w.finish();
+            Assert.assertTrue(Files.readString(report).contains("## Looks like data"), Files.readString(report));
+        } finally {
+            com.accelerator.driver.DriverManager.quit();
+        }
+    }
+
+    @Test
+    public void watchAddsAMessageThatAppearsAfterAnAction() throws Exception {
+        Path out = Files.createTempDirectory("watch");
+        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        com.accelerator.driver.DriverManager.start();
+        try {
+            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/reports");
+            com.accelerator.core.Waits.pageReady();
+            Watcher w = Watcher.start(d, "--url", "/app/reports", "--out", out.toString());
+            w.step();
+            Path file = out.resolve("app-reports.yaml");
+            Assert.assertFalse(Files.readString(file).contains("role='status'"), "no message before the action");
+
+            d.findElement(By.id("run-report")).click();
+            w.step();   // seen once: the message may still be filling in
+            String added = String.valueOf(w.step());
+            Assert.assertTrue(added.contains("message on /app/reports"), added);
+            Assert.assertTrue(Files.readString(file).contains("role='status'"), Files.readString(file));
+            Assert.assertTrue(w.lastStatus().contains("from the message"), w.lastStatus());
+            w.finish();
+        } finally {
+            com.accelerator.driver.DriverManager.quit();
+        }
+    }
+
     private static List<String> files(Path dir) throws Exception {
         try (Stream<Path> s = Files.list(dir)) {
             return s.map(p -> p.getFileName().toString()).sorted().toList();
         }
+    }
+
+    @Test
+    public void textThatShowsRecordDataIsNotUsedForNamesOrLocators() throws Exception {
+        Path out = Files.createTempDirectory("person");
+        int exit = (int) invoke("--url", "/person.html", "--name", "Person", "--out", out.toString(),
+                "-Dhealing.store.update=false");
+        Assert.assertEquals(exit, 0);
+        String yaml = Files.readString(out.resolve("person.yaml"));
+        Assert.assertTrue(yaml.contains("Page heading:"), "the h1 shows the person's name: " + yaml);
+        Assert.assertFalse(yaml.contains("Dana Weiss"), "no record data in names or locators: " + yaml);
+        Assert.assertTrue(yaml.contains("css=h1") || yaml.contains("css=main h1"), yaml);
+        Assert.assertTrue(yaml.contains("Employment heading:") && yaml.contains("text=Employment"), "other headings keep their text: " + yaml);
+        // record numbers and counts: named and found by the part that stays
+        Assert.assertFalse(yaml.contains("CS-2026-00017") || yaml.contains("Open13"), yaml);
+        Assert.assertTrue(yaml.contains("Case heading:") && yaml.contains("//h2[contains(normalize-space(), 'Case')]"), yaml);
+        Assert.assertTrue(yaml.contains("Open heading:") && yaml.contains("//h3[contains(normalize-space(), 'Open')]"), yaml);
     }
 
     /** PageGenerator.run is package-private: call it the way generate-page.ps1 would, without System.exit. */

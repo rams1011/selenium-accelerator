@@ -101,13 +101,41 @@ public abstract class BasePage {
         return values;
     }
 
-    @SuppressWarnings("unchecked")
     public <T extends BasePage> T open() {
-        String url = ConfigManager.baseUrl() + path();
+        return openPath(path());
+    }
+
+    /**
+     * Opens base.url + {@code path}, e.g. the page for another record: {@code openPath("/orders/" + id)}.
+     * Waits for the page to be ready, then calls {@link #onOpened()}.
+     */
+    @SuppressWarnings("unchecked")
+    protected <T extends BasePage> T openPath(String path) {
+        String url = ConfigManager.baseUrl() + path;
         long start = System.currentTimeMillis();
         Allure.step("Open " + url, () -> driver().get(url));
         Waits.pageReady();
         com.accelerator.driver.Replay.action("Open " + url, start, System.currentTimeMillis(), null);
+        onOpened();
+        return (T) this;
+    }
+
+    /**
+     * Called after {@link #open()} once the page is ready. Generated page objects wait here for an element that
+     * shows the page has loaded; override it for your own check. Does nothing by default.
+     */
+    protected void onOpened() {
+        // nothing by default
+    }
+
+    /**
+     * For a page reached by a click rather than {@link #open()}: runs the same check ({@link #onOpened()}), e.g.
+     * {@code return new OrdersPage().whenLoaded();} in a method that clicks a link to the orders.
+     */
+    @SuppressWarnings("unchecked")
+    public <T extends BasePage> T whenLoaded() {
+        Waits.pageReady();
+        onOpened();
         return (T) this;
     }
 

@@ -106,13 +106,37 @@ public final class PageGenerator {
                                    links from the listed pages. Urls on other sites, sign-out and download urls,
                                    and second urls for the same page (another id) are left out.
 
+            You navigate, the generator writes:
+              --watch              Open a visible browser at --url and write a page file for every page you open
+                                   (sign in, use menus, fill in forms as a user would). A page is scanned when it
+                                   has finished loading, the first time you open it; pages that differ only by an
+                                   id count once; existing files are merged (your edits kept) unless --force.
+                                   A form, dialog or tab that opens on the same page (e.g. "Add expense") is
+                                   added by itself once its new fields have settled; --no-auto-capture turns that
+                                   off. Anything else (a message, a panel without fields): click Capture (bottom
+                                   right of the page), press Alt+Shift+C, or type c and Enter here: what is on
+                                   screen is merged into the page's file (only the open dialog, if there is one). Finish with q and Enter, or
+                                   close the browser; target/crawl-report.md and crawl-urls.txt are written as for
+                                   --crawl. --name names the first page; --scope, --include, --select, --click,
+                                   --max-pages, --save-urls and --out work as usual. Other sites (e.g. the sign-in
+                                   provider) and sign-out or download pages are not scanned.
+
             Code from page files (no browser):
               --code <file|dir>    Write a Java page object (and with --feature a feature skeleton) for a page
-                                   file, or every page file in a folder. Options:
+                                   file, or every page file in a folder: <Page>Base.java with the elements and
+                                   methods (enter/select/set/click, values, isLoaded, open(id) for record urls),
+                                   rewritten on every run, and <Page>.java for your own methods, written once.
                                    --package <name>   package of the page objects (default "pages")
                                    --java-out <dir>   default src/test/java
                                    --feature          also write src/test/resources/features/<page>.feature
-                                   --force            overwrite existing files
+                                   --single-file      one class per page instead (kept unless --force)
+                                   --test             also a TestNG class per page (<Page>Test, written once):
+                                                      opens the page and checks it loaded
+                                   --test-package <n> its package (default: the page package, .pages -> .tests)
+                                   Links return the page they open (from the fingerprints' href), pages/common.yaml
+                                   becomes CommonPage (common() on every page), ${...} elements get their action,
+                                   date inputs take a LocalDate, file inputs upload a Path, tables give a WebTable.
+                                   --force            overwrite your own classes and features too
 
             Check page files (no browser):
               --validate [dir]     YAML errors, duplicate names, misspelled locator prefixes (ccs=), invalid
@@ -126,6 +150,11 @@ public final class PageGenerator {
 
             The generator also records each element's fingerprint in src/test/resources/fingerprints
             (healing.store), so tests can find elements whose locators break. Commit them with the page files.
+
+            Record numbers, e-mail addresses and known values in a list become ${record}, ${email} or ${name};
+            amounts, dates and ages are kept out of names and locators. Known values (people, customers ...):
+            -Dgenerator.data.values="Priya Nair; Ravi Kumar" or src/test/resources/generator/data-values.txt.
+            --watch and --crawl also learn them by comparing two records of the same page.
             """;
 
     private PageGenerator() {
@@ -174,7 +203,7 @@ public final class PageGenerator {
         // Must happen before ConfigManager is first touched.
         o.systemProperties.forEach(System::setProperty);
         if (System.getProperty("headless") == null) {
-            System.setProperty("headless", String.valueOf(!o.interactive));
+            System.setProperty("headless", String.valueOf(!(o.interactive || o.watch)));
         }
 
         // Pages from a url list (any crawler's output) or the sitemap, before the browser starts
@@ -201,7 +230,7 @@ public final class PageGenerator {
         }
 
         Path file = o.name == null ? null : o.outDir.resolve(ObjectRepository.fileName(o.name) + ".yaml");
-        if (file != null && !multiPage && Files.exists(file) && !o.merge && !o.force && !o.print) {
+        if (file != null && !multiPage && !o.watch && Files.exists(file) && !o.merge && !o.force && !o.print) {
             throw new IllegalArgumentException(file + " already exists. Use --merge to add new elements or --force to overwrite.");
         }
 
@@ -243,6 +272,9 @@ public final class PageGenerator {
                 waitUntilStable(driver);
             }
 
+            if (o.watch) {
+                return Watcher.run(driver, o);   // you navigate; every page you open gets a page file
+            }
             if (multiPage) {
                 // --url (or the first listed page, already open) is scanned first, then the list
                 Crawler.crawl(driver, o, sources, true);
@@ -320,12 +352,28 @@ public final class PageGenerator {
         final String kind;
         final List<String> locators;
         final String quality;
+        /** ${...} in the locators -> the value seen on this page (one row of a list, e.g. record = TR-2026-00123). */
+        final Map<String, String> params;
 
         Element(String name, String kind, List<String> locators, String quality) {
+            this(name, kind, locators, quality, Map.of());
+        }
+
+        Element(String name, String kind, List<String> locators, String quality, Map<String, String> params) {
             this.name = name;
             this.kind = kind;
             this.locators = locators;
             this.quality = quality;
+            this.params = params;
+        }
+
+        /** The locator with this page's values in place of ${...}, to find the element now. */
+        String resolved(String locator) {
+            String out = locator;
+            for (Map.Entry<String, String> p : params.entrySet()) {
+                out = out.replace("${" + p.getKey() + "}", p.getValue());
+            }
+            return out;
         }
     }
 
@@ -342,6 +390,7 @@ public final class PageGenerator {
         options.put("scope", o.scope);
         options.put("include", o.include);
         options.put("max", o.max);
+        options.put("dataValues", new ArrayList<>(DataValues.all()));
 
         Object raw = ((JavascriptExecutor) driver).executeScript(script, options);
         if (!(raw instanceof Map)) {
@@ -353,8 +402,12 @@ public final class PageGenerator {
         }
         List<Element> elements = new ArrayList<>();
         for (Map<String, Object> e : (List<Map<String, Object>>) result.get("elements")) {
+            Map<String, String> params = new LinkedHashMap<>();
+            if (e.get("params") instanceof Map<?, ?> p) {
+                p.forEach((k, v) -> params.put(String.valueOf(k), String.valueOf(v)));
+            }
             elements.add(new Element((String) e.get("name"), (String) e.get("kind"),
-                    new ArrayList<>((List<String>) e.get("locators")), (String) e.get("quality")));
+                    new ArrayList<>((List<String>) e.get("locators")), (String) e.get("quality"), params));
         }
         return new ScanResult((String) result.get("title"), elements);
     }
@@ -368,7 +421,7 @@ public final class PageGenerator {
         Set<String> names = new HashSet<>();
         for (Element e : scanned) {
             e.locators.removeIf(loc -> {
-                int count = driver.findElements(LocatorParser.parse(loc)).size();
+                int count = driver.findElements(LocatorParser.parse(e.resolved(loc))).size();
                 if (count != 1) {
                     System.out.printf("  dropped locator for '%s' (%d matches): %s%n", e.name, count, loc);
                     return true;
@@ -441,6 +494,9 @@ public final class PageGenerator {
     private static void fingerprints(WebDriver driver, String pageFile, List<Element> elements, boolean quiet) {
         int saved = 0;
         for (Element e : elements) {
+            if (!e.params.isEmpty()) {
+                continue;   // one element per row: no single element to remember
+            }
             List<org.openqa.selenium.WebElement> found = driver.findElements(LocatorParser.parse(e.locators.get(0)));
             if (found.size() == 1) {
                 Map<String, Object> fp = com.accelerator.healing.Healer.capture(driver, found.get(0));
@@ -478,6 +534,10 @@ public final class PageGenerator {
     static void appendElements(StringBuilder sb, List<Element> elements) {
         for (Element e : elements) {
             String review = "weak".equals(e.quality) ? "   # REVIEW: position-based" : "";
+            if (!e.params.isEmpty()) {
+                review += "   # " + String.join(", ", e.params.entrySet().stream()
+                        .map(p -> "${" + p.getKey() + "}: e.g. " + p.getValue()).toList());
+            }
             if (e.locators.size() == 1) {
                 sb.append("  ").append(scalar(e.name)).append(": ").append(scalar(e.locators.get(0))).append(review).append('\n');
             } else {
@@ -491,7 +551,23 @@ public final class PageGenerator {
 
     /** Appends only elements whose locators are not already in the file. Returns null if nothing is new. */
     @SuppressWarnings("unchecked")
-    private static String merge(Path file, List<Element> scanned) throws IOException {
+    /**
+     * An element is already in the file if its best locator is there, or if a fallback is there under the same name.
+     * A fallback alone isn't enough: generic ones (button[type='submit'], input[type='checkbox']) are shared by
+     * different elements, e.g. an "Add expense" and a "Save expense" button in the same form.
+     */
+    static boolean known(Element e, Set<String> knownLocators, Set<String> knownNames) {
+        if (e.locators.isEmpty()) {
+            return false;
+        }
+        if (knownLocators.contains(e.locators.get(0).trim())) {
+            return true;
+        }
+        return knownNames.contains(e.name.toLowerCase())
+                && e.locators.stream().anyMatch(l -> knownLocators.contains(l.trim()));
+    }
+
+    static String merge(Path file, List<Element> scanned) throws IOException {
         String existing = Files.readString(file, StandardCharsets.UTF_8);
         Map<String, Object> root = new ObjectMapper(new YAMLFactory()).readValue(existing, Map.class);
         Map<String, Object> current = root == null ? Map.of()
@@ -510,7 +586,7 @@ public final class PageGenerator {
 
         List<Element> added = new ArrayList<>();
         for (Element e : scanned) {
-            if (e.locators.stream().noneMatch(knownLocators::contains)) {
+            if (!known(e, knownLocators, knownNames)) {
                 e.name = uniqueName(e.name, knownNames);
                 added.add(e);
             }
@@ -572,7 +648,7 @@ public final class PageGenerator {
 
     // ---------------------------------------------------------------- helpers
 
-    private static String absolute(String url) {
+    static String absolute(String url) {
         return url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file:")
                 ? url : ConfigManager.baseUrl() + url;
     }
@@ -599,6 +675,10 @@ public final class PageGenerator {
         boolean print;
         boolean help;
         boolean crawl;
+        /** --watch: a page file for every page you open in a visible browser (see {@link Watcher}). */
+        boolean watch;
+        /** --no-auto-capture: with --watch, only Capture adds forms and dialogs opened on the same page. */
+        boolean noAutoCapture;
         /** --explore: click navigation that isn't a link, and merge tabs and dialogs into the page files. */
         boolean explore;
         int exploreClicks = 25;
@@ -641,6 +721,8 @@ public final class PageGenerator {
                     case "--force" -> o.force = true;
                     case "--print" -> o.print = true;
                     case "--crawl" -> o.crawl = true;
+                    case "--watch" -> o.watch = true;
+                    case "--no-auto-capture" -> o.noAutoCapture = true;
                     case "--max-pages" -> {
                         o.maxPages = Integer.parseInt(value(args, ++i, a));
                         o.maxPagesSet = true;
@@ -676,7 +758,11 @@ public final class PageGenerator {
                 if (o.urlsFile != null && !java.nio.file.Files.isRegularFile(o.urlsFile)) {
                     throw new IllegalArgumentException("--urls: no file " + o.urlsFile.toAbsolutePath());
                 }
-                if (o.name == null && !o.crawl && !o.explore && !list) {
+                if (o.watch && (o.crawl || o.explore || list || o.interactive)) {
+                    throw new IllegalArgumentException("--watch is used on its own: you do the navigating"
+                            + " (not with --crawl, --explore, --urls, --sitemap or --interactive)");
+                }
+                if (o.name == null && !o.crawl && !o.explore && !o.watch && !list) {
                     throw new IllegalArgumentException("--name is required (the page name used in steps)");
                 }
                 if (o.merge && o.force) {

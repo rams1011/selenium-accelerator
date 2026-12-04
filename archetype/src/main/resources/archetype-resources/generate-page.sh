@@ -5,6 +5,9 @@
 #   ./generate-page.sh --help
 set -e
 cd "$(dirname "$0")"
-mvn -q -B test-compile dependency:build-classpath -Dmdep.outputFile=target/classpath.txt -Dmdep.includeScope=test
+# --code, --validate and --heal only read page files: no compiled tests needed
+goal=test-compile
+for a in "$@"; do case "$a" in --code|--validate|--heal) goal=process-test-resources ;; esac; done
+mvn -q -B "$goal" dependency:build-classpath -Dmdep.outputFile=target/classpath.txt -Dmdep.includeScope=test
 CP="target/test-classes:target/classes:$(cat target/classpath.txt)"
 exec java -cp "$CP" com.accelerator.generator.PageGenerator "$@"

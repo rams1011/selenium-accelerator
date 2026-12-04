@@ -32,8 +32,8 @@ import java.util.stream.Collectors;
  */
 final class Crawler {
 
-    private static final Pattern ID = Pattern.compile("\\d+|[0-9a-fA-F-]{16,}|[A-Z]{2,}-\\d[\\d-]*");
-    private static final Pattern SKIP = Pattern.compile(
+    static final Pattern ID = Pattern.compile("\\d+|[0-9a-fA-F-]{16,}|[A-Z]{2,}-\\d[\\d-]*");
+    static final Pattern SKIP = Pattern.compile(
             "(?i)(log-?out|sign-?out|logoff|delete|remove|destroy|unsubscribe|\\.(pdf|zip|csv|xlsx?|docx?|png|jpe?g|gif|svg)$)");
     private static final String LINKS = """
             const root = arguments[0] ? document.querySelector(arguments[0]) : document;
@@ -96,7 +96,7 @@ final class Crawler {
             """;
 
     /** Marks the open dialog so the scanner can be scoped to it; returns true if one is open. */
-    private static final String MARK_DIALOG = """
+    static final String MARK_DIALOG = """
             document.querySelectorAll('[data-acc-explore]').forEach(e => e.removeAttribute('data-acc-explore'));
             const open = [...document.querySelectorAll(arguments[0])].filter(e => {
               const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
@@ -129,6 +129,9 @@ final class Crawler {
         }
         int otherSites = 0;
         int unsafe = 0;
+        // page key -> another record of the same page (/orders/18 next to /orders/17), compared at the end for data
+        Map<String, String> otherRecords = new java.util.LinkedHashMap<>();
+        Map<String, Path> fileByKey = new java.util.LinkedHashMap<>();
         for (Map.Entry<String, String> s : seeds.entrySet()) {
             String c = clean(s.getKey());
             if (!c.startsWith(origin)) {
@@ -142,6 +145,7 @@ final class Crawler {
                 report.found(c, s.getValue());
             } else {
                 report.leftOut(c, s.getValue(), "same page as one already listed (another id or query)");
+                otherRecords.putIfAbsent(key(c), c);
             }
         }
         List<String> seedList = new ArrayList<>(seeds.keySet());
@@ -171,7 +175,11 @@ final class Crawler {
             } else {
                 try {
                     boolean existed = Files.exists(file);
-                    int count = PageGenerator.writePage(driver, o, name, file).size();
+                    List<PageGenerator.Element> elements = PageGenerator.writePage(driver, o, name, file);
+                    report.dataFrom(file, elements);
+                    fileByKey.putIfAbsent(key(url), file);
+                    otherRecords.remove(key(url), url);
+                    int count = elements.size();
                     written.add(name);
                     pageWritten = true;
                     report.page(url, name, file, o.print ? "printed, " + count + " element(s)"
@@ -188,7 +196,7 @@ final class Crawler {
                 }
             }
             if (o.crawl) {
-                followLinks(driver, o, origin, queue, seen, report, url);
+                followLinks(driver, o, origin, queue, seen, report, url, otherRecords);
             }
             if (explorer != null) {
                 explorer.explore(url, name, file, pageWritten || (o.merge && Files.exists(file)));
@@ -204,13 +212,16 @@ final class Crawler {
         if (!queue.isEmpty()) {
             System.out.printf("%d more page(s) not visited (--max-pages %d)%n", queue.size(), o.maxPages);
         }
+        if (!o.print) {
+            compareRecords(driver, otherRecords, fileByKey, report);
+        }
         Path reportFile = report.write(o, new ArrayList<>(queue));
         System.out.println("Crawl report: " + reportFile.toAbsolutePath()
                 + (o.saveUrls == null ? "" : "; pages saved to " + o.saveUrls.toAbsolutePath()));
     }
 
     private static void followLinks(WebDriver driver, PageGenerator.Options o, String origin, Deque<String> queue,
-                                    Set<String> seen, CrawlReport report, String fromUrl) {
+                                    Set<String> seen, CrawlReport report, String fromUrl, Map<String, String> otherRecords) {
         @SuppressWarnings("unchecked")
         // Links come from --follow (default: the whole page, so menus outside --scope are followed too)
         List<String> links = (List<String>) ((JavascriptExecutor) driver).executeScript(LINKS, o.follow);
@@ -231,6 +242,37 @@ final class Crawler {
             } else if (seen.add(key(c))) {
                 queue.add(c);
                 report.found(c, how);
+            } else {
+                otherRecords.putIfAbsent(key(c), c);
+            }
+        }
+    }
+
+    /**
+     * Opens one other record of each page written (/orders/18 after /orders/17) and fixes elements named after text
+     * that changed between the two (see {@link RecordCompare}).
+     */
+    private static void compareRecords(WebDriver driver, Map<String, String> otherRecords, Map<String, Path> fileByKey,
+                                       CrawlReport report) {
+        for (Map.Entry<String, String> other : otherRecords.entrySet()) {
+            Path file = fileByKey.get(other.getKey());
+            if (file == null || other.getValue().equals(driver.getCurrentUrl())) {
+                continue;
+            }
+            try {
+                System.out.println();
+                System.out.println("Comparing with another record: " + other.getValue());
+                open(driver, other.getValue());
+                PageGenerator.waitUntilStable(driver);
+                List<RecordCompare.Change> changes = RecordCompare.check(driver, file);
+                for (RecordCompare.Change c : changes) {
+                    report.data(file, "'" + c.element() + "'" + (c.renamed().equals(c.element()) ? "" : " renamed to '" + c.renamed() + "'")
+                            + ": its text changes from record to record (" + c.oldText() + " / " + c.newText() + "), so it is no longer found by it");
+                }
+                System.out.println("  " + (changes.isEmpty() ? "no data in the element names of " : changes.size()
+                        + " element(s) named after data fixed in ") + file.getFileName());
+            } catch (IOException | RuntimeException e) {
+                System.out.println("  could not compare: " + e.getMessage());
             }
         }
     }
@@ -335,12 +377,11 @@ final class Crawler {
                 return;
             }
             // Same page: a dialog, a tab, an expanded section? Add what is new to this page's file.
-            boolean dialog = Boolean.TRUE.equals(js.executeScript(MARK_DIALOG, com.accelerator.components.Modal.DIALOGS
-                    .toString().replaceFirst("^By\\.cssSelector: ", "")));
+            boolean dialog = markDialog(driver);
             boolean changed = dialog || !String.valueOf(js.executeScript(SIGNATURE)).equals(baseline);
             if (changed && mayMerge && !o.print) {
                 PageGenerator.waitUntilStable(driver);
-                int added = mergeState(name, file, dialog ? "[data-acc-explore]" : o.scope);
+                int added = mergeState(driver, o, name, file, dialog ? "[data-acc-explore]" : o.scope);
                 elementsAdded += added;
                 String what = (dialog ? "a dialog" : "new content on the page")
                         + (added == 0 ? ", nothing new" : ", " + added + " element(s) added to " + file.getFileName());
@@ -349,24 +390,6 @@ final class Crawler {
             }
             if (changed) {
                 reset(pageUrl);
-            }
-        }
-
-        private int mergeState(String name, Path file, String scope) throws IOException {
-            String oldScope = o.scope;
-            boolean oldMerge = o.merge;
-            boolean oldQuiet = o.quiet;
-            try {
-                o.scope = scope;
-                o.merge = true;
-                o.quiet = true;
-                return PageGenerator.writePage(driver, o, name, file).size();
-            } catch (IllegalArgumentException e) {
-                return 0;   // the scope isn't there in this state
-            } finally {
-                o.scope = oldScope;
-                o.merge = oldMerge;
-                o.quiet = oldQuiet;
             }
         }
 
@@ -384,6 +407,31 @@ final class Crawler {
 
         private void reset(String pageUrl) {
             open(driver, pageUrl);
+        }
+    }
+
+    /** Marks the open dialog (if any) with data-acc-explore, for scanning only inside it. */
+    static boolean markDialog(WebDriver driver) {
+        return Boolean.TRUE.equals(((JavascriptExecutor) driver).executeScript(MARK_DIALOG,
+                com.accelerator.components.Modal.DIALOGS.toString().replaceFirst("^By\\.cssSelector: ", "")));
+    }
+
+    /** Adds the elements inside {@code scope} (null: the whole page) that aren't in the page file yet. */
+    static int mergeState(WebDriver driver, PageGenerator.Options o, String name, Path file, String scope) throws IOException {
+        String oldScope = o.scope;
+        boolean oldMerge = o.merge;
+        boolean oldQuiet = o.quiet;
+        try {
+            o.scope = scope;
+            o.merge = true;
+            o.quiet = true;
+            return PageGenerator.writePage(driver, o, name, file).size();
+        } catch (IllegalArgumentException e) {
+            return 0;   // the scope isn't there in this state
+        } finally {
+            o.scope = oldScope;
+            o.merge = oldMerge;
+            o.quiet = oldQuiet;
         }
     }
 
@@ -441,7 +489,7 @@ final class Crawler {
                 .collect(Collectors.joining("/"));
     }
 
-    private static String origin(String url) {
+    static String origin(String url) {
         URI u = URI.create(url);
         return u.getScheme() + "://" + u.getRawAuthority();
     }

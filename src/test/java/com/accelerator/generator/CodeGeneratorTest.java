@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 public class CodeGeneratorTest {
@@ -24,13 +25,15 @@ public class CodeGeneratorTest {
         Assert.assertEquals(CodeGenerator.kind("Hotel needed checkbox"), new String[]{"Hotel needed", "CHECK"});
         Assert.assertEquals(CodeGenerator.kind("Form error"), new String[]{"Form error", "READ"});
         Assert.assertEquals(CodeGenerator.kind("Username"), new String[]{"Username", "FIELD"});
+        Assert.assertEquals(CodeGenerator.kind("Table"), new String[]{"Table", "READ"});
     }
 
     @Test
     public void everySamplePageGivesACompilablePageObjectAndAFeature() throws Exception {
         Path out = Files.createTempDirectory("codegen");
         int exit = CodeGenerator.run(new String[]{"--code", "src/test/resources/pages", "--package", "gen.pages",
-                "--java-out", out.resolve("java").toString(), "--feature", "--feature-out", out.resolve("features").toString()});
+                "--java-out", out.resolve("java").toString(), "--feature", "--feature-out", out.resolve("features").toString(),
+                "--test"});
         Assert.assertEquals(exit, 0);
 
         List<Path> sources;
@@ -38,11 +41,16 @@ public class CodeGeneratorTest {
             sources = s.filter(p -> p.toString().endsWith(".java")).toList();
         }
         Assert.assertTrue(sources.size() >= 8, "one class per page file: " + sources);
-        String login = Files.readString(out.resolve("java/gen/pages/LoginPage.java"));
-        Assert.assertTrue(login.contains("private final SmartElement loginButton = element(\"Login button\");"), login);
+        String login = Files.readString(out.resolve("java/gen/pages/LoginPageBase.java"));
+        Assert.assertTrue(login.contains("public abstract class LoginPageBase extends BasePage"), login);
+        Assert.assertTrue(login.contains("protected final SmartElement loginButton = element(\"Login button\");"), login);
         Assert.assertTrue(login.contains("public LoginPage clickLogin()"), login);
         Assert.assertTrue(login.contains("public LoginPage enterUsername(String value)"), login);
+        Assert.assertTrue(login.contains("public String usernameValue()"), login);
         Assert.assertTrue(login.contains("return \"Login\";"), login);
+        Assert.assertTrue(login.contains("public LoginPage waitUntilLoaded()") && login.contains("protected void onOpened()"), login);
+        Assert.assertEquals(Files.readString(out.resolve("java/gen/pages/LoginPage.java")).trim().lines().filter(l -> l.startsWith("public class")).toList(),
+                List.of("public class LoginPage extends LoginPageBase {"));
 
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         List<String> args = new ArrayList<>(List.of("-d", out.resolve("classes").toString(), "-cp", System.getProperty("java.class.path")));
@@ -50,6 +58,11 @@ public class CodeGeneratorTest {
         ByteArrayOutputStream errors = new ByteArrayOutputStream();
         int compiled = compiler.run(null, null, errors, args.toArray(String[]::new));
         Assert.assertEquals(compiled, 0, "generated page objects compile:\n" + errors);
+
+        Assert.assertTrue(Files.exists(out.resolve("java/gen/pages/CommonPageBase.java")), "common.yaml becomes CommonPage");
+        Assert.assertTrue(login.contains("public CommonPage common()"), login);
+        String test = Files.readString(out.resolve("java/gen/tests/LoginTest.java"));
+        Assert.assertTrue(test.contains("public class LoginTest extends BaseTest") && test.contains("LoginPage page = new LoginPage().open();"), test);
 
         String feature = Files.readString(out.resolve("features/login.feature"));
         Assert.assertTrue(feature.contains("Given I am on the \"Login\" page"), feature);
@@ -66,6 +79,110 @@ public class CodeGeneratorTest {
         CodeGenerator.run(new String[]{"--code", "src/test/resources/pages/login.yaml", "--package", "gen.pages",
                 "--java-out", out.toString()});
         Assert.assertEquals(Files.readString(target), "// mine");
+        Assert.assertTrue(Files.exists(out.resolve("gen/pages/LoginPageBase.java")), "the generated base is always written");
+    }
+
+    @Test
+    public void theBaseFollowsThePageFileAndYourClassIsKept() throws Exception {
+        Path pages = Files.createTempDirectory("pages");
+        Path out = Files.createTempDirectory("codegen");
+        Path yaml = pages.resolve("orders-details.yaml");
+        Files.writeString(yaml, "url: /orders/17\nelements:\n  Status:\n    - id=status\n");
+        String[] args = {"--code", yaml.toString(), "--package", "gen.pages", "--java-out", out.toString()};
+        CodeGenerator.run(args);
+        Path own = out.resolve("gen/pages/OrdersDetailsPage.java");
+        Files.writeString(own, Files.readString(own).replace("{\n}", "{\n    // mine\n}"));
+
+        Files.writeString(yaml, "url: /orders/17\nelements:\n  Status:\n    - id=status\n  Gift wrap checkbox:\n    - id=gift\n");
+        CodeGenerator.run(args);
+        String base = Files.readString(out.resolve("gen/pages/OrdersDetailsPageBase.java"));
+        Assert.assertTrue(base.contains("public boolean isGiftWrap()"), "new element in the base: " + base);
+        Assert.assertTrue(Files.readString(own).contains("// mine"), "your class is kept");
+    }
+
+    @Test
+    public void gettersLoadedCheckAndOpenForARecord() throws Exception {
+        CodeGenerator.Page page = new CodeGenerator.Page("Orders Details", "orders-details", "/shop/orders/17/items?tab=2", List.of(
+                element("Order 17 heading", "text=Order 17"),
+                element("Back link", "css=main > div:nth-of-type(1) > a"),
+                element("Error message", "id=error"),
+                element("Note", "id=note"),
+                element("Size dropdown", "id=size"),
+                element("Gift wrap checkbox", "id=gift"),
+                element("Express radio", "id=express")));
+        String code = CodeGenerator.javaClass(page, "gen.pages", "OrdersDetailsPageBase", "OrdersDetailsPage");
+        Assert.assertTrue(code.contains("public String noteValue() {\n        return note.getValue();"), code);
+        Assert.assertTrue(code.contains("public String sizeValue() {\n        return sizeDropdown.selectedText();"), code);
+        Assert.assertTrue(code.contains("public boolean isGiftWrap() {\n        return giftWrapCheckbox.isSelected();"), code);
+        Assert.assertTrue(code.contains("public boolean isExpress()"), code);
+        Assert.assertTrue(code.contains("if (!note.isDisplayed(ConfigManager.explicitTimeout()))"),
+                "the first stable element: not the record's heading, the positional link or the message: " + code);
+        CodeGenerator.Page claim = new CodeGenerator.Page("Claim", "claim", "/claims/17", List.of(
+                element("ClientVisit EC-2026-00002 heading", "text=ClientVisit EC-2026-00002"),
+                element("Add expense button", "text=Add expense"),
+                element("Category dropdown", "id=category")));
+        Assert.assertEquals(CodeGenerator.anchor(claim).name(), "Add expense button", "page elements before dialog fields");
+        Assert.assertTrue(code.contains("public OrdersDetailsPage open(String id) {\n        return openPath(\"/shop/orders/\" + id + \"/items?tab=2\");"), code);
+        Assert.assertTrue(code.contains("return self();"), code);
+
+        String placeholders = CodeGenerator.javaClass(new CodeGenerator.Page("Trip", "trip", "/#/trips/${tripNo}", List.of()), "p", "TripPage", "TripPage");
+        Assert.assertTrue(placeholders.contains("public TripPage open(String tripNo) {\n        return openPath(path().replace(\"${tripNo}\", tripNo));"), placeholders);
+        String hash = CodeGenerator.javaClass(new CodeGenerator.Page("Trip", "trip", "/#/trips/TR-2026-00123", List.of()), "p", "TripPage", "TripPage");
+        Assert.assertTrue(hash.contains("return openPath(\"/#/trips/\" + id);"), hash);
+        Assert.assertTrue(hash.contains("return this;") || !hash.contains("self()"), "one class: no self()");
+        String plain = CodeGenerator.javaClass(new CodeGenerator.Page("Trips", "trips", "/trips", List.of()), "p", "TripsPage", "TripsPage");
+        Assert.assertFalse(plain.contains("open(String"), plain);
+    }
+
+    @Test
+    public void linksPlaceholdersAndInputKinds() {
+        CodeGenerator.Page orders = new CodeGenerator.Page("Orders", "orders", "/orders", List.of());
+        CodeGenerator.Page order = new CodeGenerator.Page("Order", "order", "/orders/17", List.of(
+                withAttrs(element("Back to orders link", "text=Back to orders"), Map.of("href", "/orders/", "tag", "a")),
+                withAttrs(element("This order link", "text=This order"), Map.of("href", "/orders/18", "tag", "a")),
+                element("Remove item button", "xpath=//tr[td='${item}']//button"),
+                element("Quantity", "xpath=//tr[td='${item}']//input"),
+                withAttrs(element("Deliver on", "id=deliver"), Map.of("type", "date", "tag", "input")),
+                withAttrs(element("Receipt", "id=receipt"), Map.of("type", "file", "tag", "input")),
+                element("Items table", "css=table.items"),
+                element("Saved message", "css=.alert")));
+        CodeGenerator.Page linked = CodeGenerator.withLinks(order, List.of(orders, order), false, c -> true);
+        String code = CodeGenerator.javaClass(linked, "gen.pages", "OrderPageBase", "OrderPage");
+        Assert.assertTrue(code.contains("public OrdersPage clickBackToOrders() {\n        backToOrdersLink.click();\n"
+                + "        return new OrdersPage().whenLoaded();"), code);
+        Assert.assertTrue(code.contains("public OrderPage clickThisOrder() {"), "a link to the same page returns it: " + code);
+        Assert.assertTrue(code.contains("public OrderPage clickRemoveItem(String item) {\n        removeItemButton(item).click();"), code);
+        Assert.assertTrue(code.contains("public OrderPage enterQuantity(String item, String value)"), code);
+        Assert.assertTrue(code.contains("public OrderPage enterDeliverOn(LocalDate date) {\n        this.deliverOn.setValue(date.toString());"), code);
+        // a field called "Date" is not hidden by the parameter of the same name
+        CodeGenerator.Page dated = new CodeGenerator.Page("Claim", "claim", "/claim",
+                List.of(withAttrs(element("Date", "id=date"), Map.of("type", "date"))));
+        Assert.assertTrue(CodeGenerator.javaClass(dated, "p", "ClaimPage", "ClaimPage").contains("this.date.setValue(date.toString());"));
+        Assert.assertTrue(code.contains("public OrderPage uploadReceipt(Path file)") && !code.contains("enterReceipt"), code);
+        Assert.assertTrue(code.contains("public WebTable itemsTable() {\n        return new WebTable(itemsTable.by());"), code);
+        Assert.assertTrue(code.contains("public boolean isSavedDisplayed()"), code);
+        Assert.assertTrue(code.contains("import java.time.LocalDate;") && code.contains("import java.nio.file.Path;")
+                && code.contains("import com.accelerator.components.WebTable;"), code);
+
+        String feature = CodeGenerator.feature(order);
+        Assert.assertTrue(feature.contains("I set the value \"<yyyy-mm-dd>\" into \"Deliver on\""), feature);
+        Assert.assertTrue(feature.contains("Then \"Saved message\" should contain the text"), feature);
+    }
+
+    private static CodeGenerator.Element withAttrs(CodeGenerator.Element e, Map<String, String> attrs) {
+        return new CodeGenerator.Element(e.name(), e.base(), e.kind(), e.placeholders(), e.locators(), attrs);
+    }
+
+    private static CodeGenerator.Element element(String name, String... locators) {
+        String[] kind = CodeGenerator.kind(name);
+        java.util.Set<String> placeholders = new java.util.LinkedHashSet<>();
+        for (String l : locators) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\$\\{(\\w+)}").matcher(l);
+            while (m.find()) {
+                placeholders.add(m.group(1));
+            }
+        }
+        return new CodeGenerator.Element(name, kind[0], CodeGenerator.Kind.valueOf(kind[1]), List.copyOf(placeholders), List.of(locators));
     }
 
     @Test

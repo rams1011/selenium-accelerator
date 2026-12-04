@@ -266,6 +266,14 @@ public class SmartElement {
         return retry(el -> el.getDomProperty("value"), false);
     }
 
+    /** The text of the selected option of a dropdown ({@code <select>}), or "" when none is selected. */
+    public String selectedText() {
+        return retry(el -> {
+            List<WebElement> selected = new Select(el).getAllSelectedOptions();
+            return selected.isEmpty() ? "" : selected.get(0).getText().trim();
+        }, false);
+    }
+
     public boolean isDisplayed() {
         return isDisplayed(2);
     }

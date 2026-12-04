@@ -592,7 +592,13 @@ Use it in a feature with:  Given I am on the "Login" page</code></pre>
   <ul>
     <li><b>Names</b> come from, in order: the label, aria-label, placeholder, button or link text, then the id or name attribute. Two elements with the same name become <code>Save button</code> and <code>Save button 2</code>.</li>
     <li><b>Hidden elements are skipped</b>, so content behind a closed tab, dialog or menu isn't captured until you open it with <code>--click</code>. Message areas are the exception: they are captured while still empty or hidden, because they fill in after an action.</li>
-    <li><b>Repeated records are skipped.</b> Rows, cards and list items whose text holds a number (<code>TR-2026-50059 &middot; Hotel</code>) are data. You add a placeholder locator for them yourself (see <a href="#gen-review">After generating</a>).</li>
+    <li><b>Record data becomes a parameter.</b> A row, card, link or checkbox whose text or label holds a record number (<code>TR-2026-50058</code>, a UUID), an e-mail address or a known value (below) is written once for the whole list, with the value as <code>${record}</code>, <code>${email}</code> or <code>${name}</code>:
+<pre><code>Record button: xpath=//div[@role='button'][contains(normalize-space(), '${record}')]   # ${record}: e.g. TR-2026-50058
+Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
+      Other repeated rows and cards whose text holds a number are skipped; add a placeholder locator for them yourself (see <a href="#gen-review">After generating</a>).</li>
+    <li><b>Data stays out of names and locators.</b> Amounts (<code>&#x20B9;12,500</code>), dates, times, phone numbers, ages (<code>10d late</code>) and percentages are cut from names (<code>Add a note for Priya Nair</code> becomes <code>Add a note for</code>) and locators holding them are dropped.</li>
+    <li><b>Known values</b>: people, customers or products from your seed data are listed in <code>generator.data.values</code> (config, separated by <code>;</code> or <code>,</code>) or in <code>src/test/resources/generator/data-values.txt</code> (one per line, <code>#</code> for comments; <code>generator.data.file</code> names another file). The generator never names an element after them.</li>
+    <li><b>Two records tell data apart.</b> In <code>--watch</code> and <code>--crawl</code>, the second record of a page (<code>/people/2</code> after <code>/people/1</code>) is compared with the page file: an element found by its place but showing other text (the person's name in the heading) is renamed (<code>Page heading</code>, or <code>Record</code> in place of the value), its text locators are dropped, and both texts count as known values for the rest of the run. The crawl report lists these, and names still holding data, under <b>Looks like data</b>.</li>
     <li>At most 150 elements are written (<code>--max</code> changes it).</li>
   </ul>
 
@@ -888,6 +894,51 @@ Explored: 9 click(s), 3 new page(s) found by clicking, 5 element(s) added from t
     </tbody>
   </table></div>
 
+  <h3 id="watch">Pages you navigate yourself: <code>--watch</code></h3>
+  <p>A crawl only reaches what links and safe buttons lead to. Many screens are only reached by doing something: signing in through an identity provider, filling in a wizard step, opening a record, assigning a task. With <code>--watch</code> you use the application in a normal browser window and the generator writes a page file for every page you open.</p>
+<pre><code><span class="c"># every page you open gets a file; the menu and header stay out of them</span>
+.\generate-page.ps1 --url / --watch --scope main
+
+<span class="c"># signed in first, the list of pages kept with the project</span>
+.\generate-page.ps1 --url /trips --watch --scope main --select id=dev-user "Kala Sridhar (Admin)" `
+    --save-urls src\test\resources\pages\urls.txt</code></pre>
+
+  <h4>How a watch works</h4>
+  <div class="flow" aria-label="How a watch works">
+    <div class="st"><b>1 &#xB7; Start</b><span>a visible browser opens <code>--url</code>; <code>--select</code> / <code>--click</code> run once</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st"><b>2 &#xB7; You navigate</b><span>sign in, use menus, fill in forms, open records, as a user would</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st hi"><b>3 &#xB7; New page: scan</b><span>when it has finished loading, the first time you open it; the console shows <code>[3] /desk -&gt; Desk: written 18 element(s)</code></span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st"><b>4 &#xB7; Same page, new form</b><span>added by itself when its fields settle; anything else: Capture, Alt+Shift+C or <code>c</code> + Enter</span></div>
+    <div class="ar" aria-hidden="true">&#x2192;</div>
+    <div class="st"><b>5 &#xB7; Finish</b><span><code>q</code> + Enter, or close the browser: the crawl report is written</span></div>
+  </div>
+
+  <h4>What happens to what you open</h4>
+  <div class="tbl"><table>
+    <thead><tr><th>You do</th><th>The generator</th></tr></thead>
+    <tbody>
+      <tr><td class="wrap">Open a page for the first time</td><td class="wrap">Waits until it has loaded and stopped changing, scans it (inside <code>--scope</code>) and writes its file, named from the path as in a crawl: <code>/admin/people</code> becomes <code>admin-people.yaml</code>. <code>--name</code> names the first page.</td></tr>
+      <tr><td class="wrap">Open another record of the same kind (<code>/trips/17</code>, then <code>/trips/18</code>)</td><td class="wrap">No new file: pages that differ only by an id or the query string are one page. The first time, the second record is compared with the page file, and elements named after the first record's data are fixed: <code>compared /people/2 with /people/1: 1 element(s) named after data fixed</code>.</td></tr>
+      <tr><td class="wrap">Open a form, dialog or tab on the same page, for example "Add expense" or "Edit" on a claim</td><td class="wrap">Notices the new fields and, once they are still there half a second later, adds what is new to the page's file by itself: <code>new fields on /claims/...: 13 element(s) added</code>. An edit form that reuses the add form's fields only adds what differs (its heading, its "Save" button). If a dialog is open, only the dialog is scanned. <code>--no-auto-capture</code> turns this off.</td></tr>
+      <tr><td class="wrap">Save something, for example "Save profile"</td><td class="wrap">A status, alert or toast message that appears afterwards ("Profile saved.") is added by itself once it is still there half a second later: <code>message on /admin/people/...: 1 element(s) added</code>. Messages are told apart by their role and class, not their text, so a second save adds nothing.</td></tr>
+      <tr><td class="wrap">Something without new fields (an expanded section, a panel of text): click <b>Capture</b> (bottom right of the page), press <b>Alt+Shift+C</b>, or type <code>c</code> and Enter in the console</td><td class="wrap">Adds what is new on screen to the current page's file. The Capture button itself is never part of a page file.</td></tr>
+      <tr><td class="wrap">Sign in on another site (an identity provider), or open a sign-out or download address</td><td class="wrap">Not scanned; the console says so once.</td></tr>
+      <tr><td class="wrap">Open a link in a new tab</td><td class="wrap">Follows the new tab; when you close it, goes back to the one left.</td></tr>
+      <tr><td class="wrap">Open a page that already has a file</td><td class="wrap">Merges: only new elements are added and your edits are kept. <code>--force</code> rewrites the files instead.</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>On the page itself</b>, a status pill next to the Capture button (bottom right) says what is happening: "scanning this page&#x2026;", "Saved 8 element(s) in claims-details.yaml", "new fields found, adding them&#x2026;", "added 13 element(s) from the new fields to claims-details.yaml", or "nothing new". It turns green when something was written and fades after a few seconds; the console shows the same.</p>
+  <p>At the end you get the same <code>target/crawl-report.md</code> and <code>target/crawl-urls.txt</code> as a crawl (<a href="#crawl">The crawl report</a>), with "start" or "you opened it" as how each page was found, and every capture ("Capture" or "New fields") listed under "Tabs, dialogs and sections found by clicking". Ctrl+C also writes the report.</p>
+  <ul>
+    <li><b>Nothing is clicked for you.</b> Submitting, approving or deleting happens only if you do it, so you can reach screens that <code>--explore</code> never would. Use a test environment all the same: what you do is real.</li>
+    <li><b>You see what your user sees.</b> Screens for other roles or other data need a second watch (or <code>--merge</code> runs) signed in as someone else.</li>
+    <li><b>Messages that disappear</b> (toasts) are only captured if you press Capture while they show.</li>
+    <li><b>Run it in your own terminal:</b> it needs a visible browser and your keyboard. <code>--max-pages</code> stops scanning new pages after n pages; <code>--print</code> shows the YAML instead of writing files.</li>
+  </ul>
+
   <h3>Try it without writing anything</h3>
   <p><code>--print</code> shows the YAML and the summary but writes no file. Use it to try a <code>--scope</code> or a click sequence first.</p>
 <pre><code>.\generate-page.ps1 --url /settings --name Settings --click "text=Billing" --print</code></pre>
@@ -904,7 +955,7 @@ Explored: 9 click(s), 3 new page(s) found by clicking, 5 element(s) added from t
   <ol class="steps">
     <li><div><b>Rename for the reader.</b> Steps read like sentences, so names such as <code>Search</code>, <code>Results table</code> or <code>Place order button</code> work best. Rename freely: tests only use the names, and <code>--merge</code> keeps your renames.</div></li>
     <li><div><b>Fix <code># REVIEW</code> lines.</b> These have only a position locator, which breaks when the layout changes. Replace it with a better one, or ask for a <code>data-testid</code>.</div></li>
-    <li><div><b>Add placeholder locators for records.</b> The generator skips rows and cards that hold data. Add one entry per kind of record, with a <code>${variable}</code> the test fills in:
+    <li><div><b>Add placeholder locators for records.</b> Rows with a record number or a known value are written with <code>${record}</code> or <code>${name}</code> already; rename them (<code>Request in inbox</code>). For other rows and cards that hold data, add one entry per kind of record, with a <code>${variable}</code> the test fills in:
 <pre><code>Request in inbox:
   - "xpath=//li[.//*[normalize-space()='${requestNo}']]"
 Order row:
@@ -959,6 +1010,7 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td><code>--sitemap [url]</code></td><td>Scan the pages in the sitemap; default <code>&lt;base.url&gt;/sitemap.xml</code>.</td></tr>
       <tr><td><code>--save-urls &lt;file&gt;</code></td><td>Also write the list of pages scanned to this file, for <code>--urls &lt;file&gt; --merge</code> later. Every multi-page run writes <code>target/crawl-report.md</code> and <code>target/crawl-urls.txt</code>.</td></tr>
       <tr><td><code>--interactive</code></td><td>Open a visible browser and wait for Enter, so you can sign in or click through first.</td></tr>
+      <tr><td><code>--watch</code></td><td>You navigate a visible browser; every page you open gets a page file; forms, dialogs and tabs that open on the same page are added by themselves (<code>--no-auto-capture</code> to turn off), and Capture (button, Alt+Shift+C or <code>c</code> + Enter) adds anything else. Finish with <code>q</code> + Enter or by closing the browser. See <a href="#watch">Pages you navigate yourself</a>.</td></tr>
       <tr><td><code>--click &lt;locator&gt;</code></td><td>Click before scanning. Repeat it for several clicks, run in order.</td></tr>
       <tr><td><code>--select &lt;locator&gt; &lt;text&gt;</code></td><td>Pick the first option containing the text in a <code>&lt;select&gt;</code> before scanning. Runs in order with the clicks.</td></tr>
       <tr><td><code>--wait-for &lt;css&gt;</code></td><td>Wait until this element is visible before scanning.</td></tr>
@@ -983,6 +1035,8 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <p>Merging appends to the end of the file, so <code>elements:</code> must be the last top-level key, written in block style (one element per line). Move it to the end.</p></details>
     <details><summary>"Nothing new: every scanned element is already in the file"</summary>
       <p>The scan found only known locators. Check that your <code>--click</code> really opened the new state. Try the same command with <code>--print</code> and <code>-Dheadless=false</code> to watch it.</p></details>
+    <details><summary>An element is named after data ("Archana Rao heading", "Priya Nair link")</summary>
+      <p>One record alone can't tell a person's name from a label. Open a second record while <code>--watch</code> runs (or let <code>--crawl</code> reach one), or list the names from your seed data in <code>generator.data.values</code> or <code>src/test/resources/generator/data-values.txt</code> and generate again with <code>--force</code>.</p></details>
     <details><summary>An element I need is missing</summary>
       <p>It was probably hidden at scan time (a closed menu, tab or dialog): open it with <code>--click</code>. Or it is inside a table, or looks like a data record. Add those by hand, with a placeholder locator if it belongs to a record.</p></details>
     <details><summary>"dropped locator for 'X' (2 matches)" or "skipped 'X': no unique locator"</summary>
@@ -1647,9 +1701,11 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
     <thead><tr><th>Command</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td><code>--url / --crawl --max-pages 10</code></td><td>Scans the first page, follows its links on the same site and writes a page file for each page, named from its path. Pages that differ only by an id count once; sign-out, delete and download links are not followed. See <a href="#crawl">A whole section of the site: --crawl</a> for how it works and its options.</td></tr>
-      <tr><td><code>--code pages\login.yaml --package com.acme.pages</code></td><td>A Java page object: a field per element, and <code>enterX</code>, <code>clickX</code>, <code>selectX</code>, <code>setX(boolean)</code> or <code>xText()</code> by the element's kind. Elements with <code>${...}</code> become methods that take the value.</td></tr>
-      <tr><td><code>--code src\test\resources\pages --feature</code></td><td>Every page file, plus a feature skeleton per page with the steps filled in and <code>&lt;values&gt;</code> to replace. Existing files are kept unless <code>--force</code>.</td></tr>
-      <tr><td><code>--validate</code></td><td>Checks every page file: YAML errors, duplicate names, misspelled prefixes (<code>ccs=</code>), invalid XPath, unclosed <code>${</code>, two names for one locator, clashes with common.yaml. Exit code 1 on errors. In a test: <code>PageFileValidator.assertValid(Path.of("src/test/resources/pages"))</code>.</td></tr>
+      <tr><td><code>--code pages\login.yaml --package com.acme.pages</code></td><td>Two classes per page. <code>LoginPageBase</code> has a field per element and, by the element's kind, <code>enterX</code> and <code>xValue()</code>, <code>selectX</code> and <code>xValue()</code> (the selected option's text), <code>setX(boolean)</code> and <code>isX()</code>, <code>clickX</code>, or <code>xText()</code>. <code>isLoaded()</code> and <code>waitUntilLoaded()</code> (run by <code>open()</code>) wait for the first element in the page file with a stable locator, usually the page's own heading; elements merged later from dialogs come further down, so they are not chosen. When the page file's url names one record (<code>/orders/17</code>, a UUID, or <code>/trips/${tripNo}</code>) there is also <code>open(String id)</code>. Elements with <code>${...}</code> become methods that take the value. The base is rewritten on every run, so it follows the page file; <code>LoginPage extends LoginPageBase</code> is written once, for your own methods.</td></tr>
+      <tr><td><code>--code src\test\resources\pages --feature</code></td><td>Every page file, plus a feature skeleton per page with the steps filled in and <code>&lt;values&gt;</code> to replace. Your own classes and features are kept unless <code>--force</code>; <code>--single-file</code> writes one class per page as before. The feature has two scenarios: the page shows its headings, and its form is filled in (every field, dropdown, checkbox, a radio, dates with <code>I set the value</code>) and sent with its Save, Submit or similar button.</td></tr>
+      <tr><td><code>--code src\test\resources\pages --test</code></td><td>Also a TestNG class per page, <code>&lt;Page&gt;Test</code> in the <code>.tests</code> package next to <code>.pages</code> (<code>--test-package</code> to choose), written once: it opens the page, checks it loaded and that its headings say what they said when the page was scanned, and shows how to fill in the form.</td></tr>
+      <tr><td>What else <code>--code</code> writes</td><td>A link returns the page it opens (<code>clickBackToHrmProfiles()</code> returns <code>AdminPeoplePage</code>, which waits until it has loaded), worked out from the link's address in the fingerprints and the other page files' urls. <code>pages/common.yaml</code> becomes <code>CommonPage</code>, and every page gets <code>common()</code> for the header and menu. Elements with <code>${...}</code> get their action too: <code>clickRemoveItem(String item)</code>. Date inputs take a <code>LocalDate</code> (or <code>"2026-12-31"</code>), file inputs <code>uploadX(Path)</code>, tables <code>xTable()</code> (a <code>WebTable</code>: rows and cells by column header) and messages <code>isXDisplayed()</code>.</td></tr>
+      <tr><td><code>--validate</code></td><td>Checks every page file: YAML errors, duplicate names, misspelled prefixes (<code>ccs=</code>), invalid XPath, unclosed <code>${</code>, two names for one locator, clashes with common.yaml, and (as a warning) text locators with a record number in them, such as <code>text=ClientVisit EC-2026-00002</code>, which only find that one record. Exit code 1 on errors. In a test: <code>PageFileValidator.assertValid(Path.of("src/test/resources/pages"))</code>.</td></tr>
     </tbody>
   </table></div>
   <p>Generated page files start with <code># yaml-language-server: $schema=...</code>: with the YAML extension in VS Code, or in IntelliJ, you get autocomplete and checks for locator formats while editing.</p>

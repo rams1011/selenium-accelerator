@@ -157,12 +157,114 @@ function labelText(el) {
   return '';
 }
 
+// Text that repeats what a form field holds (the person's name as the heading of their profile) is data: it changes
+// with the record, so it is used neither for the element's name nor for its locator.
+let dataFields = null;
+function dataField(el) {
+  if (!['heading', 'button', 'link', 'tab', 'message'].includes(kindOf(el))) return null;
+  if (!dataFields) {
+    dataFields = new Map();
+    for (const f of document.querySelectorAll('input, textarea, select')) {
+      if (!isVisible(f)) continue;
+      const t = f.tagName === 'SELECT'
+        ? (f.value && f.selectedOptions[0] ? normText(f.selectedOptions[0]) : '')
+        : ['checkbox', 'radio', 'button', 'submit', 'reset', 'hidden', 'file', 'password'].includes(f.type) ? ''
+          : (f.value || '').replace(/\s+/g, ' ').trim();
+      if (t.length >= 3 && !dataFields.has(t)) dataFields.set(t, f);
+    }
+  }
+  return dataFields.get(normText(el)) || null;
+}
+
+// Record numbers (EC-2026-00002, 17, a UUID) and counts (a badge saying 13) change from record to record and from
+// day to day: { stable } is the text without them ("ClientVisit", "In progress"), or null when the text has none.
+const RECORD_WORD = /^(\d+|[0-9a-fA-F-]{16,}|[A-Z]{2,}-\d[\d-]*)$/;
+
+// Values that belong to one record or one day, not to the page. Record numbers, known values (opts.dataValues:
+// people, customers ... from generator.data.values, or learned by comparing two records) and e-mail addresses
+// become a ${...} parameter of the element; amounts, dates, times, phone numbers, ages and percentages are only
+// kept out of names and locators.
+const KNOWN = (opts.dataValues || []).map(v => String(v).replace(/\s+/g, ' ').trim()).filter(v => v.length >= 3)
+  .sort((a, b) => b.length - a.length);
+const PARAM_PATTERNS = [
+  ['record', /\b[A-Z]{2,}-\d[\d-]*\b|\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/],
+  ['email', /[\w.+-]+@[\w-]+(\.[\w-]+)+/]
+];
+const DATA_PATTERNS = [
+  /(₹|\$|€|£|¥)\s?\d[\d,]*(\.\d+)?|\b(INR|USD|EUR|GBP|AUD|CAD|SGD|AED|JPY)\s?\d[\d,]*(\.\d+)?|\b\d[\d,]*(\.\d+)?\s?(INR|USD|EUR|GBP)\b/,
+  /\b\d{1,2}(st|nd|rd|th)?\s(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\b|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s\d{1,2}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4}\b/i,
+  /\b\d{1,2}:\d{2}(\s?[ap]\.?m\.?)?\b/i,
+  /\+\d[\d\s-]{7,}\d|\b\d{3}[\s-]\d{3}[\s-]\d{4}\b/,
+  /\b\d+\s?(d|h|min|mins|days?|hours?|weeks?|months?|years?)\b(\s(late|ago|left|overdue))?/i,
+  /\b\d+(\.\d+)?\s?%/
+];
+/** The first value in the text that becomes a parameter: { param, value }, or null. */
+function paramIn(text) {
+  if (!text) return null;
+  // a record number says which row best ("TR-2026-50058 ... Priya Nair"), then e-mail, then known values
+  for (const [param, re] of PARAM_PATTERNS) {
+    const m = text.match(re);
+    if (m) return { param, value: m[0] };
+  }
+  for (const v of KNOWN) if (text.includes(v)) return { param: 'name', value: v };
+  return null;
+}
+/** Where the first amount, date, time, phone number, age or percentage starts in the text, or -1. */
+function dataAt(text) {
+  let at = -1;
+  for (const re of DATA_PATTERNS) {
+    const m = (text || '').match(re);
+    if (m && (at < 0 || m.index < at)) at = m.index;
+  }
+  return at;
+}
+
+/** The parameter of an element in a list: a record number, known value or e-mail in its text or label. */
+function paramOf(el, kind) {
+  if (['heading', 'message', 'table'].includes(kind)) return null;
+  const texts = [['button', 'link', 'tab'].includes(kind) ? normText(el) : '',
+    el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('value')];
+  for (const t of texts) {
+    const p = paramIn(t);
+    if (p) return p;
+  }
+  return null;
+}
+
+function recordText(el) {
+  if (!['heading', 'button', 'link', 'tab'].includes(kindOf(el))) return null;
+  const counts = Array.from(el.querySelectorAll('*')).filter(c => /^\d+$/.test(normText(c)));
+  let text = normText(el);
+  if (counts.length) {
+    const copy = el.cloneNode(true);
+    Array.from(copy.querySelectorAll('*')).filter(c => /^\d+$/.test(normText(c))).forEach(c => c.remove());
+    text = normText(copy);
+  }
+  const words = text.split(' ');
+  const at = words.findIndex(w => RECORD_WORD.test(w.replace(/^[^\w]+|[^\w]+$/g, '')));
+  let cut = at < 0 ? -1 : words.slice(0, at).join(' ').length;
+  const p = paramIn(text);
+  if (p && (cut < 0 || text.indexOf(p.value) < cut)) cut = text.indexOf(p.value);
+  const d = dataAt(text);
+  if (d >= 0 && (cut < 0 || d < cut)) cut = d;
+  if (!counts.length && cut < 0) return null;
+  return { stable: clean(cut < 0 ? text : text.slice(0, cut)).replace(/[·•|,:;–-]+$/, '').trim() };
+}
+
 function baseName(el, kind) {
   const attr = a => clean(el.getAttribute(a));
   const fromIdOrName = () => humanize(attr('name')) || (stableId(el.id) ? humanize(el.id) : '');
   let name = '';
   switch (kind) {
     case 'button': case 'link': case 'tab': {
+      if (dataField(el)) {
+        name = baseName(dataField(el), 'field');
+        break;
+      }
+      if (recordText(el)) {
+        name = recordText(el).stable;
+        break;
+      }
       const img = el.querySelector('img[alt]');
       name = labelText(el) || clean(el.innerText) || attr('value') || attr('title') || (img ? clean(img.alt) : '') || fromIdOrName();
       break;
@@ -172,9 +274,13 @@ function baseName(el, kind) {
       name = (caption ? clean(caption.textContent) : '') || labelText(el) || fromIdOrName();
       break;
     }
-    case 'heading':
-      name = clean(el.innerText);
+    case 'heading': {
+      const field = dataField(el);
+      const record = !field && recordText(el);
+      name = el.tagName === 'H1' && (field || record) ? 'Page'
+        : field ? baseName(field, 'field') : record ? record.stable : clean(el.innerText);
       break;
+    }
     case 'message': {
       const cls = Array.from(el.classList).find(c => stableClass(c) && MESSAGE_WORDS.test(humanize(c)));
       name = labelText(el) || (stableId(el.id) ? humanize(el.id) : '') || humanize(cls || '');
@@ -294,7 +400,20 @@ function candidates(el, kind) {
   const aria = el.getAttribute('aria-label');
   if (aria && uniqueCss(attrCss(tag, 'aria-label', aria), el)) add('aria', 'css=' + attrCss(tag, 'aria-label', aria), 'good');
 
-  if (['button', 'link', 'tab', 'heading'].includes(kind)) {
+  const record = recordText(el);
+  const isData = !!dataField(el) || !!record;
+  if (record && record.stable) {
+    // "ClientVisit EC-2026-00002", "In progress 13", "1 Trip and business case": find it by the part that stays
+    const xp = '//' + tag + '[contains(normalize-space(), ' + xlit(record.stable) + ')]';
+    if (uniqueXpath(xp, el)) add('text-start', 'xpath=' + xp, 'good');
+  }
+  if (isData && kind === 'heading') {
+    // the record's own text can't find it on another record: use its place, e.g. css=main h1
+    const scope = landmark(el);
+    if (uniqueCss(tag, el)) add('tag', 'css=' + tag, 'ok');
+    else if (scope && uniqueCss(scope.css + ' ' + tag, el)) add('tag', 'css=' + scope.css + ' ' + tag, 'ok');
+  }
+  if (!isData && ['button', 'link', 'tab', 'heading'].includes(kind)) {
     const t = normText(el);
     if (t && t.length <= 50) {
       const xp = '//*[normalize-space()=' + xlit(t) + ' and not(*[normalize-space()=' + xlit(t) + '])]';
@@ -404,19 +523,61 @@ for (const el of all) {
   if (clickables.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kind))) continue;
   // nested message areas (div.alert > p.alert-text): keep the outer one
   if (kind === 'message' && messages.some(m => m !== el && m.contains(el))) continue;
-  // repeated cards / rows are data; target them with a ${placeholder} locator instead
-  if (['button', 'link', 'heading', 'message'].includes(kind) && isRepeatedItem(el)) continue;
+  const param = paramOf(el, kind);
+  // repeated cards / rows are data; one with a record number or known value becomes a ${...} element below,
+  // the rest are left to a ${placeholder} locator written by hand
+  if (!param && ['button', 'link', 'heading', 'message'].includes(kind) && isRepeatedItem(el)) continue;
   const labelled = el.labels && el.labels.length && Array.from(el.labels).some(isVisible);
   // message areas are kept even while hidden or empty: they fill in after an action
   if (kind !== 'message' && !isVisible(el) && !(['checkbox', 'radio', 'file input'].includes(kind) && labelled)) continue;
-  const chosen = pick(candidates(el, kind));
+  let cands = candidates(el, kind);
+  if (param) {
+    // one element for every row: the value becomes ${record}, ${name} or ${email}
+    const role = el.getAttribute('role');
+    const own = '//' + el.tagName.toLowerCase() + (role ? '[@role=' + xlit(role) + ']' : '');
+    const xp = own + '[contains(normalize-space(), ' + xlit(param.value) + ')]';
+    // first: it is the same for every row, so the rows collapse into one element
+    if (normText(el).includes(param.value) && uniqueXpath(xp, el)) cands.unshift({ strategy: 'text-param', locator: 'xpath=' + xp, quality: 'good' });
+    const holder = '${' + param.param + '}';
+    cands = cands.filter(c => c.strategy !== 'position')
+      .map(c => c.locator.includes(param.value) ? { ...c, locator: c.locator.split(param.value).join(holder) } : c)
+      .filter(c => c.locator.includes(holder));
+  }
+  // a locator with data in it only finds this record, or only today
+  cands = cands.filter(c => {
+    const rest = param ? c.locator.split('${' + param.param + '}').join('') : c.locator;
+    return c.strategy === 'position' || (dataAt(rest) < 0 && !paramIn(rest.replace(/^css=|^xpath=|^id=|^name=/, '').replace(/@[\w-]+/g, '')));
+  });
+  const chosen = pick(cands);
   if (!chosen.length) continue;
+  let name = baseName(el, kind);
+  if (param) {
+    name = ['button', 'link', 'tab'].includes(kind) && normText(el).includes(param.value)
+      ? cap(param.param) + ' ' + kind
+      : name.split(param.value).join(param.param).replace(/\s+/g, ' ').trim();
+  } else {
+    // a name from a label or placeholder with data in it ("Add a note for Priya Nair"): keep the part before it
+    const word = kind === 'field' ? '' : kind;
+    const hasWord = word && name.toLowerCase().endsWith(' ' + word);
+    const bare = hasWord ? name.slice(0, -(word.length + 1)) : name;
+    const other = paramIn(bare);
+    const cuts = [dataAt(bare), other ? bare.indexOf(other.value) : -1].filter(i => i >= 0);
+    if (cuts.length) {
+      const kept = bare.slice(0, Math.min(...cuts)).replace(/[\s·•|,:;–(-]+$/, '').trim();
+      name = kept ? kept + (hasWord ? ' ' + word : '') : cap(kind);
+    }
+  }
+  const key = name + '|' + chosen[0].locator;
+  if (param && elements.some(e => e.key === key)) continue;   // another row of the same list
   elements.push({
-    name: baseName(el, kind),
+    name,
     kind,
     locators: chosen.map(c => c.locator),
     strategies: chosen.map(c => c.strategy),
-    quality: chosen[0].quality
+    quality: chosen[0].quality,
+    params: param ? { [param.param]: param.value } : {},
+    key
   });
 }
+elements.forEach(e => delete e.key);
 return { title: document.title, url: location.href, elements };

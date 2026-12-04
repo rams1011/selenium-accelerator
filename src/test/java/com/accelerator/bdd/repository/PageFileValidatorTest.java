@@ -50,6 +50,24 @@ public class PageFileValidatorTest {
     }
 
     @Test
+    public void textWithARecordNumberIsFlagged() throws Exception {
+        Path dir = Files.createTempDirectory("pages");
+        Files.writeString(dir.resolve("claim.yaml"), """
+                url: /claims/4a3a463d-1ac1-420e-9ee0-b1a44d2ecbc9
+                elements:
+                  ClientVisit EC-2026-00002 heading: text=ClientVisit EC-2026-00002
+                  Order 17 heading: "xpath=//h1[normalize-space()='Order 17']"
+                  Add expense button: text=Add expense
+                """);
+        Files.writeString(dir.resolve("list.yaml"), "url: /claims\nelements:\n  Top 10 heading: text=Top 10\n");
+        String all = String.join("\n", PageFileValidator.validate(dir).stream().map(Object::toString).toList());
+        Assert.assertTrue(all.contains("WARNING claim.yaml > ClientVisit EC-2026-00002 heading: the text has a record number (EC-2026-00002)"), all);
+        Assert.assertTrue(all.contains("WARNING claim.yaml > Order 17 heading: the text has a record number (17)"), all);
+        Assert.assertFalse(all.contains("Add expense"), all);
+        Assert.assertFalse(all.contains("Top 10"), "a plain number only counts on a page for one record: " + all);
+    }
+
+    @Test
     public void cssAttributeSelectorsAreNotPrefixes() throws Exception {
         Path dir = Files.createTempDirectory("pages");
         Files.writeString(dir.resolve("ok.yaml"), "url: /x\nelements:\n  Q: input[name=q]\n  B: \"[data-testid=save]\"\n");
