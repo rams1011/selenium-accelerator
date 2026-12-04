@@ -1,18 +1,22 @@
 package ${package}.tests;
 
-import ${package}.pages.HomePage;
 import com.accelerator.base.BaseTest;
+import com.accelerator.core.Verify;
 import io.qameta.allure.Feature;
-import org.testng.Assert;
+import ${package}.pages.HomePage;
 import org.testng.annotations.Test;
 
-/** A first page-object test: replace it with your own. Run: mvn test -Ptestng */
+/**
+ * The Home page (pages/home.yaml). Written by the page generator (--code --test):
+ * a start, kept from now on. Sign in first if the page needs it. Run: mvn test -Ptestng
+ */
 @Feature("Home")
 public class HomeTest extends BaseTest {
 
-    @Test(groups = {"smoke"})
-    public void homePageOpens() {
-        HomePage home = new HomePage().open();
-        Assert.assertTrue(home.isShown(), "the home page is shown");
+    @Test(groups = {"smoke"}, description = "The Home page opens")
+    public void opens() {
+        HomePage page = new HomePage().open();
+
+        Verify.isTrue("Home page loaded", page::isLoaded);
     }
 }

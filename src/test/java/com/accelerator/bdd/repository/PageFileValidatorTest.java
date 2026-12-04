@@ -50,6 +50,31 @@ public class PageFileValidatorTest {
     }
 
     @Test
+    public void elementsThatOnlyLookRightAreFlagged() throws Exception {
+        Path dir = Files.createTempDirectory("pages");
+        Files.writeString(dir.resolve("trips.yaml"), """
+                url: /trips
+                elements:
+                  Page body: tag=body
+                  Password:
+                    - id=login-password
+                    - css=input[type='password']
+                  Signing in… button: css=button[type='submit']
+                  Trips heading: "xpath=//h1[normalize-space()='My trips']"
+                """);
+        Files.writeString(dir.resolve("login.yaml"), "url: /\nelements:\n  Password: css=input[type='password']\n");
+        Files.writeString(dir.resolve("home.yaml"), "# placeholder: replaced by the first scan\nurl: /\nelements:\n  Page body: tag=body\n");
+
+        String all = String.join("\n", PageFileValidator.validate(dir).stream().map(Object::toString).toList());
+        Assert.assertTrue(all.contains("WARNING trips.yaml > Page body: found on every page"), all);
+        Assert.assertTrue(all.contains("WARNING trips.yaml > Signing in… button: looks like a control caught in the middle of an action"), all);
+        Assert.assertTrue(all.contains("WARNING trips.yaml > Password: a password field: if the app showed its sign-in form here, move"), all);
+        Assert.assertFalse(all.contains("login.yaml > Password"), "the sign-in page may have one: " + all);
+        Assert.assertFalse(all.contains("home.yaml > Page body"), "the template's placeholder is fine: " + all);
+        Assert.assertFalse(all.contains("Trips heading"), all);
+    }
+
+    @Test
     public void textWithARecordNumberIsFlagged() throws Exception {
         Path dir = Files.createTempDirectory("pages");
         Files.writeString(dir.resolve("claim.yaml"), """

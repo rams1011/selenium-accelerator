@@ -87,6 +87,7 @@ public final class PageFileValidator {
             recordText(name, e.getValue(), recordPage).ifPresent(word -> problems.add(new Problem(file, Severity.WARNING, name,
                     "the text has a record number (" + word + "): it only finds this record; find it by the part that"
                             + " stays, e.g. xpath=//h1[contains(normalize-space(), '...')], and rename it")));
+            stateWarning(file, name, e.getValue()).ifPresent(m -> problems.add(new Problem(file, Severity.WARNING, name, m)));
             if (commonElements.containsKey(name)) {
                 problems.add(new Problem(file, Severity.WARNING, name,
                         "common.yaml has an element with the same name; this page's one is used here"));
@@ -100,6 +101,41 @@ public final class PageFileValidator {
             }
         }
         return problems;
+    }
+
+    private static final Pattern PAGE_WIDE = Pattern.compile("^(?:tag=|css=)?(html|body|main|header|nav|footer)$");
+    private static final Pattern BUSY = Pattern.compile("^\\S+ing\\b.*(…|\\.\\.\\.)(\\s+\\w+)?$");
+
+    /**
+     * Elements that only look right: on every page ({@code tag=body}: a loaded check would pass anywhere), caught
+     * in the middle of an action ("Signing in… button"), or a password field in a page other than the sign-in page.
+     */
+    static java.util.Optional<String> stateWarning(Path file, String name, List<String> locators) {
+        if (locators.stream().allMatch(l -> PAGE_WIDE.matcher(l.trim()).matches()) && !locators.isEmpty() && !placeholder(file)) {
+            return java.util.Optional.of("found on every page, so it can't show which page is open; if it comes first,"
+                    + " --code's isLoaded() checks it: put the page's own heading first or delete it");
+        }
+        if (BUSY.matcher(name).matches()) {
+            return java.util.Optional.of("looks like a control caught in the middle of an action; it changes back"
+                    + " in a moment, so delete it");
+        }
+        String signIn = ObjectRepository.fileName(com.accelerator.config.ConfigManager.get("auth.page", "Login")) + ".yaml";
+        boolean password = locators.stream().anyMatch(l -> l.contains("type='password'") || l.contains("type=\"password\"")
+                || l.contains("type=password"));
+        String fileName = file.getFileName().toString();
+        if (password && !fileName.equals(signIn) && !fileName.equals("login.yaml")) {
+            return java.util.Optional.of("a password field: if the app showed its sign-in form here, move the form's"
+                    + " elements to " + signIn + " (auth.page)");
+        }
+        return java.util.Optional.empty();
+    }
+
+    private static boolean placeholder(Path file) {
+        try {
+            return Files.readAllLines(file).stream().anyMatch(l -> l.startsWith("# placeholder:"));
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     /** The first locator's exact text, if it holds a record number. */

@@ -231,8 +231,12 @@ public final class CodeGenerator {
                 }
             }
             String[] split = kind(e.getKey());
-            elements.add(new Element(e.getKey(), split[0], Kind.valueOf(split[1]), List.copyOf(placeholders), locators,
-                    fingerprints.getOrDefault(e.getKey(), Map.of())));
+            Map<String, String> attrs = fingerprints.getOrDefault(e.getKey(), Map.of());
+            Kind kind = Kind.valueOf(split[1]);
+            if (kind == Kind.FIELD) {
+                kind = byTag(attrs.getOrDefault("tag", tagOf(locators.get(0))), attrs);
+            }
+            elements.add(new Element(e.getKey(), split[0], kind, List.copyOf(placeholders), locators, attrs));
         }
         return new Page(pageName, fileName, root == null ? null : (String) root.get("url"), elements);
     }
@@ -288,6 +292,30 @@ public final class CodeGenerator {
             }
         }
         return new String[]{name, "FIELD"};
+    }
+
+    private static final Pattern TAG_ONLY = Pattern.compile("^(?:tag=|css=)?([a-zA-Z][a-zA-Z0-9]*)$");
+
+    /** The tag a locator names on its own ({@code tag=body}, {@code css=main}), or "". */
+    static String tagOf(String locator) {
+        Matcher m = TAG_ONLY.matcher(locator.trim());
+        return m.matches() ? m.group(1).toLowerCase(Locale.ROOT) : "";
+    }
+
+    /**
+     * A name without a kind word ("Page body"): a field when its tag takes input or the tag is unknown,
+     * a dropdown for select, otherwise text to read.
+     */
+    static Kind byTag(String tag, Map<String, String> attrs) {
+        String role = attrs.getOrDefault("role", "");
+        if (attrs.containsKey("contenteditable") || role.matches("textbox|searchbox|combobox|spinbutton")) {
+            return Kind.FIELD;
+        }
+        return switch (tag == null ? "" : tag) {
+            case "", "input", "textarea" -> Kind.FIELD;
+            case "select" -> Kind.SELECT;
+            default -> Kind.READ;
+        };
     }
 
     /** One class with everything ({@code --single-file}). */
@@ -504,18 +532,31 @@ public final class CodeGenerator {
      * placeholders don't count.
      */
     static Element anchor(Page page) {
-        for (Element e : page.elements()) {
-            if (!e.placeholders().isEmpty() || e.locators().isEmpty() || e.kind() == Kind.CHECK || e.kind() == Kind.RADIO
-                    || e.name().toLowerCase(Locale.ROOT).matches(".*\\b(message|error|results|toast|preview)$")) {
-                continue;
-            }
-            String first = e.locators().get(0);
-            boolean positional = first.contains("nth-of-type") || first.contains("nth-child");
-            if (!positional && !recordText(first)) {
-                return e;
-            }
+        List<Element> stable = page.elements().stream().filter(CodeGenerator::stableAnchor).toList();
+        // the page's own h1 first: header links, the menu and <body> are on every page, also on a sign-in screen
+        return stable.stream().filter(CodeGenerator::isH1).findFirst()
+                .or(() -> stable.stream().filter(e -> !pageWide(e)).findFirst())
+                .or(() -> stable.stream().findFirst())
+                .orElse(null);
+    }
+
+    private static boolean stableAnchor(Element e) {
+        if (!e.placeholders().isEmpty() || e.locators().isEmpty() || e.kind() == Kind.CHECK || e.kind() == Kind.RADIO
+                || e.name().toLowerCase(Locale.ROOT).matches(".*\\b(message|error|results|toast|preview)$")) {
+            return false;
         }
-        return null;
+        String first = e.locators().get(0);
+        return !first.contains("nth-of-type") && !first.contains("nth-child") && !recordText(first);
+    }
+
+    /** The element is an h1: by its fingerprint's tag, or a locator that names h1. */
+    static boolean isH1(Element e) {
+        return e.attr("tag").equals("h1") || e.locators().stream().anyMatch(l -> l.matches("(?i).*(//h1\\b|(^css=|[\\s>])h1\\b).*"));
+    }
+
+    /** Found on every page, so it can't tell which page is open: {@code tag=body}, {@code css=main}. */
+    static boolean pageWide(Element e) {
+        return e.locators().stream().allMatch(l -> tagOf(l).matches("html|body|main|header|nav|footer"));
     }
 
     /** A text locator whose text has a record number (Order 17, EC-2026-00002) or a count stuck to a word (New13). */

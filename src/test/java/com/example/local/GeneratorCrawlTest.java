@@ -347,6 +347,54 @@ public class GeneratorCrawlTest {
         }
     }
 
+    @Test
+    public void watchPutsTheSignInFormInLoginYamlAndScansThePageOnceSignedIn() throws Exception {
+        Path out = Files.createTempDirectory("watch");
+        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        com.accelerator.driver.DriverManager.start();
+        try {
+            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/signin.html");
+            com.accelerator.core.Waits.pageReady();
+            Watcher w = Watcher.start(d, "--url", "/signin.html", "--name", "Dashboard", "--out", out.toString());
+            String first = String.valueOf(w.step());
+            Assert.assertTrue(first.contains("sign-in form at /signin.html -> login.yaml"), first);
+            String login = Files.readString(out.resolve("login.yaml"));
+            Assert.assertTrue(login.contains("Email:") && login.contains("Password:") && login.contains("Sign in button:"), login);
+            Assert.assertNull(w.step(), "still the sign-in form: nothing else is scanned");
+            Assert.assertEquals(files(out), List.of("login.yaml"));
+
+            d.findElement(By.id("login-email")).sendKeys("dana@example.org");
+            d.findElement(By.id("login-password")).sendKeys("not-a-real-password");
+            d.findElement(By.cssSelector("button[type=submit]")).click();
+            Assert.assertNull(w.step(), "'Signing in…' on the form: still nothing");
+            new org.openqa.selenium.support.ui.WebDriverWait(d, java.time.Duration.ofSeconds(10))
+                    .until(x -> !x.findElements(By.xpath("//h1[normalize-space()='Dashboard']")).isEmpty());
+
+            String page = String.valueOf(w.step());
+            Assert.assertTrue(page.contains("/signin.html -> Dashboard"), "the same address, now the page itself: " + page);
+            String yaml = Files.readString(out.resolve("dashboard.yaml"));
+            Assert.assertTrue(yaml.contains("Dashboard heading:") && yaml.contains("Sign out button:"), yaml);
+            Assert.assertFalse(yaml.contains("Password") || yaml.contains("Signing"), yaml);
+            Assert.assertFalse(Files.readString(out.resolve("login.yaml")).contains("Signing"));
+            w.finish();
+        } finally {
+            com.accelerator.driver.DriverManager.quit();
+        }
+    }
+
+    @Test
+    public void busyControlsAreSkippedAndAPlaceholderFileIsReplaced() throws Exception {
+        Path out = Files.createTempDirectory("busy");
+        Files.writeString(out.resolve("busy.yaml"), "# placeholder: the first scan replaces this file\nurl: /\nelements:\n  Page body: tag=body\n");
+        int exit = (int) invoke("--url", "/busy.html", "--name", "Busy", "--out", out.toString(), "-Dhealing.store.update=false");
+        Assert.assertEquals(exit, 0, "a placeholder file is not 'already exists'");
+        String yaml = Files.readString(out.resolve("busy.yaml"));
+        Assert.assertFalse(yaml.contains("Page body") || yaml.contains("placeholder"), "replaced, not merged: " + yaml);
+        Assert.assertTrue(yaml.contains("Save button:") && yaml.contains("Read more"), "ordinary controls stay: " + yaml);
+        Assert.assertFalse(yaml.contains("Saving") || yaml.contains("Uploading") || yaml.contains("Loading"), yaml);
+    }
+
     private static List<String> files(Path dir) throws Exception {
         try (Stream<Path> s = Files.list(dir)) {
             return s.map(p -> p.getFileName().toString()).sorted().toList();

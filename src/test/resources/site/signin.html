@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Desk</title></head>
+<body>
+<!-- Like many apps: the sign-in form is shown in place of the page, at the same address -->
+<header><a href="/signin.html" aria-label="Desk, home">Desk</a></header>
+<main id="view">
+  <h1 id="login-title">Sign in</h1>
+  <form id="login">
+    <label for="login-email">Email</label>
+    <input id="login-email" type="email">
+    <label for="login-password">Password</label>
+    <input id="login-password" type="password">
+    <button type="submit" class="btn">Sign in</button>
+  </form>
+</main>
+<script>
+  document.getElementById('login').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const b = ev.target.querySelector('button');
+    b.textContent = 'Signing in…';
+    b.disabled = true;
+    setTimeout(() => {
+      document.getElementById('view').innerHTML =
+        '<h1>Dashboard</h1><button type="button" class="small">Sign out</button><a href="/signin.html#help">Help</a>';
+    }, 2500);
+  });
+</script>
+</body>
+</html>

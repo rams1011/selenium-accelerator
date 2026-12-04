@@ -142,6 +142,8 @@ td.wrap code, .tbl.prose td code { white-space: normal; overflow-wrap: anywhere;
 .steps > li > div { min-width: 0; }
 .steps > li b { font-family: var(--f-display); font-weight: 600; }
 
+.more { margin: 10px 0; }
+.more > summary { cursor: pointer; font-weight: 600; color: var(--accent, inherit); }
 .faq details { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 10px 14px; margin: 8px 0; }
 .faq summary { cursor: pointer; font-weight: 600; }
 .faq summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -352,6 +354,87 @@ mvn install -DskipTests</code></pre></div></li>
       <tr><td><code>window.width</code> / <code>window.height</code></td><td>1920 &#xD7; 1080</td><td>Browser window size.</td></tr>
     </tbody>
   </table></div>
+  <details class="more">
+    <summary>Every other setting</summary>
+    <p>All defaults are in <code>config/accelerator-defaults.properties</code> inside the jar, with a comment on each.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Key</th><th>Default</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr class="grp"><td colspan="3">Browser and Grid</td></tr>
+      <tr><td><code>browser.version</code></td><td>empty</td><td>Exact browser version to ask the Grid for.</td></tr>
+      <tr><td><code>grid.skip.status.check</code></td><td>false</td><td>For cloud hubs that don't answer <code>/status</code> like a Grid.</td></tr>
+      <tr><td><code>cap.*</code></td><td>&#x2014;</td><td>Any capability, e.g. <code>cap.bstack:options.os=Windows</code>.</td></tr>
+      <tr><td><code>mobile.emulation</code></td><td>empty</td><td>Chrome/Edge device: <code>Pixel 7</code> or <code>390x844@3</code>.</td></tr>
+      <tr><td><code>mobile.user.agent</code></td><td>empty</td><td>User agent to send while emulating a device.</td></tr>
+      <tr><td><code>downloads.dir</code></td><td><code>target/downloads</code></td><td>One folder per browser under it.</td></tr>
+      <tr><td><code>timeout.download</code></td><td><code>30</code></td><td>Seconds <code>Downloads.waitFor</code> waits.</td></tr>
+      <tr class="grp"><td colspan="3">Waiting</td></tr>
+      <tr><td><code>wait.polling.ms</code></td><td><code>250</code></td><td>How often waits check again.</td></tr>
+      <tr><td><code>wait.dom.quiet.ms</code></td><td><code>300</code></td><td>How long the page must stop changing before it counts as ready.</td></tr>
+      <tr><td><code>wait.app.idle</code></td><td><code>true</code></td><td>Wait while requests are in flight before every action.</td></tr>
+      <tr><td><code>wait.app.idle.timeout</code></td><td><code>10</code></td><td>Then go ahead anyway after this many seconds.</td></tr>
+      <tr><td><code>wait.ignore.urls</code></td><td>empty</td><td>Url fragments of requests to ignore (long polling, analytics).</td></tr>
+      <tr><td><code>page.tracker</code></td><td><code>true</code></td><td>The in-page script behind the waits, browser errors and replay.</td></tr>
+      <tr class="grp"><td colspan="3">Browser errors and replay</td></tr>
+      <tr><td><code>browser.errors.fail</code></td><td><code>false</code></td><td>Fail a passing test on browser errors.</td></tr>
+      <tr><td><code>browser.errors.fail.on</code></td><td><code>exception,rejection,http</code></td><td>Kinds that fail it; also <code>console</code>, <code>resource</code>.</td></tr>
+      <tr><td><code>browser.errors.http.from</code></td><td><code>500</code></td><td>Status from which a response is an error.</td></tr>
+      <tr><td><code>browser.errors.ignore</code></td><td>empty</td><td>Texts to ignore, comma-separated.</td></tr>
+      <tr><td><code>replay</code></td><td><code>on-failure</code></td><td><code>always</code> or <code>off</code>.</td></tr>
+      <tr><td><code>replay.max.frames</code></td><td><code>300</code></td><td>Frames kept per test.</td></tr>
+      <tr><td><code>replay.quality</code></td><td><code>40</code></td><td>JPEG quality of the frames.</td></tr>
+      <tr class="grp"><td colspan="3">Self-healing</td></tr>
+      <tr><td><code>healing.fingerprint</code></td><td><code>true</code></td><td>Find elements by fingerprint when every locator fails.</td></tr>
+      <tr><td><code>healing.store</code></td><td><code>src/test/resources/fingerprints</code></td><td>Where fingerprints are kept; commit them.</td></tr>
+      <tr><td><code>healing.store.update</code></td><td><code>true</code></td><td>Write new fingerprints after a run; <code>false</code> in CI.</td></tr>
+      <tr><td><code>healing.threshold</code></td><td><code>0.6</code></td><td>Lowest match score accepted.</td></tr>
+      <tr><td><code>healing.margin</code></td><td><code>0.1</code></td><td>Lead needed over the runner-up.</td></tr>
+      <tr class="grp"><td colspan="3">Secrets</td></tr>
+      <tr><td><code>secrets.providers</code></td><td><code>config,file</code></td><td>Where <code>${secret:...}</code> looks, in order; add <code>vault</code>.</td></tr>
+      <tr><td><code>secrets.dir</code></td><td>empty</td><td>One file per secret (Docker or Kubernetes mount).</td></tr>
+      <tr><td><code>vault.url</code></td><td>empty</td><td>HashiCorp Vault (KV v2).</td></tr>
+      <tr><td><code>vault.mount / vault.path</code></td><td><code>secret</code> / empty</td><td>Where the secrets are.</td></tr>
+      <tr><td><code>vault.namespace</code></td><td>empty</td><td>Vault Enterprise namespace.</td></tr>
+      <tr><td><code>vault.token</code></td><td>&#x2014;</td><td>From <code>VAULT_TOKEN</code> or <code>UI_VAULT_TOKEN</code>.</td></tr>
+      <tr><td><code>report.mask.keys</code></td><td>password, token, otp &#x2026;</td><td>Names containing these words are masked in reports and logs.</td></tr>
+      <tr class="grp"><td colspan="3">Sign-in</td></tr>
+      <tr><td><code>users.&lt;alias&gt;.username</code></td><td>&#x2014;</td><td>Config; <code>.password</code> and <code>.totp</code> come from secrets.</td></tr>
+      <tr><td><code>auth.strategy</code></td><td>empty</td><td>Your own <code>SignInStrategy</code> class.</td></tr>
+      <tr><td><code>auth.page</code></td><td><code>Login</code></td><td>Page file with the sign-in form.</td></tr>
+      <tr><td><code>auth.username / auth.password / auth.submit</code></td><td><code>Username</code> / <code>Password</code> / <code>Sign in button</code></td><td>Element names in that page.</td></tr>
+      <tr><td><code>auth.next / auth.otp</code></td><td>empty</td><td>&quot;Next&quot; button and one-time code field of an identity provider.</td></tr>
+      <tr><td><code>auth.signed.in</code></td><td>empty</td><td>Element that proves the sign-in worked.</td></tr>
+      <tr><td><code>auth.session.reuse</code></td><td><code>true</code></td><td>Sign in once per user, then copy the session into later browsers.</td></tr>
+      <tr class="grp"><td colspan="3">Test data and API</td></tr>
+      <tr><td><code>api.base.url</code></td><td><code>base.url</code></td><td>Root for <code>ApiClient</code> and the API steps.</td></tr>
+      <tr><td><code>api.token</code></td><td>&#x2014;</td><td>Secret sent as a bearer token.</td></tr>
+      <tr><td><code>api.header.&lt;name&gt;</code></td><td>&#x2014;</td><td>Extra header on every API call.</td></tr>
+      <tr><td><code>api.timeout.seconds</code></td><td><code>30</code></td><td>Request timeout.</td></tr>
+      <tr><td><code>cleanup.fail.test</code></td><td><code>false</code></td><td>A failing cleanup action fails the test.</td></tr>
+      <tr><td><code>run.id</code></td><td>time + 4 letters</td><td><code>${run.id}</code>; set it to the CI build number.</td></tr>
+      <tr><td><code>date.format / date.locale</code></td><td><code>dd/MM/yyyy</code> / <code>en</code></td><td>Typing dates into text date fields; calendar language.</td></tr>
+      <tr><td><code>fake.locale / fake.seed</code></td><td><code>en</code> / empty</td><td>Fake data language; a seed makes it repeatable.</td></tr>
+      <tr class="grp"><td colspan="3">Email and SMS</td></tr>
+      <tr><td><code>mail.provider</code></td><td>empty</td><td><code>mailpit</code>, <code>graph</code> or <code>imap</code>.</td></tr>
+      <tr><td><code>mail.address</code></td><td><code>test+{id}@example.org</code></td><td>Pattern for new addresses.</td></tr>
+      <tr><td><code>mail.mailpit.url</code></td><td><code>http://localhost:8025</code></td><td></td></tr>
+      <tr><td><code>mail.timeout / mail.poll.seconds</code></td><td><code>60</code> / <code>2</code></td><td>How long and how often to look.</td></tr>
+      <tr><td><code>mail.lookback.seconds</code></td><td><code>300</code></td><td>Only newer messages count.</td></tr>
+      <tr><td><code>mail.imap.* / mail.graph.*</code></td><td>&#x2014;</td><td>Host, port, ssl, folder; Graph login and API urls.</td></tr>
+      <tr><td><code>message.code.pattern</code></td><td>six digits</td><td>How a one-time code is found.</td></tr>
+      <tr class="grp"><td colspan="3">Reporting</td></tr>
+      <tr><td><code>quarantine.tests</code></td><td>empty</td><td><code>Class#method</code> or <code>Class</code>, comma-separated.</td></tr>
+      <tr><td><code>notify.webhook.url</code></td><td>empty</td><td>Slack or Teams webhook (a secret).</td></tr>
+      <tr><td><code>notify.on</code></td><td><code>failure</code></td><td><code>always</code> for every run.</td></tr>
+      <tr><td><code>notify.format / notify.title</code></td><td>empty</td><td>Message format (<code>slack</code>, <code>teams</code>) and title.</td></tr>
+      <tr><td><code>report.url</code></td><td>empty</td><td>Link to the report, e.g. the CI build page.</td></tr>
+      <tr><td><code>summary.dir</code></td><td><code>target</code></td><td>Where the run summary is written.</td></tr>
+      <tr class="grp"><td colspan="3">Page generator</td></tr>
+      <tr><td><code>generator.data.values</code></td><td>empty</td><td>Known data values (people, customers), separated by <code>;</code> or <code>,</code>.</td></tr>
+      <tr><td><code>generator.data.file</code></td><td><code>src/test/resources/generator/data-values.txt</code></td><td>The same, one per line.</td></tr>
+    </tbody>
+  </table></div>
+  </details>
   <div class="callout warn">Keep real passwords out of property files. Use <code>${env:APP_PASSWORD}</code> in a feature, or set <code>UI_APP_PASSWORD</code> from a CI secret and read <code>app.password</code>.</div>
 </section>
 
@@ -380,6 +463,8 @@ mvn install -DskipTests</code></pre></div></li>
       <tr><td><code>css=</code> <code>xpath=</code></td><td><code>css=.btn-primary</code></td><td>CSS or XPath.</td></tr>
       <tr><td><code>link=</code> <code>partialLink=</code></td><td><code>link=Sign out</code></td><td>Links by their text.</td></tr>
       <tr><td><code>text=</code> <code>contains=</code></td><td><code>text=Login</code></td><td>The deepest element with exactly, or containing, that visible text.</td></tr>
+      <tr><td><code>shadow=</code></td><td><code>shadow=app-shell &gt;&gt; user-menu &gt;&gt; button</code></td><td>Inside shadow DOM: each part is CSS, every part but the last a shadow host.</td></tr>
+      <tr><td><code>${name}</code> in any format</td><td><code>text=${record}</code></td><td>Filled in when the element is used: a scenario variable, or <code>element("Name", "record", value)</code>.</td></tr>
       <tr><td>bare value</td><td><code>//button[1]</code> &#xB7; <code>#main</code></td><td>Starts with <code>/</code> &#x2192; XPath, otherwise CSS.</td></tr>
     </tbody>
   </table></div>
@@ -599,6 +684,8 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
     <li><b>Data stays out of names and locators.</b> Amounts (<code>&#x20B9;12,500</code>), dates, times, phone numbers, ages (<code>10d late</code>) and percentages are cut from names (<code>Add a note for Priya Nair</code> becomes <code>Add a note for</code>) and locators holding them are dropped.</li>
     <li><b>Known values</b>: people, customers or products from your seed data are listed in <code>generator.data.values</code> (config, separated by <code>;</code> or <code>,</code>) or in <code>src/test/resources/generator/data-values.txt</code> (one per line, <code>#</code> for comments; <code>generator.data.file</code> names another file). The generator never names an element after them.</li>
     <li><b>Two records tell data apart.</b> In <code>--watch</code> and <code>--crawl</code>, the second record of a page (<code>/people/2</code> after <code>/people/1</code>) is compared with the page file: an element found by its place but showing other text (the person's name in the heading) is renamed (<code>Page heading</code>, or <code>Record</code> in place of the value), its text locators are dropped, and both texts count as known values for the rest of the run. The crawl report lists these, and names still holding data, under <b>Looks like data</b>.</li>
+    <li><b>Controls in the middle of an action are skipped</b>: a button showing <code>Signing in&#x2026;</code> or <code>Saving...</code> while disabled, or inside <code>aria-busy</code>, changes back in a moment.</li>
+    <li><b>Sample files are replaced.</b> A page file with a <code># placeholder:</code> line, such as the project template's <code>home.yaml</code>, is replaced by the first scan of its page instead of being merged into.</li>
     <li>At most 150 elements are written (<code>--max</code> changes it).</li>
   </ul>
 
@@ -925,6 +1012,7 @@ Explored: 9 click(s), 3 new page(s) found by clicking, 5 element(s) added from t
       <tr><td class="wrap">Open a form, dialog or tab on the same page, for example "Add expense" or "Edit" on a claim</td><td class="wrap">Notices the new fields and, once they are still there half a second later, adds what is new to the page's file by itself: <code>new fields on /claims/...: 13 element(s) added</code>. An edit form that reuses the add form's fields only adds what differs (its heading, its "Save" button). If a dialog is open, only the dialog is scanned. <code>--no-auto-capture</code> turns this off.</td></tr>
       <tr><td class="wrap">Save something, for example "Save profile"</td><td class="wrap">A status, alert or toast message that appears afterwards ("Profile saved.") is added by itself once it is still there half a second later: <code>message on /admin/people/...: 1 element(s) added</code>. Messages are told apart by their role and class, not their text, so a second save adds nothing.</td></tr>
       <tr><td class="wrap">Something without new fields (an expanded section, a panel of text): click <b>Capture</b> (bottom right of the page), press <b>Alt+Shift+C</b>, or type <code>c</code> and Enter in the console</td><td class="wrap">Adds what is new on screen to the current page's file. The Capture button itself is never part of a page file.</td></tr>
+      <tr><td class="wrap">The app shows its sign-in form in place of the page you opened (same address)</td><td class="wrap">Saves the form in <code>login.yaml</code> once (<code>sign-in form at /trips -&gt; login.yaml</code>) and scans nothing else while it is shown. Once you have signed in, the page behind it is scanned as usual. Set <code>auth.page=Login</code> and the <code>auth.*</code> names so tests can sign in with <code>Auth.signInAs</code>.</td></tr>
       <tr><td class="wrap">Sign in on another site (an identity provider), or open a sign-out or download address</td><td class="wrap">Not scanned; the console says so once.</td></tr>
       <tr><td class="wrap">Open a link in a new tab</td><td class="wrap">Follows the new tab; when you close it, goes back to the one left.</td></tr>
       <tr><td class="wrap">Open a page that already has a file</td><td class="wrap">Merges: only new elements are added and your edits are kept. <code>--force</code> rewrites the files instead.</td></tr>
@@ -1117,7 +1205,7 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td><code>setValue("2026-12-01")</code></td><td>Date, time and range inputs. React, Vue and Angular see the change.</td></tr>
       <tr><td><code>check()</code> &#xB7; <code>uncheck()</code></td><td>Clicks only if the box is not already in that state.</td></tr>
       <tr><td><code>uploadFile(path)</code> &#xB7; <code>pressKey(Keys.ENTER)</code> &#xB7; <code>scrollIntoView()</code></td><td>Uploads also work on the Grid.</td></tr>
-      <tr><td><code>getText()</code> &#xB7; <code>getValue()</code> &#xB7; <code>getAttribute(a)</code></td><td>Reads.</td></tr>
+      <tr><td><code>getText()</code> &#xB7; <code>getValue()</code> &#xB7; <code>getAttribute(a)</code> &#xB7; <code>selectedText()</code></td><td>Reads; <code>selectedText()</code> is the chosen option of a <code>&lt;select&gt;</code>.</td></tr>
       <tr><td><code>isDisplayed()</code> &#xB7; <code>isDisplayed(seconds)</code> &#xB7; <code>isEnabled()</code> &#xB7; <code>isSelected()</code></td><td>State checks that don't throw.</td></tr>
       <tr><td><code>waitUntilInvisible()</code> &#xB7; <code>findAll()</code> &#xB7; <code>element()</code></td><td>Spinners, lists, and the raw <code>WebElement</code>.</td></tr>
     </tbody>
@@ -1289,6 +1377,49 @@ SmartElement billingTab = element("Billing tab");</code></pre>
     }
 }</code></pre>
   <p>You can still declare locators in code with <code>SmartElement.of("Login button", By.cssSelector("button[type='submit']"), By.xpath("//button[contains(.,'Login')]"))</code>, where the extra <code>By</code> values are the fallbacks. Outside a page class, use <code>ObjectRepository.element("Login", "Username", Map.of())</code>.</p>
+
+  <h3 id="generated-po">Let the generator write the page object</h3>
+  <p><code>.\generate-page.ps1 --code pages\admin-people-details.yaml --package com.traveldesk.ui.pages</code> writes two classes. The base is rewritten on every run, so it follows the page file; your class is written once and is yours.</p>
+<pre><code><span class="c">// AdminPeopleDetailsPageBase: generated, don't edit</span>
+public abstract class AdminPeopleDetailsPageBase extends BasePage {
+    protected final SmartElement department = element("Department");
+    protected final SmartElement saveStatusMessage = element("Save status message");
+    &#x2026;
+    public AdminPeopleDetailsPage open(String id) { return openPath("/admin/people/" + id); }
+    public AdminPeopleDetailsPage enterDepartment(String value) { department.type(value); return self(); }
+    public String departmentValue() { return department.getValue(); }
+    public String saveStatusText() { return saveStatusMessage.getText(); }
+    public AdminPeoplePage clickBackToHrmProfiles() { backToHrmProfilesLink.click(); return new AdminPeoplePage().whenLoaded(); }
+}
+
+<span class="c">// AdminPeopleDetailsPage: yours</span>
+public class AdminPeopleDetailsPage extends AdminPeopleDetailsPageBase {
+    public AdminPeopleDetailsPage saveProfile() {
+        clickSaveProfile();
+        Verify.contains("Save confirmation", this::saveStatusText, "Profile saved.");
+        return this;
+    }
+}</code></pre>
+  <ul>
+    <li>Methods follow the element's kind: <code>enterX</code> / <code>xValue()</code> for fields, <code>selectX</code> / <code>xValue()</code> for dropdowns, <code>setX(boolean)</code> / <code>isX()</code> for checkboxes, <code>enterX(LocalDate)</code> for dates, <code>uploadX(Path)</code> for files, <code>clickX()</code>, <code>xText()</code> for headings and messages, and table helpers.</li>
+    <li>A link to a page that has a page object returns it, already loaded. Elements with <code>${...}</code> become methods that take the value.</li>
+    <li><code>isLoaded()</code> / <code>waitUntilLoaded()</code> wait for the page's own <code>h1</code>, or else the first stable element that isn't on every page (not <code>body</code>, <code>main</code>, header or nav), so a sign-in screen or another page never counts as loaded; <code>open()</code> runs them. <code>common()</code> gives the header and menu from <code>common.yaml</code>.</li>
+    <li><code>--single-file</code> writes one class instead of two; <code>--test</code> also writes a TestNG test that opens the page, and <code>--feature</code> a Cucumber feature.</li>
+  </ul>
+
+  <h3>BasePage methods</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Method</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>open()</code> &#xB7; <code>openPath("/orders/17")</code></td><td>Opens the page file's url, or another path of the same page, then waits until loaded.</td></tr>
+      <tr><td><code>whenLoaded()</code></td><td>Waits for a page you reached by clicking, and returns it: <code>new OrderPage().whenLoaded()</code>.</td></tr>
+      <tr><td><code>onOpened()</code></td><td>Override to run something every time the page is opened (dismiss a banner, pick a tab).</td></tr>
+      <tr><td><code>element(name, "key", value, &#x2026;)</code></td><td>An element from the page file, with <code>${key}</code> filled in.</td></tr>
+      <tr><td><code>fillFrom(row)</code></td><td>Fills a whole form from a record, map or data row.</td></tr>
+      <tr><td><code>title()</code> &#xB7; <code>currentUrl()</code> &#xB7; <code>refresh()</code> &#xB7; <code>refreshUntilVisible(el)</code></td><td></td></tr>
+      <tr><td><code>switchToFrame(nameOrId)</code> &#xB7; <code>switchToDefaultContent()</code> &#xB7; <code>switchToNewWindow()</code> &#xB7; <code>acceptAlert()</code></td><td>Frames, windows and alerts.</td></tr>
+    </tbody>
+  </table></div>
 
   <h3>Test</h3>
 <pre><code>@Feature("Login")
@@ -1676,7 +1807,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
 <pre><code>mvn archetype:generate -DarchetypeGroupId=com.accelerator -DarchetypeArtifactId=selenium-accelerator-archetype \
     -DarchetypeVersion=1.0.0-SNAPSHOT -DgroupId=com.acme -DartifactId=acme-ui-tests \
     -Dpackage=com.acme.ui -DbaseUrl=https://qa.acme.example</code></pre>
-  <p>The project builds and its sample tests pass straight away. It has the pom with both run modes (<code>mvn test</code> for features, <code>mvn test -Ptestng</code> for page objects), a sample page file, feature, page object and test, a test that checks every page file, the generator scripts for Windows and macOS/Linux, the page file schema, a GitHub workflow and a README. (Install it once with <code>mvn install</code> in the accelerator's <code>archetype</code> folder, or from your Maven repository once it is published.)</p>
+  <p>The project builds and its sample tests pass straight away. It has the pom with both run modes (<code>mvn test</code> for features, <code>mvn test -Ptestng</code> for page objects), a sample page file and feature, a sample page object as the generator writes it (<code>HomePageBase</code>, rewritten by <code>--code</code>, and <code>HomePage</code> for your own methods) with its test, a test that checks every page file, a <code>generator/data-values.txt</code> for the test data the generator keeps out of element names, the generator scripts for Windows and macOS/Linux, the page file schema, a GitHub workflow and a README. (Install it once with <code>mvn install</code> in the accelerator's <code>archetype</code> folder, or from your Maven repository once it is published.)</p>
 
   <h3 id="record">Record a scenario</h3>
 <pre><code>.\generate-page.ps1 --record --url /login --name "Raise a request"</code></pre>
@@ -1705,7 +1836,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>--code src\test\resources\pages --feature</code></td><td>Every page file, plus a feature skeleton per page with the steps filled in and <code>&lt;values&gt;</code> to replace. Your own classes and features are kept unless <code>--force</code>; <code>--single-file</code> writes one class per page as before. The feature has two scenarios: the page shows its headings, and its form is filled in (every field, dropdown, checkbox, a radio, dates with <code>I set the value</code>) and sent with its Save, Submit or similar button.</td></tr>
       <tr><td><code>--code src\test\resources\pages --test</code></td><td>Also a TestNG class per page, <code>&lt;Page&gt;Test</code> in the <code>.tests</code> package next to <code>.pages</code> (<code>--test-package</code> to choose), written once: it opens the page, checks it loaded and that its headings say what they said when the page was scanned, and shows how to fill in the form.</td></tr>
       <tr><td>What else <code>--code</code> writes</td><td>A link returns the page it opens (<code>clickBackToHrmProfiles()</code> returns <code>AdminPeoplePage</code>, which waits until it has loaded), worked out from the link's address in the fingerprints and the other page files' urls. <code>pages/common.yaml</code> becomes <code>CommonPage</code>, and every page gets <code>common()</code> for the header and menu. Elements with <code>${...}</code> get their action too: <code>clickRemoveItem(String item)</code>. Date inputs take a <code>LocalDate</code> (or <code>"2026-12-31"</code>), file inputs <code>uploadX(Path)</code>, tables <code>xTable()</code> (a <code>WebTable</code>: rows and cells by column header) and messages <code>isXDisplayed()</code>.</td></tr>
-      <tr><td><code>--validate</code></td><td>Checks every page file: YAML errors, duplicate names, misspelled prefixes (<code>ccs=</code>), invalid XPath, unclosed <code>${</code>, two names for one locator, clashes with common.yaml, and (as a warning) text locators with a record number in them, such as <code>text=ClientVisit EC-2026-00002</code>, which only find that one record. Exit code 1 on errors. In a test: <code>PageFileValidator.assertValid(Path.of("src/test/resources/pages"))</code>.</td></tr>
+      <tr><td><code>--validate</code></td><td>Checks every page file: YAML errors, duplicate names, misspelled prefixes (<code>ccs=</code>), invalid XPath, unclosed <code>${</code>, two names for one locator, clashes with common.yaml, and (as a warning) text locators with a record number in them, such as <code>text=ClientVisit EC-2026-00002</code>, which only find that one record. Also warned: an element found on every page (<code>tag=body</code>), a control caught mid-action (<code>Signing in&#x2026; button</code>), and a password field in a page file other than <code>login.yaml</code> or <code>auth.page</code>. Exit code 1 on errors. In a test: <code>PageFileValidator.assertValid(Path.of("src/test/resources/pages"))</code>.</td></tr>
     </tbody>
   </table></div>
   <p>Generated page files start with <code># yaml-language-server: $schema=...</code>: with the YAML extension in VS Code, or in IntelliJ, you get autocomplete and checks for locator formats while editing.</p>
@@ -1784,7 +1915,7 @@ auth.signed.in=Header &gt; Sign out button   <span class="c"># proves the sign-i
 <span class="c"># CI secrets: UI_USERS_ADMIN_PASSWORD, and UI_USERS_ADMIN_TOTP for an MFA account</span></code></pre>
 <pre><code>Auth.signInAs("admin");                       <span class="c">// TestNG</span>
 <span class="k">Given</span> I sign in as user "admin"                <span class="c"># Cucumber</span></code></pre>
-  <p>The first call signs in through the form; identity-provider screens (user name, then password, then a one-time code) work with <code>auth.next</code> and <code>auth.otp</code>, and TOTP codes are generated from the account's key. The session (cookies, localStorage, sessionStorage) is then copied into every later browser for that user, so a run of 300 tests signs in once per user. If the copied session is not accepted, it signs in again. For anything else, implement <code>SignInStrategy</code> and set <code>auth.strategy</code>.</p>
+  <p>The first call signs in through the form; identity-provider screens (user name, then password, then a one-time code) work with <code>auth.next</code> and <code>auth.otp</code>, and TOTP codes are generated from the account's key (<code>Totp.code(secret)</code> in your own code). The session (cookies, localStorage, sessionStorage) is then copied into every later browser for that user, so a run of 300 tests signs in once per user. If the copied session is not accepted, it signs in again. For anything else, implement <code>SignInStrategy</code> and set <code>auth.strategy</code>.</p>
 
   <h3 id="lifecycle">Test data: create through the API, clean up after</h3>
 <pre><code>ApiClient api = ApiClient.create();                         <span class="c">// api.base.url, api.token secret</span>

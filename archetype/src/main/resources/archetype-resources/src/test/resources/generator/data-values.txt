@@ -1,0 +1,8 @@
+# Test data the page generator must never use as an element name or put in a locator:
+# the people, customers, products ... in your seed data, one per line. Lines starting with # are ignored.
+# An element in a list whose text holds one becomes ${name}, e.g. "Name link: //a[contains(., '${name}')]".
+# Record numbers (TR-2026-00017, UUIDs), e-mail addresses, amounts, dates and ages are recognised without a list.
+# The generator also learns values by itself when --watch or --crawl opens two records of the same page.
+#
+# Priya Nair
+# Acme Industries

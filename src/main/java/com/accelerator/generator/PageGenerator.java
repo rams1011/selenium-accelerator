@@ -230,7 +230,7 @@ public final class PageGenerator {
         }
 
         Path file = o.name == null ? null : o.outDir.resolve(ObjectRepository.fileName(o.name) + ".yaml");
-        if (file != null && !multiPage && !o.watch && Files.exists(file) && !o.merge && !o.force && !o.print) {
+        if (file != null && !multiPage && !o.watch && Files.exists(file) && !placeholder(file) && !o.merge && !o.force && !o.print) {
             throw new IllegalArgumentException(file + " already exists. Use --merge to add new elements or --force to overwrite.");
         }
 
@@ -287,6 +287,19 @@ public final class PageGenerator {
         }
     }
 
+    /** Marks a sample page file (the project template's home.yaml) that the first scan of its page replaces. */
+    static final String PLACEHOLDER = "# placeholder:";
+
+    /** A sample file the first scan replaces instead of merging into: it has a {@value #PLACEHOLDER} line. */
+    static boolean placeholder(Path file) {
+        try {
+            return Files.isRegularFile(file)
+                    && Files.readAllLines(file, StandardCharsets.UTF_8).stream().anyMatch(l -> l.startsWith(PLACEHOLDER));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     /** Scans the current page and writes (or merges, or prints) its page file. Returns the elements written. */
     static List<Element> writePage(WebDriver driver, Options o, String pageName, Path file) throws IOException {
         ScanResult scan = scan(driver, o);
@@ -294,7 +307,7 @@ public final class PageGenerator {
         String pageUrl = relative(driver.getCurrentUrl());
 
         String yaml;
-        if (o.merge && Files.exists(file)) {
+        if (o.merge && Files.exists(file) && !placeholder(file)) {
             yaml = merge(file, elements);
             if (yaml == null) {
                 if (!o.quiet) {

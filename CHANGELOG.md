@@ -62,6 +62,18 @@ Each release lists what test projects must change under "Upgrade notes".
   values come from `generator.data.values`, `src/test/resources/generator/data-values.txt` (`generator.data.file`)
   and from comparing two records: `--watch` and `--crawl` check the second record of a page against its file and
   rename elements named after the first record's data. The crawl report lists them under "Looks like data".
+- **Sign-in screens and loaded checks**: `--watch` saves a sign-in form shown in place of a page (same address)
+  in `login.yaml` and scans the page itself once you have signed in, instead of mixing the two in one file;
+  controls caught mid-action ("Signing in…", `aria-busy`) are no longer captured; `--code`'s `isLoaded()` checks
+  the page's own h1, or the first stable element that isn't on every page (not `body`, `main`, header or nav);
+  a page file with a `# placeholder:` line (the template's `home.yaml`) is replaced by the first scan;
+  `--validate` warns about page-wide elements, mid-action controls and password fields outside `login.yaml`.
+- **Project template follows the generator**: the sample page object is what `--code` writes (`HomePageBase` and
+  `HomePage`, with a generated test), and new projects get `src/test/resources/generator/data-values.txt`; the
+  README shows `--watch`, `--code ... --test` and `--heal`.
+- **`--code` on names without a kind word**: an element such as "Page body" (`tag=body`) gets `pageBodyText()`
+  instead of field methods; the tag from the fingerprint or a bare `tag=`/`css=` locator decides (inputs, textareas
+  and editable elements stay fields, `select` becomes a dropdown).
 - **Crawl report layout**: the site is named once and the tables show paths and file names, so rows stay readable;
   the report and url lists are written to a temporary file and swapped in, so an open viewer never shows them empty.
 - **Components**: `DatePicker` (native, typed, calendar pop-ups), `Autocomplete`, `Modal`, `Toast`, `DataGrid`

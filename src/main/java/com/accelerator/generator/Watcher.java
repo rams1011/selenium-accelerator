@@ -100,6 +100,8 @@ public final class Watcher {
     private Set<String> pendingFields = Set.of();
     private final AtomicBoolean finished = new AtomicBoolean();
     private volatile boolean captureAsked;
+    /** The sign-in form has been written to login.yaml in this run. */
+    private boolean signInWritten;
     private int captures;
     private int elementsAdded;
 
@@ -147,6 +149,11 @@ public final class Watcher {
         captureAsked = false;
         String done = null;
         if (onSite(url)) {
+            if (signInShown()) {
+                // the app shows its sign-in form in place of the page (same address): it goes to login.yaml once,
+                // and the page itself is scanned when the form has gone
+                return signInPage();
+            }
             String key = Crawler.key(url);
             if (!pages.containsKey(key)) {
                 if (pages.size() < o.maxPages) {
@@ -211,7 +218,7 @@ public final class Watcher {
         }
         String name = pages.isEmpty() && o.name != null ? o.name : Crawler.pageName(now);
         Path file = o.outDir.resolve(ObjectRepository.fileName(name) + ".yaml");
-        boolean existed = Files.exists(file);
+        boolean existed = Files.exists(file) && !PageGenerator.placeholder(file);
         report.found(now, pages.isEmpty() ? "start" : "you opened it");
         String outcome;
         String onPage;
@@ -259,6 +266,72 @@ public final class Watcher {
         String line = String.format("[%d] %s -> %s: %s", pages.size(), relative(now), name, outcome);
         System.out.println(line);
         status("Page generator: " + onPage, kind);
+        return line;
+    }
+
+    /** One visible password field and at most two other fields: a sign-in form, not a sign-up or settings page. */
+    private static final String SIGN_IN = """
+            const vis = e => { const r = e.getBoundingClientRect();
+              return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+            const pw = [...document.querySelectorAll('input[type=password]')].filter(vis);
+            if (pw.length !== 1) return false;
+            const box = pw[0].form || document;
+            const fields = [...box.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio])'
+              + ':not([type=submit]):not([type=button]), select, textarea')].filter(vis);
+            return fields.length <= 3;
+            """;
+
+    private boolean signInShown() {
+        try {
+            return Boolean.TRUE.equals(js(SIGN_IN));
+        } catch (WebDriverException e) {
+            return false;
+        }
+    }
+
+    /** Writes the sign-in form to login.yaml the first time it shows; null after that and while it is still shown. */
+    private String signInPage() throws IOException {
+        if (signInWritten) {
+            return null;
+        }
+        status("Page generator: sign-in form, saving it in login.yaml…", "busy");
+        Waits.pageReady();
+        PageGenerator.waitUntilStable(driver);
+        if (!signInShown()) {
+            return null;   // signed in meanwhile: the next step scans the page
+        }
+        String now = Crawler.clean(driver.getCurrentUrl());
+        Path file = o.outDir.resolve("login.yaml");
+        boolean merged = Files.exists(file) && !PageGenerator.placeholder(file) && !o.force;
+        String oldScope = o.scope;
+        boolean oldMerge = o.merge;
+        boolean oldQuiet = o.quiet;
+        List<PageGenerator.Element> written;
+        try {
+            o.scope = null;          // the form is rarely inside the scope chosen for the pages
+            o.merge = !o.force;
+            o.quiet = true;
+            written = PageGenerator.writePage(driver, o, "Login", file);
+        } catch (WebDriverException e) {
+            return null;             // the page changed under the scan: the next step tries again
+        } finally {
+            o.scope = oldScope;
+            o.merge = oldMerge;
+            o.quiet = oldQuiet;
+        }
+        signInWritten = true;
+        int count = written.size();
+        String outcome = o.print ? "printed, " + count + " element(s)"
+                : merged ? (count == 0 ? "merged: nothing new" : "merged: " + count + " new element(s)")
+                : "written: " + count + " element(s)";
+        report.found(now, "sign-in form");
+        report.page(now, "Login", file, outcome);
+        String line = "  sign-in form at " + relative(now) + " -> " + file.getFileName() + ": " + outcome
+                + "; the page behind it is scanned once you have signed in";
+        System.out.println(line);
+        System.out.println("    tests sign in with Auth.signInAs(\"<user>\"): set auth.page=Login and auth.username,"
+                + " auth.password, auth.submit to the names in login.yaml");
+        status("Page generator: sign-in form saved in " + file.getFileName() + "; sign in to go on", "done");
         return line;
     }
 

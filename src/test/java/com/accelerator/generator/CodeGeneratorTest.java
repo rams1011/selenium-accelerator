@@ -122,6 +122,19 @@ public class CodeGeneratorTest {
                 element("Add expense button", "text=Add expense"),
                 element("Category dropdown", "id=category")));
         Assert.assertEquals(CodeGenerator.anchor(claim).name(), "Add expense button", "page elements before dialog fields");
+        // the page's own h1 wins over <body> and header links, which a sign-in screen has too
+        CodeGenerator.Page entities = new CodeGenerator.Page("Entities", "entities", "/admin/entities", List.of(
+                element("Page body", "tag=body"),
+                element("Home link", "css=a[aria-label='Home']"),
+                element("Sign out button", "text=Sign out"),
+                element("Legal entities heading", "xpath=//h1[normalize-space()='Legal entities']", "css=main > div > h1"),
+                element("About entities heading", "text=About entities")));
+        Assert.assertEquals(CodeGenerator.anchor(entities).name(), "Legal entities heading");
+        CodeGenerator.Page noH1 = new CodeGenerator.Page("Plain", "plain", "/plain", List.of(
+                element("Page body", "tag=body"), element("Search", "id=q")));
+        Assert.assertEquals(CodeGenerator.anchor(noH1).name(), "Search", "not <body>, which every page has");
+        CodeGenerator.Page onlyBody = new CodeGenerator.Page("Home", "home", "/", List.of(element("Page body", "tag=body")));
+        Assert.assertEquals(CodeGenerator.anchor(onlyBody).name(), "Page body", "still a loaded check when nothing else");
         Assert.assertTrue(code.contains("public OrdersDetailsPage open(String id) {\n        return openPath(\"/shop/orders/\" + id + \"/items?tab=2\");"), code);
         Assert.assertTrue(code.contains("return self();"), code);
 
@@ -167,6 +180,20 @@ public class CodeGeneratorTest {
         String feature = CodeGenerator.feature(order);
         Assert.assertTrue(feature.contains("I set the value \"<yyyy-mm-dd>\" into \"Deliver on\""), feature);
         Assert.assertTrue(feature.contains("Then \"Saved message\" should contain the text"), feature);
+    }
+
+    @Test
+    public void aNameWithoutAKindWordUsesTheTag() {
+        Assert.assertEquals(CodeGenerator.tagOf("tag=body"), "body");
+        Assert.assertEquals(CodeGenerator.tagOf("css=main"), "main");
+        Assert.assertEquals(CodeGenerator.tagOf("id=username"), "");
+        Assert.assertEquals(CodeGenerator.tagOf("css=input#q"), "");
+        Assert.assertEquals(CodeGenerator.byTag("body", Map.of()), CodeGenerator.Kind.READ);
+        Assert.assertEquals(CodeGenerator.byTag("", Map.of()), CodeGenerator.Kind.FIELD);
+        Assert.assertEquals(CodeGenerator.byTag("input", Map.of()), CodeGenerator.Kind.FIELD);
+        Assert.assertEquals(CodeGenerator.byTag("select", Map.of()), CodeGenerator.Kind.SELECT);
+        Assert.assertEquals(CodeGenerator.byTag("div", Map.of("contenteditable", "true")), CodeGenerator.Kind.FIELD);
+        Assert.assertEquals(CodeGenerator.byTag("div", Map.of("role", "combobox")), CodeGenerator.Kind.FIELD);
     }
 
     private static CodeGenerator.Element withAttrs(CodeGenerator.Element e, Map<String, String> attrs) {

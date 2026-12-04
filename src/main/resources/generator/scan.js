@@ -219,6 +219,15 @@ function dataAt(text) {
   return at;
 }
 
+/** A button, link or tab showing progress: aria-busy, or disabled / in a busy region with "…" text ("Signing in…"). */
+function isBusy(el, kind) {
+  if (!['button', 'link', 'tab'].includes(kind)) return false;
+  if (el.getAttribute('aria-busy') === 'true' || el.closest('[aria-busy=true]')) return true;
+  const text = normText(el);
+  if (!/(…|\.\.\.)$/.test(text)) return false;
+  return el.disabled || el.getAttribute('aria-disabled') === 'true' || /^\S+ing\b/i.test(text);
+}
+
 /** The parameter of an element in a list: a record number, known value or e-mail in its text or label. */
 function paramOf(el, kind) {
   if (['heading', 'message', 'table'].includes(kind)) return null;
@@ -530,6 +539,8 @@ for (const el of all) {
   const labelled = el.labels && el.labels.length && Array.from(el.labels).some(isVisible);
   // message areas are kept even while hidden or empty: they fill in after an action
   if (kind !== 'message' && !isVisible(el) && !(['checkbox', 'radio', 'file input'].includes(kind) && labelled)) continue;
+  // a control in the middle of an action ("Signing in…", "Saving...", aria-busy): it changes back in a moment
+  if (isBusy(el, kind)) continue;
   let cands = candidates(el, kind);
   if (param) {
     // one element for every row: the value becomes ${record}, ${name} or ${email}
