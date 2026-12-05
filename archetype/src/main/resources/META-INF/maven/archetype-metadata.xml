@@ -49,6 +49,7 @@
                 <include>README.md</include>
                 <include>__gitignore__</include>
                 <include>generate-page.ps1</include>
+                <include>generate-page.bat</include>
                 <include>generate-page.sh</include>
                 <include>schemas/**</include>
                 <include>.github/**</include>

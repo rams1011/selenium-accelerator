@@ -168,12 +168,32 @@ public final class PageGenerator {
             System.err.println("ERROR: " + e.getMessage());
             System.err.println("Run with --help for usage.");
             exit = 2;
+        } catch (org.openqa.selenium.WebDriverException e) {
+            // Selenium's message repeats the whole script and the browser's capabilities: one line says what failed
+            System.err.println("ERROR: " + brief(e));
+            if (Boolean.getBoolean("generator.debug")) {
+                e.printStackTrace();
+            } else {
+                System.err.println("(-Dgenerator.debug=true shows the full error)");
+            }
+            exit = 1;
         } catch (Exception e) {
             System.err.println("ERROR: " + e);
             e.printStackTrace();
             exit = 1;
         }
         System.exit(exit);
+    }
+
+    /**
+     * The first line of what went wrong, e.g. "invalid element state: Failed to execute 'matches' on 'Element' ...",
+     * without the script, build info and capabilities Selenium adds to its messages.
+     */
+    static String brief(Throwable e) {
+        String m = e instanceof org.openqa.selenium.WebDriverException w && w.getRawMessage() != null
+                ? w.getRawMessage() : e.getMessage();
+        String first = m == null ? "" : m.lines().map(String::trim).filter(l -> !l.isEmpty()).findFirst().orElse("");
+        return first.isEmpty() ? e.getClass().getSimpleName() : first;
     }
 
     static int run(String[] args) throws IOException {

@@ -7,6 +7,9 @@ Each release lists what test projects must change under "Upgrade notes".
 ## [Unreleased]
 
 ### Added (roadmap phase 2: faster authoring)
+- **`generate-page.bat`** for cmd and for machines where PowerShell scripts are blocked: the same arguments and
+  behaviour as `generate-page.ps1`, in the accelerator and in projects from the archetype. The classpath goes to
+  java in an argfile (`target/generator.args`), so its length is not limited by cmd.
 - **Project template**: `selenium-accelerator-archetype` (folder `archetype/`) creates a ready project with pom,
   suites, a sample page file, feature, page object and tests, a page-file check, generator scripts for Windows and
   macOS/Linux, the page file schema and a GitHub workflow: `mvn archetype:generate -DarchetypeArtifactId=selenium-accelerator-archetype ...`.
@@ -62,6 +65,9 @@ Each release lists what test projects must change under "Upgrade notes".
   values come from `generator.data.values`, `src/test/resources/generator/data-values.txt` (`generator.data.file`)
   and from comparing two records: `--watch` and `--crawl` check the second record of a page against its file and
   rename elements named after the first record's data. The crawl report lists them under "Looks like data".
+- **`--watch` blocks input while it scans**: while the status says scanning or adding, clicks and typing on the
+  page are held back (a click shows a progress cursor), so a page can't change halfway through a scan; the page
+  is free again when the step ends, and after 30 seconds whatever happens.
 - **Sign-in screens and loaded checks**: `--watch` saves a sign-in form shown in place of a page (same address)
   in `login.yaml` and scans the page itself once you have signed in, instead of mixing the two in one file;
   controls caught mid-action ("Signing in…", `aria-busy`) are no longer captured; `--code`'s `isLoaded()` checks
@@ -83,6 +89,17 @@ Each release lists what test projects must change under "Upgrade notes".
   records and POJOs), `Database` (JDBC: query, insert with automatic cleanup) and database steps.
 - **Email and SMS**: `Mailbox` (Mailpit, Microsoft Graph, IMAP) and `SmsInbox` (Twilio) with `code()` and
   `link(...)`, `Mailbox.uniqueAddress()`, and steps for codes and links.
+
+### Fixed
+- **Page generator on sites that replace `Array.from`** (MooTools on Joomla sites such as uKnowva, Prototype.js,
+  old polyfills): the scan failed with "'[object Set]' is not a valid selector", or with Prototype found only
+  message areas. The scanner no longer uses `Array.from`.
+- **A page the generator can't scan no longer ends the run.**
+  - `--watch` tries such a page 3 times, reports it ("not saved, the scan failed 3 times (...)"), lists it as
+    failed in the crawl report and goes on with the other pages. A failed capture is reported and the watch goes on.
+  - `--crawl` skips the page and still follows its links.
+- **Shorter error messages**: one line instead of the scanner script and browser capabilities;
+  `-Dgenerator.debug=true` shows the full error.
 
 ### Changed
 - New dependencies: Datafaker 3.0.0 and Angus Mail 2.0.3 (Jakarta Mail). Tests only: H2 and GreenMail.

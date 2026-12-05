@@ -24,7 +24,7 @@ mvn allure:serve                           # open the report
 .\generate-page.ps1 --validate                                   # check every page file
 .\generate-page.ps1 --heal                                       # apply locators that healed in the last run
 ```
-(`./generate-page.sh` on macOS and Linux.)
+(`generate-page.bat` with the same arguments from cmd; `./generate-page.sh` on macOS and Linux.)
 
 `--code` writes two classes per page, as for the sample `HomePage`: `HomePageBase` has a field and methods per
 element (`enterX`, `selectX`, `clickX`, `xText()`, `isLoaded()`, `open()`) and is rewritten on every run, so it

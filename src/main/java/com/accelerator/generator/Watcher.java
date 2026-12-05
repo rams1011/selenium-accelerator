@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -102,8 +103,19 @@ public final class Watcher {
     private volatile boolean captureAsked;
     /** The sign-in form has been written to login.yaml in this run. */
     private boolean signInWritten;
+    /** This step showed a busy message, which blocks the page's input until the step ends. */
+    private boolean busyShown;
     private int captures;
     private int elementsAdded;
+    /**
+     * Scans that failed in a row, by page key (or "sign-in", "compare:" + key). A failure usually means the page changed
+     * under the scan and the next step tries again; one that keeps failing (a script on the page breaks the scanner)
+     * is given up after {@link #TRIES} tries, so the watch goes on with the other pages.
+     */
+    private final Map<String, Integer> failures = new HashMap<>();
+    /** Pages given up on: not scanned again in this run. */
+    private final Set<String> failed = new HashSet<>();
+    private static final int TRIES = 3;
 
     private Watcher(WebDriver driver, PageGenerator.Options o, String origin) throws IOException {
         this.driver = driver;
@@ -144,8 +156,20 @@ public final class Watcher {
      * {@link #capture()}). Returns what was done, or null.
      */
     public synchronized String step() throws IOException {
+        busyShown = false;
+        try {
+            return doStep();
+        } finally {
+            if (busyShown) {
+                idle();   // the page was blocked while this step scanned it: let the person go on
+            }
+        }
+    }
+
+    private String doStep() throws IOException {
         String url = currentUrl();
         boolean capture = takeCaptureRequests() | captureAsked;
+        busyShown |= capture;   // the Capture button showed "capture requested…" and blocked the page
         captureAsked = false;
         String done = null;
         if (onSite(url)) {
@@ -155,7 +179,7 @@ public final class Watcher {
                 return signInPage();
             }
             String key = Crawler.key(url);
-            if (!pages.containsKey(key)) {
+            if (!pages.containsKey(key) && !failed.contains(key)) {
                 if (pages.size() < o.maxPages) {
                     done = scan(url);
                 } else {
@@ -251,14 +275,24 @@ public final class Watcher {
             onPage = "Not saved: this page has no " + o.scope + " (--scope)";
             kind = "warn";
         } catch (WebDriverException e) {
-            // The page changed under the scan (you clicked on): the next step tries again
-            System.out.println("  " + relative(now) + " changed while it was scanned; trying again");
-            status("Page generator: the page changed while it was scanned, trying again…", "busy");
-            return null;
+            if (!gaveUp(Crawler.key(now))) {
+                // The page changed under the scan (you clicked on): the next step tries again
+                System.out.println("  " + relative(now) + " changed while it was scanned; trying again");
+                status("Page generator: the page changed while it was scanned, trying again…", "busy");
+                return null;
+            }
+            failed.add(Crawler.key(now));
+            String why = PageGenerator.brief(e);
+            report.page(now, name, file, "failed: " + why);
+            String line = "  " + relative(now) + ": not saved, the scan failed " + TRIES + " times (" + why + ")";
+            System.out.println(line);
+            status("Page generator: this page could not be scanned, see the console", "warn");
+            return line;
         } finally {
             o.merge = oldMerge;
             o.quiet = oldQuiet;
         }
+        failures.remove(Crawler.key(now));
         pages.put(Crawler.key(now), new Page(name, file, now));
         seenFields.put(Crawler.key(now), new HashSet<>(fields()));
         pendingFields = Set.of();
@@ -267,6 +301,11 @@ public final class Watcher {
         System.out.println(line);
         status("Page generator: " + onPage, kind);
         return line;
+    }
+
+    /** Counts one more failure of {@code what}; true once it has failed {@link #TRIES} times in a row. */
+    private boolean gaveUp(String what) {
+        return failures.merge(what, 1, Integer::sum) >= TRIES;
     }
 
     /** One visible password field and at most two other fields: a sign-in form, not a sign-up or settings page. */
@@ -313,7 +352,15 @@ public final class Watcher {
             o.quiet = true;
             written = PageGenerator.writePage(driver, o, "Login", file);
         } catch (WebDriverException e) {
-            return null;             // the page changed under the scan: the next step tries again
+            if (!gaveUp("sign-in")) {
+                return null;         // the page changed under the scan: the next step tries again
+            }
+            signInWritten = true;    // not tried again: the pages behind it are still scanned
+            String line = "  sign-in form at " + relative(now) + ": not saved, the scan failed " + TRIES + " times ("
+                    + PageGenerator.brief(e) + ")";
+            System.out.println(line);
+            status("Page generator: the sign-in form could not be scanned, see the console", "warn");
+            return line;
         } finally {
             o.scope = oldScope;
             o.merge = oldMerge;
@@ -346,8 +393,14 @@ public final class Watcher {
         try {
             changes = RecordCompare.check(driver, page.file());
         } catch (WebDriverException e) {
-            compared.remove(Crawler.key(url));   // the page changed under the check: the next step tries again
-            return null;
+            if (!gaveUp("compare:" + Crawler.key(url))) {
+                compared.remove(Crawler.key(url));   // the page changed under the check: the next step tries again
+                return null;
+            }
+            String line = "  compare " + relative(url) + " with " + relative(page.url()) + ": failed " + TRIES
+                    + " times (" + PageGenerator.brief(e) + ")";
+            System.out.println(line);
+            return line;
         }
         String fileName = page.file().getFileName().toString();
         for (RecordCompare.Change c : changes) {
@@ -401,6 +454,11 @@ public final class Watcher {
 
     private String capture(String url, String why) throws IOException {
         Page page = pages.get(Crawler.key(url));
+        if (page == null && failed.contains(Crawler.key(url))) {
+            System.out.println("  capture: " + relative(url) + " could not be scanned, so nothing is added to it");
+            status("Page generator: this page could not be scanned, see the console", "warn");
+            return null;
+        }
         if (page == null) {
             System.out.println("  capture: " + relative(url) + " isn't scanned yet; try again when it has loaded");
             status("Page generator: this page isn't scanned yet; capture again when it has loaded", "warn");
@@ -412,9 +470,20 @@ public final class Watcher {
         boolean dialog = Crawler.markDialog(driver);
         int added;
         try {
-            added = o.print ? 0 : Crawler.mergeState(driver, o, page.name(), page.file(), dialog ? "[data-acc-explore]" : o.scope);
-        } finally {
-            js("document.querySelectorAll('[data-acc-explore]').forEach(e => e.removeAttribute('data-acc-explore'));");
+            try {
+                added = o.print ? 0 : Crawler.mergeState(driver, o, page.name(), page.file(), dialog ? "[data-acc-explore]" : o.scope);
+            } finally {
+                js("document.querySelectorAll('[data-acc-explore]').forEach(e => e.removeAttribute('data-acc-explore'));");
+            }
+        } catch (WebDriverException e) {
+            // The fields seen now are kept as seen (above), so a capture that fails is not repeated by itself
+            String reason = PageGenerator.brief(e);
+            report.state(url, why, "failed: " + reason);
+            String line = "  " + (why.equals("Capture") ? "capture" : why.toLowerCase(Locale.ROOT)) + " on " + relative(url)
+                    + ": not added (" + reason + ")";
+            System.out.println(line);
+            status("Page generator: could not add what is on screen, see the console", "warn");
+            return line;
         }
         captures++;
         elementsAdded += added;
@@ -485,7 +554,17 @@ public final class Watcher {
     }
 
     /** Shows what the generator is doing next to the Capture button (busy, done, info or warn). */
+    private void idle() {
+        try {
+            js("if (window.__accWatchIdle) window.__accWatchIdle();");
+        } catch (WebDriverException ignored) {
+            // the page is loading or an alert is open: a new page starts unblocked
+        }
+    }
+
+    /** Shows a message next to the Capture button; while one is "busy", the page takes no clicks or typing. */
     private void status(String text, String kind) {
+        busyShown |= "busy".equals(kind);
         try {
             js("if (!window.__accWatchStatus) { " + script + " } window.__accWatchStatus(arguments[0], arguments[1]);", text, kind);
         } catch (WebDriverException ignored) {
@@ -559,6 +638,12 @@ public final class Watcher {
                 } catch (BrowserClosed e) {
                     System.out.println("The browser was closed.");
                     break;
+                } catch (RuntimeException e) {
+                    // Anything else that goes wrong in one step ends neither the watch nor the report: say it once
+                    String why = PageGenerator.brief(e);
+                    if (w.noted.add("error:" + why)) {
+                        System.out.println("  this step failed (" + why + "); still watching");
+                    }
                 }
                 try {
                     Thread.sleep(500);

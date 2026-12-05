@@ -384,6 +384,37 @@ public class GeneratorCrawlTest {
     }
 
     @Test
+    public void thePageTakesNoInputWhileTheWatchIsBusy() throws Exception {
+        Path out = Files.createTempDirectory("watch");
+        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        com.accelerator.driver.DriverManager.start();
+        try {
+            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/inbox.html");
+            com.accelerator.core.Waits.pageReady();
+            Watcher w = Watcher.start(d, "--url", "/inbox.html", "--out", out.toString());
+            w.step();
+            org.openqa.selenium.JavascriptExecutor js = (org.openqa.selenium.JavascriptExecutor) d;
+            org.openqa.selenium.WebElement note = d.findElement(By.cssSelector("textarea"));
+            note.click();   // the step is over: the page takes clicks again
+
+            js.executeScript("window.__accWatchStatus('Page generator: scanning this page…', 'busy')");
+            Assert.expectThrows(org.openqa.selenium.ElementClickInterceptedException.class, note::click);
+            js.executeScript("arguments[0].focus()", note);
+            new org.openqa.selenium.interactions.Actions(d).sendKeys("typed while busy").perform();
+            Assert.assertEquals(note.getAttribute("value"), "", "keys don't reach the page while it is scanned");
+
+            js.executeScript("window.__accWatchIdle()");
+            note.click();
+            note.sendKeys("typed after");
+            Assert.assertEquals(note.getAttribute("value"), "typed after");
+            w.finish();
+        } finally {
+            com.accelerator.driver.DriverManager.quit();
+        }
+    }
+
+    @Test
     public void busyControlsAreSkippedAndAPlaceholderFileIsReplaced() throws Exception {
         Path out = Files.createTempDirectory("busy");
         Files.writeString(out.resolve("busy.yaml"), "# placeholder: the first scan replaces this file\nurl: /\nelements:\n  Page body: tag=body\n");
@@ -393,6 +424,87 @@ public class GeneratorCrawlTest {
         Assert.assertFalse(yaml.contains("Page body") || yaml.contains("placeholder"), "replaced, not merged: " + yaml);
         Assert.assertTrue(yaml.contains("Save button:") && yaml.contains("Read more"), "ordinary controls stay: " + yaml);
         Assert.assertFalse(yaml.contains("Saving") || yaml.contains("Uploading") || yaml.contains("Loading"), yaml);
+    }
+
+    @Test
+    public void aPageThatReplacesArrayFromIsStillScanned() throws Exception {
+        Path out = Files.createTempDirectory("legacy");
+        int exit = (int) invoke("--url", "/legacy.html", "--name", "Requests", "--out", out.toString(),
+                "-Dhealing.store.update=false");
+        Assert.assertEquals(exit, 0);
+        String yaml = Files.readString(out.resolve("requests.yaml"));
+        Assert.assertTrue(yaml.contains("Search requests:") && yaml.contains("New request button:")
+                && yaml.contains("Requests heading:"), "fields, buttons and headings, not only messages: " + yaml);
+    }
+
+    @Test
+    public void watchCapturesAFormAfterThePageReplacesArrayFrom() throws Exception {
+        Path out = Files.createTempDirectory("watch");
+        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        com.accelerator.driver.DriverManager.start();
+        try {
+            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/legacy.html");
+            com.accelerator.core.Waits.pageReady();
+            Watcher w = Watcher.start(d, "--url", "/legacy.html", "--name", "Requests", "--out", out.toString());
+            Assert.assertTrue(String.valueOf(w.step()).contains("-> Requests: written"));
+            // like Prototype.js: a Set becomes an empty array
+            ((org.openqa.selenium.JavascriptExecutor) d).executeScript(
+                    "Array.from = x => (x && typeof x.length === 'number') ? Array.prototype.slice.call(x) : [];");
+            d.findElement(By.id("new-request")).click();
+            String added = null;
+            for (int i = 0; i < 4 && (added == null || !added.contains("new fields")); i++) {
+                added = w.step();
+            }
+            Assert.assertTrue(String.valueOf(added).contains("element(s) added"), String.valueOf(added));
+            String yaml = Files.readString(out.resolve("requests.yaml"));
+            Assert.assertTrue(yaml.contains("Subject:") && yaml.contains("Send request button:"), yaml);
+            w.finish();
+        } finally {
+            com.accelerator.driver.DriverManager.quit();
+        }
+    }
+
+    @Test
+    public void watchGivesUpOnAPageItCannotScanAndGoesOn() throws Exception {
+        Path out = Files.createTempDirectory("watch");
+        Path reports = Files.createTempDirectory("watch-reports");
+        System.setProperty("summary.dir", reports.toString());
+        com.accelerator.driver.DriverManager.start();
+        try {
+            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/broken.html");
+            com.accelerator.core.Waits.pageReady();
+            Watcher w = Watcher.start(d, "--url", "/broken.html", "--out", out.toString());
+            Assert.assertNull(w.step(), "first failure: tried again at the next step");
+            Assert.assertNull(w.step());
+            String gaveUp = String.valueOf(w.step());
+            Assert.assertTrue(gaveUp.contains("/broken.html: not saved, the scan failed 3 times")
+                    && gaveUp.contains("matches is broken on this page"), gaveUp);
+            Assert.assertFalse(gaveUp.contains("Capabilities") || gaveUp.contains("Command:"), "one line: " + gaveUp);
+            Assert.assertNull(w.step(), "not tried again");
+            w.capture();
+            Assert.assertNull(w.step(), "nothing to add to a page that could not be scanned");
+
+            d.findElement(By.linkText("Requests")).click();
+            com.accelerator.core.Waits.pageReady();
+            Assert.assertTrue(String.valueOf(w.step()).contains("/legacy.html -> Legacy: written"), "the watch goes on");
+            String report = Files.readString(w.finish());
+            Assert.assertTrue(report.contains("failed: ") && report.contains("matches is broken"), report);
+            Assert.assertEquals(files(out), List.of("legacy.yaml"));
+        } finally {
+            com.accelerator.driver.DriverManager.quit();
+        }
+    }
+
+    @Test
+    public void aCrawlSkipsAPageItCannotScan() throws Exception {
+        Path out = Files.createTempDirectory("crawl");
+        System.setProperty("summary.dir", Files.createTempDirectory("crawl-reports").toString());
+        int exit = (int) invoke("--url", "/broken.html", "--crawl", "--max-pages", "2", "--out", out.toString(),
+                "-Dhealing.store.update=false");
+        Assert.assertEquals(exit, 0, "one page failing doesn't end the crawl");
+        Assert.assertEquals(files(out), List.of("legacy.yaml"), "its links are still followed");
     }
 
     private static List<String> files(Path dir) throws Exception {

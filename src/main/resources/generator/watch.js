@@ -9,6 +9,13 @@
   window.__accWatchTake = () => { const n = requests; requests = 0; return n; };
   window.__accWatchCapture = () => { requests++; flash(); };
 
+  // While the generator scans or captures, the page takes no clicks or typing: a change in the middle of a scan
+  // would mix two states in one page file. Set by __accWatchStatus (busy); lifted after 30 s whatever happens.
+  let blocked = false;
+  let liftTimer;
+  const swallow = e => { if (blocked) { e.preventDefault(); e.stopImmediatePropagation(); } };
+  ['keydown', 'keypress', 'keyup', 'beforeinput', 'paste', 'drop'].forEach(t => window.addEventListener(t, swallow, true));
+
   window.addEventListener('keydown', e => {
     if (e.altKey && e.shiftKey && e.code === 'KeyC') {
       e.preventDefault();
@@ -33,15 +40,31 @@
     + '@media (prefers-reduced-motion:reduce){.status{transition:none}.status.busy::before{animation:none}}'
     + 'button{font:600 13px system-ui,sans-serif;padding:8px 14px;border-radius:6px;border:1px solid #1a7f37;'
     + 'background:#fff;color:#1a7f37;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer}'
-    + 'button:focus-visible{outline:2px solid #0969da;outline-offset:2px}</style>'
+    + 'button:focus-visible{outline:2px solid #0969da;outline-offset:2px}'
+    + '.shield{display:none;position:fixed;inset:0;cursor:progress;background:rgba(255,255,255,.08)}'
+    + '.shield.on{display:block}</style>'
+    + '<div class="shield" aria-hidden="true"></div>'
     + '<div class="bar"><div class="status" role="status" aria-live="polite"></div>'
     + '<button type="button" title="Page generator (--watch). New pages, forms and dialogs are added by themselves;'
     + ' click to add anything else on screen now. Shortcut: Alt+Shift+C">Capture</button></div>';
   const button = root.querySelector('button');
   const status = root.querySelector('.status');
+  const shield = root.querySelector('.shield');
+  const block = on => {
+    blocked = on;
+    shield.classList.toggle('on', on);
+    clearTimeout(liftTimer);
+    if (on) liftTimer = setTimeout(() => block(false), 30000);
+  };
+  // The generator's step is over: the page takes input again, and a busy message without an outcome goes away
+  window.__accWatchIdle = () => {
+    block(false);
+    if (status.classList.contains('busy')) status.className = 'status';
+  };
   let hideTimer;
   // Set by the generator: what it is doing (busy) or has done (done / info / warn). Done messages fade after a while.
   window.__accWatchStatus = (text, kind) => {
+    block(kind === 'busy');
     clearTimeout(hideTimer);
     window.__accWatchLast = text;
     status.textContent = text;

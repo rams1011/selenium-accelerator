@@ -8,6 +8,9 @@
  *   test ids > stable id > name > label-linked > aria-label > visible text > placeholder
  *   > scoped attribute css > text-anchored xpath > positional css path (flagged "weak").
  */
+// The script runs in the application's page, with the page's globals: some libraries replace Array.from (MooTools on
+// Joomla sites wraps a Set in an array, Prototype.js turns it into []). Lists are copied with [...x], which no page
+// can replace, and nothing here relies on Array.from.
 const opts = arguments[0] || {};
 const root = opts.scope ? document.querySelector(opts.scope) : document.body;
 if (!root) {
@@ -122,7 +125,7 @@ function isMessage(el) {
   const role = (el.getAttribute('role') || '').toLowerCase();
   if (role === 'alert' || role === 'status' || el.hasAttribute('aria-live')) return true;
   if (stableId(el.id) && MESSAGE_WORDS.test(humanize(el.id))) return true;
-  return Array.from(el.classList).some(c => stableClass(c) && MESSAGE_WORDS.test(humanize(c)));
+  return [...el.classList].some(c => stableClass(c) && MESSAGE_WORDS.test(humanize(c)));
 }
 
 function stableClass(c) {
@@ -151,7 +154,7 @@ function labelText(el) {
     if (clean(t)) return clean(t);
   }
   if (el.labels && el.labels.length) {
-    const t = Array.from(el.labels).map(l => l.textContent).join(' ');
+    const t = [...el.labels].map(l => l.textContent).join(' ');
     if (clean(t)) return clean(t);
   }
   return '';
@@ -242,11 +245,11 @@ function paramOf(el, kind) {
 
 function recordText(el) {
   if (!['heading', 'button', 'link', 'tab'].includes(kindOf(el))) return null;
-  const counts = Array.from(el.querySelectorAll('*')).filter(c => /^\d+$/.test(normText(c)));
+  const counts = [...el.querySelectorAll('*')].filter(c => /^\d+$/.test(normText(c)));
   let text = normText(el);
   if (counts.length) {
     const copy = el.cloneNode(true);
-    Array.from(copy.querySelectorAll('*')).filter(c => /^\d+$/.test(normText(c))).forEach(c => c.remove());
+    [...copy.querySelectorAll('*')].filter(c => /^\d+$/.test(normText(c))).forEach(c => c.remove());
     text = normText(copy);
   }
   const words = text.split(' ');
@@ -291,7 +294,7 @@ function baseName(el, kind) {
       break;
     }
     case 'message': {
-      const cls = Array.from(el.classList).find(c => stableClass(c) && MESSAGE_WORDS.test(humanize(c)));
+      const cls = [...el.classList].find(c => stableClass(c) && MESSAGE_WORDS.test(humanize(c)));
       name = labelText(el) || (stableId(el.id) ? humanize(el.id) : '') || humanize(cls || '');
       break;
     }
@@ -334,13 +337,13 @@ function isRepeatedItem(el) {
   if (el.closest('aside, nav, header, footer, [role=navigation], [role=tablist], [role=menu], [role=menubar]')) return false;
   const par = el.parentElement;
   if (!par) return false;
-  const sig = n => n.tagName + '.' + Array.from(n.classList).filter(c => !/^(active|selected|on|is-)/.test(c)).sort().join('.');
+  const sig = n => n.tagName + '.' + [...n.classList].filter(c => !/^(active|selected|on|is-)/.test(c)).sort().join('.');
   const mine = sig(el);
-  let alike = Array.from(par.children).filter(c => sig(c) === mine);
+  let alike = [...par.children].filter(c => sig(c) === mine);
   // the same card class elsewhere on the page counts too (kanban columns with one card each)
-  const classes = Array.from(el.classList).filter(stableClass);
+  const classes = [...el.classList].filter(stableClass);
   if (alike.length < 3 && classes.length) {
-    alike = Array.from(q(el.tagName.toLowerCase() + classes.map(c => '.' + CSS.escape(c)).join(''))).filter(c => sig(c) === mine);
+    alike = [...q(el.tagName.toLowerCase() + classes.map(c => '.' + CSS.escape(c)).join(''))].filter(c => sig(c) === mine);
   }
   return alike.length >= 3 && alike.filter(c => /\d/.test(c.textContent || '')).length >= alike.length / 2;
 }
@@ -371,7 +374,7 @@ function cssPath(el) {
     let p = n.tagName.toLowerCase();
     const par = n.parentElement;
     if (par) {
-      const same = Array.from(par.children).filter(c => c.tagName === n.tagName);
+      const same = [...par.children].filter(c => c.tagName === n.tagName);
       if (same.length > 1) p += ':nth-of-type(' + (same.indexOf(n) + 1) + ')';
     }
     parts.unshift(p);
@@ -482,7 +485,7 @@ function candidates(el, kind) {
     if (uniqueXpath(xp, el)) add('adjacent-text', 'xpath=' + xp, 'ok');
   }
 
-  for (const c of Array.from(el.classList).filter(stableClass)) {
+  for (const c of [...el.classList].filter(stableClass)) {
     const css = tag + '.' + CSS.escape(c);
     if (uniqueCss(css, el)) {
       add('class', 'css=' + css, 'ok');
@@ -515,9 +518,9 @@ function pick(cands) {
 
 // ------------------------------------------------------------------ scan
 // [id]/[class] were only added to find message areas: drop everything else they matched
-const interesting = new Set(selectors.filter(s => s !== '[id]' && s !== '[class]'));
-const all = Array.from(root.querySelectorAll(selectors.join(',')))
-  .filter(e => isMessage(e) || Array.from(interesting).some(s => e.matches(s)));
+const interesting = selectors.filter(s => s !== '[id]' && s !== '[class]');
+const all = [...root.querySelectorAll(selectors.join(','))]
+  .filter(e => isMessage(e) || interesting.some(s => e.matches(s)));
 const tables = all.filter(e => kindOf(e) === 'table');
 const clickables = all.filter(e => ['button', 'link'].includes(kindOf(e)));
 const messages = all.filter(e => kindOf(e) === 'message');
@@ -536,7 +539,7 @@ for (const el of all) {
   // repeated cards / rows are data; one with a record number or known value becomes a ${...} element below,
   // the rest are left to a ${placeholder} locator written by hand
   if (!param && ['button', 'link', 'heading', 'message'].includes(kind) && isRepeatedItem(el)) continue;
-  const labelled = el.labels && el.labels.length && Array.from(el.labels).some(isVisible);
+  const labelled = el.labels && el.labels.length && [...el.labels].some(isVisible);
   // message areas are kept even while hidden or empty: they fill in after an action
   if (kind !== 'message' && !isVisible(el) && !(['checkbox', 'radio', 'file input'].includes(kind) && labelled)) continue;
   // a control in the middle of an action ("Signing in…", "Saving...", aria-busy): it changes back in a moment

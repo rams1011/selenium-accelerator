@@ -193,6 +193,11 @@ final class Crawler {
                     System.out.println("Skipped '" + name + "': it has no " + o.scope
                             + " (--scope); its links are still followed");
                     report.page(url, name, file, "skipped: no " + o.scope + " (--scope) on the page");
+                } catch (WebDriverException e) {
+                    // A page the scanner can't read (a script on it broke the scan) shouldn't end the whole crawl
+                    String why = PageGenerator.brief(e);
+                    System.out.println("Failed '" + name + "': the scan did not run (" + why + "); its links are still followed");
+                    report.page(url, name, file, "failed: " + why);
                 }
             }
             if (o.crawl) {
@@ -339,7 +344,7 @@ final class Crawler {
                 try {
                     exploreOne(pageUrl, name, file, mayMerge, path, label, baseline);
                 } catch (WebDriverException e) {
-                    System.out.println("  explore: '" + label + "' could not be tried: " + e.getMessage().lines().findFirst().orElse(""));
+                    System.out.println("  explore: '" + label + "' could not be tried: " + PageGenerator.brief(e));
                     reset(pageUrl);
                 }
             }

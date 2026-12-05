@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Broken</title>
+<script>
+  // A page whose own script breaks what the scanner needs: every scan of it fails
+  Element.prototype.matches = function () { throw new Error('matches is broken on this page'); };
+</script>
+</head>
+<body>
+<main>
+  <h1>Broken page</h1>
+  <a href="/legacy.html">Requests</a>
+</main>
+</body>
+</html>

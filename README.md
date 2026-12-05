@@ -58,7 +58,7 @@ The project contains:
 - `features/` and `pages/`
 - a runner whose glue is `com.accelerator.bdd` plus your own steps package
 - the surefire configuration (AspectJ agent, threads), copied from `../traveldesk-ui-tests/pom.xml`
-- a copy of `generate-page.ps1`, which works unchanged there
+- a copy of `generate-page.ps1` (or `generate-page.bat` for cmd), which works unchanged there
 
 Settings are layered: `accelerator-defaults.properties` (in the jar) < your `default.properties` < `config/<env>.properties` < `UI_*` env vars < `-D`.
 

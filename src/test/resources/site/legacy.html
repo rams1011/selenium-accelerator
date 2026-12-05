@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Legacy intranet</title>
+<script>
+  // Like MooTools on Joomla sites: Array.from copies what has a length and wraps anything else (a Set) in an array
+  Array.from = function (item) {
+    if (item == null) return [];
+    return typeof item.length === 'number' && typeof item !== 'string' ? Array.prototype.slice.call(item) : [item];
+  };
+</script>
+</head>
+<body>
+<header><a href="/legacy.html" class="brand">Intranet</a></header>
+<main>
+  <h1>Requests</h1>
+  <label for="search">Search requests</label>
+  <input id="search" type="search">
+  <button type="button" id="new-request">New request</button>
+  <div id="form-area"></div>
+</main>
+<script>
+  document.getElementById('new-request').addEventListener('click', () => {
+    document.getElementById('form-area').innerHTML =
+      '<form id="request"><label for="subject">Subject</label><input id="subject">'
+      + '<label for="details">Details</label><textarea id="details"></textarea>'
+      + '<button type="submit">Send request</button></form>';
+  });
+</script>
+</body>
+</html>
