@@ -1,6 +1,6 @@
 package com.accelerator.healing;
 
-import com.accelerator.bdd.repository.LocatorParser;
+import com.accelerator.locator.LocatorParser;
 import com.accelerator.config.ConfigManager;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;

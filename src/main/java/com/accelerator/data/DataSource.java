@@ -1,6 +1,5 @@
 package com.accelerator.data;
 
-import com.accelerator.bdd.context.ValueResolver;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;

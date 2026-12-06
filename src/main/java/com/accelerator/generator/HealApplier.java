@@ -1,8 +1,6 @@
 package com.accelerator.generator;
 
 import com.accelerator.healing.HealingReport;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +25,6 @@ import java.util.Map;
  */
 public final class HealApplier {
 
-    private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
 
     private HealApplier() {
     }
@@ -89,7 +86,7 @@ public final class HealApplier {
                 continue;
             }
             List<String> lines = new ArrayList<>(Files.readAllLines(file, StandardCharsets.UTF_8));
-            Map<String, List<String>> current = locators(String.join("\n", lines));
+            Map<String, List<String>> current = new java.util.HashMap<>(PageFiles.read(String.join("\n", lines)).elements());
             boolean changed = false;
             for (HealingReport.Event e : page.getValue()) {
                 String outcome = heal(lines, current, e);
@@ -102,7 +99,7 @@ public final class HealApplier {
                     System.out.println("----- " + file);
                     System.out.println(text);
                 } else {
-                    Files.writeString(file, text, StandardCharsets.UTF_8);
+                    PageFiles.write(file, text);
                 }
             }
         }
@@ -120,14 +117,6 @@ public final class HealApplier {
         if (!locators.equals(e.locators())) {
             return "skipped: the file changed since the run; current " + locators;
         }
-        int start = keyLine(lines, e.element());
-        if (start < 0) {
-            return "skipped: can't find '" + e.element() + "' in the file";
-        }
-        int end = start + 1;
-        while (end < lines.size() && lines.get(end).startsWith("    ")) {
-            end++;
-        }
         List<String> updated = new ArrayList<>();
         updated.add(e.working());
         for (String l : locators) {
@@ -135,52 +124,12 @@ public final class HealApplier {
                 updated.add(l);
             }
         }
-        List<String> block = new ArrayList<>();
-        block.add("  # Healed " + LocalDate.now() + " (" + (e.method().equals("fingerprint") ? "fingerprint, score " + e.score() : "fallback")
-                + "): " + String.join(", ", e.failed()) + " stopped matching");
-        if (updated.size() == 1) {
-            block.add("  " + PageGenerator.scalar(e.element()) + ": " + PageGenerator.scalar(updated.get(0)));
-        } else {
-            block.add("  " + PageGenerator.scalar(e.element()) + ":");
-            updated.forEach(l -> block.add("    - " + PageGenerator.scalar(l)));
+        String note = "Healed " + LocalDate.now() + " (" + (e.method().equals("fingerprint") ? "fingerprint, score " + e.score() : "fallback")
+                + "): " + String.join(", ", e.failed()) + " stopped matching";
+        if (!PageFiles.replaceElement(lines, e.element(), note, updated)) {
+            return "skipped: can't find '" + e.element() + "' in the file";
         }
-        for (int i = end - 1; i >= start; i--) {
-            lines.remove(i);
-        }
-        lines.addAll(start, block);
         current.put(e.element(), updated);
         return "updated: primary is now " + e.working();
-    }
-
-    /** The line "  Name:" of an element, written plain or quoted. */
-    static int keyLine(List<String> lines, String name) {
-        String plain = "  " + name + ":";
-        String quoted = "  " + PageGenerator.scalar(name) + ":";
-        String single = "  '" + name.replace("'", "''") + "':";
-        String dq = "  \"" + name.replace("\\", "\\\\").replace("\"", "\\\"") + "\":";
-        for (int i = 0; i < lines.size(); i++) {
-            String l = lines.get(i);
-            if (l.startsWith("   ")) {
-                continue;
-            }
-            if (l.startsWith(plain) || l.startsWith(quoted) || l.startsWith(single) || l.startsWith(dq)) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, List<String>> locators(String yaml) throws IOException {
-        Map<String, Object> root = YAML.readValue(yaml, Map.class);
-        Map<String, List<String>> out = new LinkedHashMap<>();
-        Object elements = root == null ? null : root.get("elements");
-        if (elements instanceof Map<?, ?> map) {
-            for (Map.Entry<String, Object> e : ((Map<String, Object>) map).entrySet()) {
-                out.put(e.getKey(), e.getValue() instanceof List<?> l ? l.stream().map(String::valueOf).toList()
-                        : List.of(String.valueOf(e.getValue())));
-            }
-        }
-        return out;
     }
 }

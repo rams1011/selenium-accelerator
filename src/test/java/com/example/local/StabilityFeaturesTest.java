@@ -98,6 +98,22 @@ public class StabilityFeaturesTest extends BaseTest {
     }
 
     @Test
+    @Description("A fingerprint holds the text a person sees: no inline script or style, also in a closed menu")
+    public void fingerprintsLeaveOutScriptText() {
+        go("/scripted.html");
+        for (String css : List.of("#creator a", "#open a")) {
+            Map<String, Object> fp = com.accelerator.healing.Healer.capture(driver(), driver().findElement(By.cssSelector(css)));
+            Assert.assertNotNull(fp, css);
+            String text = String.valueOf(fp.get("text"));
+            String near = String.valueOf(fp.get("near"));
+            Assert.assertTrue(near.contains(text) && !text.isEmpty(), css + ": " + fp);
+            for (String code : List.of("CDATA", "Creator", "initialize", "polls-script", "color: teal")) {
+                Assert.assertFalse(near.contains(code) || text.contains(code), css + " has script text: " + fp);
+            }
+        }
+    }
+
+    @Test
     @Description("The replay holds frames, every action, the requests and the errors")
     public void replayRecordsTheTest() {
         go("/slow.html");

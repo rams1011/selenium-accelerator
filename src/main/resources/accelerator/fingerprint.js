@@ -2,7 +2,17 @@
 // arguments[0] = the element. Values of fields are never recorded (they may be personal data or secrets).
 var el = arguments[0];
 function clean(s, max) { return String(s || '').replace(/\s+/g, ' ').trim().slice(0, max || 120); }
-function text(e) { return clean(e.innerText || e.textContent); }
+// The text a person sees. innerText leaves out <script> and <style>, but only while the element is rendered; for a
+// hidden one (a closed menu) it gives the raw text, scripts included, so that is read from the text nodes instead.
+function shown(e) {
+  if (e.getClientRects().length) { return e.innerText || ''; }
+  var out = [], w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, null), n;
+  while ((n = w.nextNode())) {
+    if (!(n.parentElement && n.parentElement.closest('script, style, noscript, template'))) { out.push(n.nodeValue); }
+  }
+  return out.join(' ');
+}
+function text(e) { return clean(shown(e)); }
 function labelOf(e) {
   try {
     if (e.id) { var l = document.querySelector('label[for="' + CSS.escape(e.id) + '"]'); if (l) { return text(l); } }

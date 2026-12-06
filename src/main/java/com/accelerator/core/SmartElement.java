@@ -8,7 +8,6 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.ElementClickInterceptedException;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.Keys;
-import org.openqa.selenium.NoSuchElementException;
 import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.TimeoutException;
 import org.openqa.selenium.WebDriver;
@@ -41,17 +40,12 @@ public class SmartElement {
     private static final int MAX_ATTEMPTS = 3;
 
     private final String name;
-    private final List<By> locators;
-    private By healedBy;
-    private String page;
-    private List<String> rawLocators;
+    /** Finds the element (primary, fallbacks, fingerprint); this class only acts on it. */
+    private final ElementLocator locator;
 
     private SmartElement(String name, List<By> locators) {
-        if (locators.isEmpty()) {
-            throw new IllegalArgumentException("At least one locator is required for " + name);
-        }
+        this.locator = new ElementLocator(name, locators);
         this.name = name;
-        this.locators = locators;
     }
 
     /** @param primary main locator; @param fallbacks tried in order if the primary is not found */
@@ -68,7 +62,7 @@ public class SmartElement {
 
     /** The locator that currently works (primary, or the fallback that healed it). */
     public By by() {
-        return healedBy != null ? healedBy : locators.get(0);
+        return locator.by();
     }
 
     // ---------------------------------------------------------------- actions
@@ -280,7 +274,7 @@ public class SmartElement {
 
     /** Non-throwing visibility check with a short custom timeout. */
     public boolean isDisplayed(int timeoutSeconds) {
-        for (By by : locators) {
+        for (By by : locator.locators()) {
             try {
                 Waits.until(ExpectedConditions.visibilityOfElementLocated(by), timeoutSeconds);
                 return true;
@@ -334,70 +328,12 @@ public class SmartElement {
      * ("login", "common") and the locators as written there. Set by the object repository.
      */
     public SmartElement definedIn(String pageFile, List<String> rawLocators) {
-        this.page = pageFile;
-        this.rawLocators = rawLocators == null ? null : List.copyOf(rawLocators);
+        locator.definedIn(pageFile, rawLocators);
         return this;
     }
 
     private WebElement locate(boolean requireVisible) {
-        Waits.appIdle();   // don't act on a page that is still loading data or re-rendering
-        if (healedBy != null) {
-            return waitFor(healedBy, requireVisible, ConfigManager.explicitTimeout());
-        }
-        // Primary gets the full timeout; fallbacks get a short one each.
-        try {
-            WebElement el = waitFor(locators.get(0), requireVisible, ConfigManager.explicitTimeout());
-            com.accelerator.healing.Healer.remember(driver(), healPage(), name, el);
-            return el;
-        } catch (TimeoutException primaryFailure) {
-            for (int i = 1; i < locators.size(); i++) {
-                By fallback = locators.get(i);
-                try {
-                    WebElement el = waitFor(fallback, requireVisible, 2);
-                    healedBy = fallback;
-                    String msg = String.format("SELF-HEAL: '%s' primary locator %s failed; used fallback %s. Update the page object.",
-                            name, locators.get(0), fallback);
-                    LOG.warn(msg);
-                    ReportManager.logWarning(msg);
-                    com.accelerator.healing.HealingReport.record(page, name, raw(), raw().subList(0, i),
-                            raw().get(i), "fallback", 1.0);
-                    com.accelerator.healing.Healer.remember(driver(), healPage(), name, el);
-                    return el;
-                } catch (TimeoutException ignored) {
-                    // try next fallback
-                }
-            }
-            // Every locator failed: look for the element by its fingerprint.
-            var healed = com.accelerator.healing.Healer.heal(driver(), healPage(), name);
-            if (healed.isPresent()) {
-                var h = healed.get();
-                healedBy = h.by();
-                String msg = String.format("SELF-HEAL: '%s' not found with %s; matched by fingerprint (score %.2f, %s): %s."
-                        + " Update the page file (generate-page --heal).", name, raw(), h.score(), h.why(), h.locator());
-                LOG.warn(msg);
-                ReportManager.logWarning(msg);
-                com.accelerator.healing.HealingReport.record(page, name, raw(), raw(), h.locator(), "fingerprint", h.score());
-                if (!requireVisible || h.element().isDisplayed()) {
-                    return h.element();
-                }
-            }
-            throw new NoSuchElementException("Element '" + name + "' not found with any locator " + locators, primaryFailure);
-        }
-    }
-
-    /** No fingerprints for elements whose locators depend on data (${requestNo}): another row could match. */
-    private String healPage() {
-        return rawLocators != null && rawLocators.stream().anyMatch(l -> l.contains("${")) ? null : page;
-    }
-
-    private List<String> raw() {
-        return rawLocators != null ? rawLocators : locators.stream().map(Object::toString).toList();
-    }
-
-    private WebElement waitFor(By by, boolean requireVisible, int timeout) {
-        return requireVisible
-                ? Waits.until(ExpectedConditions.visibilityOfElementLocated(by), timeout)
-                : Waits.until(ExpectedConditions.presenceOfElementLocated(by), timeout);
+        return locator.locate(requireVisible);
     }
 
     private void step(String description, Runnable action) {
@@ -432,6 +368,6 @@ public class SmartElement {
 
     @Override
     public String toString() {
-        return name + " " + locators;
+        return name + " " + locator.locators();
     }
 }

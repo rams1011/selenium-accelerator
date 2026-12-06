@@ -47,7 +47,7 @@ themselves.
 | `src/test/java/.../steps/` | Steps for this application |
 | `src/test/resources/generator/data-values.txt` | Test data the page generator keeps out of names and locators |
 | `src/test/resources/config/` | `default.properties` and one file per environment |
-| `schemas/page.schema.json` | Autocomplete and checks for page files in VS Code (YAML extension) and IntelliJ |
+| `schemas/page.schema.json` | Autocomplete and checks for page files. VS Code (YAML extension) finds it by itself; in IntelliJ map it once: Settings → Languages & Frameworks → Schemas and DTDs → JSON Schema Mappings → +, this file, version 7, directory `src/test/resources/pages` |
 
 Secrets never go in files: use `UI_*` environment variables (`UI_APP_PASSWORD`), a secrets folder or Vault.
 The accelerator's developer guide describes every step, setting and helper.

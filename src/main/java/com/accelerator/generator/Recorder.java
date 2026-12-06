@@ -5,7 +5,6 @@ import com.accelerator.config.ConfigManager;
 import com.accelerator.core.Waits;
 import com.accelerator.driver.DriverManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chromium.HasCdp;
@@ -41,7 +40,6 @@ import java.util.stream.Stream;
  */
 public final class Recorder {
 
-    private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
     private static final ObjectMapper JSON = new ObjectMapper()
             .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
@@ -116,7 +114,7 @@ public final class Recorder {
                     && events.get(i + 1).action().equals("type")) {
                 continue;   // only the final text of a field counts
             }
-            PageFile page = byPath.computeIfAbsent(Crawler.key(e.url()), k -> newPage(pagesDir, e));
+            PageFile page = byPath.computeIfAbsent(Urls.key(e.url()), k -> newPage(pagesDir, e));
             if (!page.name.equals(currentPage)) {
                 steps.add(currentPage == null
                         ? (page.url != null ? "Given I am on the \"" + page.name + "\" page" : "Given I am working on the \"" + page.name + "\" page")
@@ -170,7 +168,7 @@ public final class Recorder {
         final Path file;
         final Map<String, String> byLocator = new HashMap<>();
         final Set<String> names = new HashSet<>();
-        final List<PageGenerator.Element> fresh = new ArrayList<>();
+        final List<ScannedElement> fresh = new ArrayList<>();
         final boolean exists;
 
         PageFile(String name, String url, Path file, Map<String, List<String>> elements) {
@@ -195,7 +193,7 @@ public final class Recorder {
             for (int i = 2; !names.add(n.toLowerCase()); i++) {
                 n = e.name() + " " + i;
             }
-            fresh.add(new PageGenerator.Element(n, e.kind(), new ArrayList<>(e.locators()), e.quality()));
+            fresh.add(new ScannedElement(n, e.kind(), new ArrayList<>(e.locators()), e.quality()));
             for (String l : e.locators()) {
                 byLocator.put(l.trim(), n);
             }
@@ -207,25 +205,13 @@ public final class Recorder {
             if (fresh.isEmpty()) {
                 return;
             }
-            StringBuilder sb = new StringBuilder();
-            if (exists) {
-                String text = Files.readString(file, StandardCharsets.UTF_8);
-                sb.append(text);
-                if (!text.endsWith("\n")) {
-                    sb.append('\n');
-                }
-                sb.append("  # Added by the recorder on ").append(LocalDate.now()).append('\n');
-                PageGenerator.appendElements(sb, fresh);
-            } else {
-                sb.append(PageGenerator.render(url == null ? "/" : url, url, fresh,
-                        PageGenerator.schemaReference(file.getParent())));
-            }
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, sb.toString(), StandardCharsets.UTF_8);
+            String text = exists
+                    ? PageFiles.append(Files.readString(file, StandardCharsets.UTF_8), "Added by the recorder on " + LocalDate.now(), fresh)
+                    : PageFiles.render(url == null ? "/" : url, url, fresh, PageFiles.schemaReference(file.getParent()));
+            PageFiles.write(file, text);
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, PageFile> pageFiles(Path dir) throws IOException {
         Map<String, PageFile> out = new LinkedHashMap<>();
         if (!Files.isDirectory(dir)) {
@@ -233,20 +219,15 @@ public final class Recorder {
         }
         try (Stream<Path> s = Files.list(dir)) {
             for (Path f : s.filter(p -> p.toString().endsWith(".yaml")).sorted().toList()) {
-                Map<String, Object> root = YAML.readValue(Files.readString(f, StandardCharsets.UTF_8), Map.class);
-                Object url = root == null ? null : root.get("url");
+                PageFiles.Contents page = PageFiles.read(Files.readString(f, StandardCharsets.UTF_8));
+                Object url = page.url();
                 if (url == null) {
                     continue;
                 }
                 String path = String.valueOf(url).replaceAll("^https?://[^/]+", "");
-                Map<String, List<String>> elements = new LinkedHashMap<>();
-                Object raw = root.get("elements");
-                if (raw instanceof Map<?, ?> m) {
-                    ((Map<String, Object>) m).forEach((k, v) -> elements.put(k, v instanceof List<?> l
-                            ? l.stream().map(String::valueOf).toList() : List.of(String.valueOf(v))));
-                }
+                Map<String, List<String>> elements = page.elements();
                 String name = titleCase(f.getFileName().toString().replaceAll("\\.yaml$", "").replace('-', ' '));
-                out.putIfAbsent(Crawler.key("http://x" + (path.startsWith("/") ? path : "/" + path)),
+                out.putIfAbsent(Urls.key("http://x" + (path.startsWith("/") ? path : "/" + path)),
                         new PageFile(name, String.valueOf(url), f, elements));
             }
         }
@@ -254,7 +235,7 @@ public final class Recorder {
     }
 
     private static PageFile newPage(Path dir, Event e) {
-        String name = Crawler.pageName(e.url());
+        String name = Urls.pageName(e.url());
         String path = e.url().replaceAll("^https?://[^/]+", "").replaceAll("#.*$", "");
         return new PageFile(name, path, dir.resolve(ObjectRepository.fileName(name) + ".yaml"), Map.of());
     }
@@ -287,6 +268,7 @@ public final class Recorder {
             throw new IllegalArgumentException("--record needs --url <start page> and --name <scenario name>");
         }
         System.setProperty("headless", "false");
+        Watcher.leaveDialogsToThePerson();   // polled every half second: a dialog would otherwise be cancelled
         try {
             DriverManager.start();
             WebDriver driver = DriverManager.getDriver();

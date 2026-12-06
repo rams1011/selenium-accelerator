@@ -1,6 +1,6 @@
 package com.accelerator.bdd.context;
 
-import com.accelerator.bdd.repository.LocatorParser;
+import com.accelerator.locator.LocatorParser;
 import com.accelerator.bdd.repository.ObjectRepository;
 import com.accelerator.bdd.repository.PageDefinition;
 import com.accelerator.core.SmartElement;
@@ -19,7 +19,6 @@ public final class ScenarioContext {
     private static final ThreadLocal<ScenarioContext> CURRENT = ThreadLocal.withInitial(ScenarioContext::new);
 
     private PageDefinition page;
-    private final Map<String, String> variables = new HashMap<>();
     private final Map<String, SmartElement> elements = new HashMap<>();
 
     private ScenarioContext() {
@@ -31,6 +30,7 @@ public final class ScenarioContext {
 
     public static void reset() {
         CURRENT.remove();
+        com.accelerator.data.Variables.clear();
     }
 
     // ---------------------------------------------------------------- page
@@ -46,15 +46,15 @@ public final class ScenarioContext {
     // ---------------------------------------------------------------- variables
 
     public void put(String name, String value) {
-        variables.put(name, value);
+        com.accelerator.data.Variables.put(name, value);
     }
 
     public String var(String name) {
-        return variables.get(name);
+        return com.accelerator.data.Variables.get(name);
     }
 
     public boolean hasVar(String name) {
-        return variables.containsKey(name);
+        return com.accelerator.data.Variables.has(name);
     }
 
     // ---------------------------------------------------------------- elements

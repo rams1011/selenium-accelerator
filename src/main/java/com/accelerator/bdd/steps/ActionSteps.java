@@ -1,6 +1,6 @@
 package com.accelerator.bdd.steps;
 
-import com.accelerator.bdd.repository.LocatorParser;
+import com.accelerator.locator.LocatorParser;
 import com.accelerator.core.FormFiller;
 import com.accelerator.core.SmartElement;
 import com.accelerator.core.Verify;

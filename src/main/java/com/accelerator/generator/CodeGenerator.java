@@ -193,8 +193,8 @@ public final class CodeGenerator {
         String a = href.replaceFirst("^https?://[^/]+", "");
         String b = url.replaceFirst("^https?://[^/]+", "");
         try {
-            return Crawler.key("http://x" + (a.startsWith("/") ? a : "/" + a))
-                    .equals(Crawler.key("http://x" + (b.startsWith("/") ? b : "/" + b)));
+            return Urls.key("http://x" + (a.startsWith("/") ? a : "/" + a))
+                    .equals(Urls.key("http://x" + (b.startsWith("/") ? b : "/" + b)));
         } catch (IllegalArgumentException e) {
             return false;   // not a url we can read (spaces, javascript: ...)
         }
@@ -565,7 +565,7 @@ public final class CodeGenerator {
             return false;
         }
         return java.util.Arrays.stream(locator.replaceAll("^text=|^xpath=", "").split("[\\s'\"()\\[\\]=]+"))
-                .anyMatch(w -> !w.isEmpty() && (Crawler.ID.matcher(w).matches() || w.matches("[A-Za-z]+\\d+")));
+                .anyMatch(w -> !w.isEmpty() && (Urls.ID.matcher(w).matches() || w.matches("[A-Za-z]+\\d+")));
     }
 
     /**
@@ -611,7 +611,7 @@ public final class CodeGenerator {
                 if (i > 0) {
                     literal.append('/');
                 }
-                if (!seg.isEmpty() && Crawler.ID.matcher(seg).matches()) {
+                if (!seg.isEmpty() && Urls.ID.matcher(seg).matches()) {
                     String p = params.isEmpty() ? "id" : "id" + (params.size() + 1);
                     params.add(p);
                     parts.add("\"" + escape(literal.toString()) + "\"");

@@ -1,8 +1,6 @@
 package com.accelerator.generator;
 
-import com.accelerator.bdd.repository.LocatorParser;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import com.accelerator.locator.LocatorParser;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
@@ -30,7 +28,6 @@ import java.util.regex.Pattern;
  */
 final class RecordCompare {
 
-    private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
     private static final Pattern TEXT = Pattern.compile("^text=(.+)$|normalize-space\\(\\)\\s*=\\s*'([^']+)'");
 
     /** What was changed: element name -> what happened. */
@@ -41,18 +38,13 @@ final class RecordCompare {
     }
 
     /** Compares the page file with the record open in the browser and fixes the page file. Returns the changes. */
-    @SuppressWarnings("unchecked")
     static List<Change> check(WebDriver driver, Path file) throws IOException {
         if (!Files.exists(file)) {
             return List.of();
         }
-        Map<String, Object> root = YAML.readValue(Files.readString(file, StandardCharsets.UTF_8), Map.class);
-        if (root == null || !(root.get("elements") instanceof Map<?, ?> raw)) {
-            return List.of();
-        }
         Map<String, List<String>> elements = new LinkedHashMap<>();
-        ((Map<String, Object>) raw).forEach((k, v) -> elements.put(k, v instanceof List<?> l
-                ? new ArrayList<>(l.stream().map(String::valueOf).toList()) : new ArrayList<>(List.of(String.valueOf(v)))));
+        PageFiles.read(Files.readString(file, StandardCharsets.UTF_8)).elements()
+                .forEach((k, v) -> elements.put(k, new ArrayList<>(v)));
         Set<String> names = new HashSet<>();
         elements.keySet().forEach(n -> names.add(n.toLowerCase(Locale.ROOT)));
 
@@ -102,11 +94,11 @@ final class RecordCompare {
                 names.add(renamed.toLowerCase(Locale.ROOT));
             }
             List<String> kept = locators.stream().filter(l -> text(l) == null || !l.contains(oldText)).toList();
-            content = replaceBlock(content, name, renamed, kept);
+            content = PageFiles.replaceBlock(content, name, renamed, kept);
             changes.add(new Change(name, renamed, oldText, newText));
         }
         if (!changes.isEmpty()) {
-            Files.writeString(file, content, StandardCharsets.UTF_8);
+            PageFiles.write(file, content);
         }
         return changes;
     }
@@ -130,51 +122,5 @@ final class RecordCompare {
         } catch (RuntimeException e) {
             return List.of();
         }
-    }
-
-    /**
-     * Replaces one element's block (its name line and its "- locator" lines) in the page file, keeping everything
-     * else, comments included.
-     */
-    static String replaceBlock(String content, String name, String newName, List<String> locators) {
-        String[] lines = content.split("\n", -1);
-        StringBuilder out = new StringBuilder();
-        boolean skipping = false;
-        boolean done = false;
-        String quoted = PageGenerator.scalar(name);
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i];
-            String trimmed = line.stripTrailing();
-            boolean elementLine = line.startsWith("  ") && !line.startsWith("   ") && !line.startsWith("  -") && !line.startsWith("  #");
-            if (skipping) {
-                if (line.startsWith("    -") || line.startsWith("    #")) {
-                    continue;
-                }
-                skipping = false;
-            }
-            if (!done && elementLine && (trimmed.startsWith("  " + quoted + ":") || trimmed.startsWith("  " + name + ":"))) {
-                String comment = line.contains("   # ") && !line.contains("REVIEW") ? line.substring(line.indexOf("   # ")) : "";
-                if (locators.size() == 1) {
-                    out.append("  ").append(PageGenerator.scalar(newName)).append(": ")
-                            .append(PageGenerator.scalar(locators.get(0))).append(comment);
-                } else {
-                    out.append("  ").append(PageGenerator.scalar(newName)).append(':').append(comment);
-                    for (String loc : locators) {
-                        out.append('\n').append("    - ").append(PageGenerator.scalar(loc));
-                    }
-                }
-                if (i < lines.length - 1) {
-                    out.append('\n');
-                }
-                skipping = true;
-                done = true;
-                continue;
-            }
-            out.append(line);
-            if (i < lines.length - 1) {
-                out.append('\n');
-            }
-        }
-        return out.toString();
     }
 }

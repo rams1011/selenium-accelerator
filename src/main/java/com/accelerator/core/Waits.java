@@ -2,17 +2,14 @@ package com.accelerator.core;
 
 import com.accelerator.config.ConfigManager;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.driver.PageReadiness;
 import org.openqa.selenium.By;
-import org.openqa.selenium.JavascriptExecutor;
-import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedCondition;
 import org.openqa.selenium.support.ui.ExpectedConditions;
-import org.openqa.selenium.support.ui.FluentWait;
 import org.openqa.selenium.support.ui.Wait;
 
-import java.time.Duration;
 import java.util.List;
 
 /**
@@ -28,10 +25,7 @@ public final class Waits {
     }
 
     public static Wait<WebDriver> fluent(int timeoutSeconds) {
-        return new FluentWait<>(DriverManager.getDriver())
-                .withTimeout(Duration.ofSeconds(timeoutSeconds))
-                .pollingEvery(Duration.ofMillis(ConfigManager.pollingMs()))
-                .ignoring(StaleElementReferenceException.class);
+        return PageReadiness.fluent(DriverManager.getDriver(), timeoutSeconds);
     }
 
     public static <T> T until(ExpectedCondition<T> condition) {
@@ -71,32 +65,13 @@ public final class Waits {
     }
 
     /**
-     * One look at the page: load state, requests in flight (fetch and XHR, from the page tracker), jQuery, Angular
-     * and AngularJS stability, and how long ago the DOM last changed.
-     */
-    private static final String APP_STATE = """
-            const a = window.__acc;
-            let ng = true;
-            try { if (window.getAllAngularTestabilities) ng = window.getAllAngularTestabilities().every(t => t.isStable()); } catch (e) {}
-            try {
-              if (window.angular && angular.element(document).injector()) {
-                ng = ng && angular.element(document).injector().get('$http').pendingRequests.length === 0;
-              }
-            } catch (e) {}
-            return { ready: document.readyState, tracked: !!a, pending: a ? a.pending : 0,
-                     quietMs: a ? Date.now() - a.lastMutation : 100000, jq: window.jQuery ? jQuery.active : 0, ng: ng };
-            """;
-
-    /**
      * Waits until the page has loaded and the application has settled: document complete, no requests in flight,
      * jQuery/Angular idle, and no DOM changes for {@code wait.dom.quiet.ms} (default 300). Single-page apps keep
      * loading data and rendering after "load"; this waits for that too. Requests to {@code wait.ignore.urls}
      * (long polling, analytics) don't count. If the app never settles, it continues after the explicit timeout.
      */
     public static void pageReady() {
-        until(d -> "complete".equals(((JavascriptExecutor) d).executeScript("return document.readyState")));
-        com.accelerator.driver.PageTracker.ensure(DriverManager.getDriver());
-        settle(ConfigManager.getInt("wait.dom.quiet.ms", 300), ConfigManager.explicitTimeout());
+        PageReadiness.pageReady(DriverManager.getDriver());
     }
 
     /**
@@ -105,44 +80,6 @@ public final class Waits {
      * action goes ahead. Off with {@code wait.app.idle=false}.
      */
     public static void appIdle() {
-        if (!ConfigManager.getBoolean("wait.app.idle", true)) {
-            return;
-        }
-        settle(0, ConfigManager.getInt("wait.app.idle.timeout", 10));
+        PageReadiness.appIdle(DriverManager.getDriver());
     }
-
-    @SuppressWarnings("unchecked")
-    private static void settle(int quietMs, int timeoutSeconds) {
-        WebDriver driver = DriverManager.getDriver();
-        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
-        java.util.Map<String, Object> state = null;
-        while (System.currentTimeMillis() < deadline) {
-            try {
-                state = (java.util.Map<String, Object>) ((JavascriptExecutor) driver).executeScript(APP_STATE);
-            } catch (RuntimeException e) {
-                return;   // alert open, page navigating, window closed: let the action handle it
-            }
-            if (state == null || isIdle(state, quietMs)) {
-                return;
-            }
-            try {
-                Thread.sleep(Math.min(100, ConfigManager.pollingMs()));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-        }
-        LOG_WAITS.debug("Page did not settle within {}s, continuing: {}", timeoutSeconds, state);
-    }
-
-    static boolean isIdle(java.util.Map<String, Object> s, int quietMs) {
-        boolean ready = !"loading".equals(s.get("ready"));
-        int pending = ((Number) s.getOrDefault("pending", 0)).intValue();
-        int jq = ((Number) s.getOrDefault("jq", 0)).intValue();
-        boolean ng = !Boolean.FALSE.equals(s.get("ng"));
-        long quiet = ((Number) s.getOrDefault("quietMs", 100000)).longValue();
-        return ready && pending <= 0 && jq == 0 && ng && quiet >= quietMs;
-    }
-
-    private static final org.slf4j.Logger LOG_WAITS = org.slf4j.LoggerFactory.getLogger(Waits.class);
 }

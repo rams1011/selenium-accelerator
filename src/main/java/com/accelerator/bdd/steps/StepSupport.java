@@ -1,7 +1,7 @@
 package com.accelerator.bdd.steps;
 
 import com.accelerator.bdd.context.ScenarioContext;
-import com.accelerator.bdd.context.ValueResolver;
+import com.accelerator.data.ValueResolver;
 import com.accelerator.core.SmartElement;
 import com.accelerator.driver.DriverManager;
 import org.openqa.selenium.WebDriver;

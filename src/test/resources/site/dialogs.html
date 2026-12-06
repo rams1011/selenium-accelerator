@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Records</title></head>
+<body>
+<!-- Like many legacy apps: the browser's own dialogs before an action -->
+<main>
+  <h1>Records</h1>
+  <button type="button" id="delete">Delete record</button>
+  <button type="button" id="notice">Show notice</button>
+  <p id="result">nothing yet</p>
+</main>
+<script>
+  document.getElementById('delete').addEventListener('click', () => {
+    document.getElementById('result').textContent = confirm('Delete this record?') ? 'deleted' : 'cancelled';
+  });
+  document.getElementById('notice').addEventListener('click', () => {
+    alert('Saved for later');
+    document.getElementById('result').textContent = 'notice read';
+  });
+</script>
+</body>
+</html>

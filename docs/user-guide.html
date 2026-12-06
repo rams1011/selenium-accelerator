@@ -319,7 +319,7 @@ Verify.equals("Heading", secure::heading, "Secure Area");</code></pre>
 <pre><code>java -version      <span class="c"># openjdk version "21..."</span>
 mvn -v             <span class="c"># Apache Maven 3.9... and Java version: 21...</span></code></pre>
   <ul>
-    <li><b>IDE</b>: IntelliJ IDEA (Community is enough) or VS Code with the Java extension pack. In VS Code also install the Red Hat <b>YAML</b> extension: page files then get autocomplete and checks from the schema the project ships with.</li>
+    <li><b>IDE</b>: IntelliJ IDEA (Community is enough) or VS Code with the Java extension pack. Page files get autocomplete and checks from the schema the project ships with (<code>schemas/page.schema.json</code>). In VS Code, install the Red Hat <b>YAML</b> extension: it finds the schema by itself. In IntelliJ, open a page file and look at the status bar (bottom right): if it shows <b>No JSON schema</b>, map it once in <b>Settings &#x2192; Languages &amp; Frameworks &#x2192; Schemas and DTDs &#x2192; JSON Schema Mappings &#x2192; +</b>: schema file <code>schemas/page.schema.json</code>, version 7, and <b>Add Directory</b> <code>src/test/resources/pages</code>. The mapping is kept in <code>.idea/jsonSchemas.xml</code>.</li>
     <li>No browser driver to download: Selenium Manager fetches the right one on the first run.</li>
   </ul>
 
@@ -1473,7 +1473,7 @@ public void requestFromDataIsSaved(Map&lt;String, Object&gt; row) {
       <tr><td><code>--validate</code></td><td>Checks every page file: YAML errors, duplicate names, misspelled prefixes (<code>ccs=</code>), invalid XPath, unclosed <code>${</code>, two names for one locator, clashes with common.yaml, and (as a warning) text locators with a record number in them, such as <code>text=ClientVisit EC-2026-00002</code>, which only find that one record. Also warned: an element found on every page (<code>tag=body</code>), a control caught mid-action (<code>Signing in&#x2026; button</code>), and a password field in a page file other than <code>login.yaml</code> or <code>auth.page</code>. Exit code 1 on errors. In a test: <code>PageFileValidator.assertValid(Path.of("src/test/resources/pages"))</code>.</td></tr>
     </tbody>
   </table></div>
-  <p>Generated page files start with <code># yaml-language-server: $schema=...</code>: with the YAML extension in VS Code, or in IntelliJ, you get autocomplete and checks for locator formats while editing.</p>
+  <p>Generated page files start with <code># yaml-language-server: $schema=...</code>, which VS Code's YAML extension reads: you get autocomplete, descriptions of the locator formats and checks while editing. In IntelliJ, map the schema once if the status bar of a page file says <b>No JSON schema</b> (<b>Settings &#x2192; Languages &amp; Frameworks &#x2192; Schemas and DTDs &#x2192; JSON Schema Mappings &#x2192; +</b>: schema file <code>schemas/page.schema.json</code>, version 7, and <b>Add Directory</b> <code>src/test/resources/pages</code>). The schema checks the shape of the file (keys, locator lists, the url); <code>--validate</code> checks the rest.</p>
 
   <h3 id="components">Widgets</h3>
   <div class="tbl prose"><table>

@@ -67,8 +67,8 @@ final class CrawlReport {
     }
 
     /** Elements that became one element per row (${...}). */
-    void dataFrom(Path file, List<PageGenerator.Element> elements) {
-        for (PageGenerator.Element e : elements) {
+    void dataFrom(Path file, List<ScannedElement> elements) {
+        for (ScannedElement e : elements) {
             if (!e.params.isEmpty()) {
                 data(file, "'" + e.name + "' is one element for every row: " + String.join(", ", e.params.entrySet().stream()
                         .map(p -> "${" + p.getKey() + "} (here " + p.getValue() + ")").toList()));
@@ -81,7 +81,7 @@ final class CrawlReport {
     }
 
     /** Writes the report and the url list(s); returns the report's path. */
-    Path write(PageGenerator.Options o, List<String> notVisited) throws IOException {
+    Path write(Options o, List<String> notVisited) throws IOException {
         Path dir = Path.of(ConfigManager.get("summary.dir", "target"));
         Files.createDirectories(dir);
         Path report = dir.resolve("crawl-report.md");
@@ -147,7 +147,7 @@ final class CrawlReport {
         return text == null || text.isEmpty() ? "" : "`" + text.replace("|", "\\|") + "`";
     }
 
-    String urlList(PageGenerator.Options o, List<String> notVisited) {
+    String urlList(Options o, List<String> notVisited) {
         StringBuilder sb = new StringBuilder();
         sb.append("# Pages scanned by the page generator on ").append(started).append(" (").append(mode(o)).append(").\n");
         sb.append("# Scan the same pages again, adding new elements:  .\\generate-page.ps1 --urls <this file> --merge\n");
@@ -159,7 +159,7 @@ final class CrawlReport {
         return sb.toString();
     }
 
-    String markdown(PageGenerator.Options o, List<String> notVisited) {
+    String markdown(Options o, List<String> notVisited) {
         String site = site();
         StringBuilder sb = new StringBuilder("# Page generator crawl report\n\n");
         sb.append("- **Run:** ").append(started).append(", ").append(code(mode(o))).append(", ").append(pages.size())
@@ -201,7 +201,7 @@ final class CrawlReport {
         return sb.toString();
     }
 
-    private static String mode(PageGenerator.Options o) {
+    private static String mode(Options o) {
         List<String> m = new ArrayList<>();
         if (o.crawl) {
             m.add("--crawl");

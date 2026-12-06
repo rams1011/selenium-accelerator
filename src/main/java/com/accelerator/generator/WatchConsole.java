@@ -1,0 +1,97 @@
+package com.accelerator.generator;
+
+import org.openqa.selenium.WebDriver;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * --watch on the command line: runs a {@link Watcher} step every half second, reads c (capture) and q (finish) from
+ * the console, and writes the report when the person finishes, closes the browser or presses Ctrl+C.
+ */
+final class WatchConsole {
+
+    private WatchConsole() {
+    }
+
+    /** --watch: steps every half second until q, the browser is closed, or Ctrl+C. */
+    static int run(WebDriver driver, Options o) throws IOException {
+        Watcher w = Watcher.start(driver, o);
+        Set<String> errorsShown = new HashSet<>();
+        AtomicBoolean quit = new AtomicBoolean();
+        System.out.println();
+        System.out.println(">>> Watching. Use the application in the browser: each page you open is added to " + o.outDir);
+        System.out.println(">>> A dialog, tab or panel: click Capture (bottom right), press Alt+Shift+C, or type c and Enter here.");
+        System.out.println(">>> Finish: type q and Enter here, or close the browser.");
+        Thread input = new Thread(() -> {
+            try {
+                BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+                for (String line; (line = in.readLine()) != null; ) {
+                    String c = line.trim().toLowerCase();
+                    if (c.equals("q") || c.equals("quit") || c.equals("exit")) {
+                        quit.set(true);
+                        return;
+                    }
+                    if (c.equals("c") || c.equals("capture")) {
+                        w.capture();
+                    } else {
+                        System.out.println("  c + Enter: capture what is on screen; q + Enter: finish");
+                    }
+                }
+            } catch (IOException ignored) {
+                // no console: finish by closing the browser
+            }
+        }, "watch-input");
+        input.setDaemon(true);
+        input.start();
+        // Ctrl+C: still write the report and close the browser
+        Thread hook = new Thread(() -> {
+            try {
+                w.finish();
+            } catch (IOException | RuntimeException ignored) {
+                // best effort while the JVM stops
+            }
+            try {
+                driver.quit();
+            } catch (RuntimeException ignored) {
+                // already gone
+            }
+        }, "watch-shutdown");
+        Runtime.getRuntime().addShutdownHook(hook);
+        try {
+            while (!quit.get()) {
+                try {
+                    w.step();
+                } catch (WatchPage.BrowserClosed e) {
+                    System.out.println("The browser was closed.");
+                    break;
+                } catch (RuntimeException e) {
+                    // Anything else that goes wrong in one step ends neither the watch nor the report: say it once
+                    String why = Cli.brief(e);
+                    if (errorsShown.add(why)) {
+                        System.out.println("  this step failed (" + why + "); still watching");
+                    }
+                }
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            w.finish();
+            return 0;
+        } finally {
+            try {
+                Runtime.getRuntime().removeShutdownHook(hook);
+            } catch (IllegalStateException ignored) {
+                // the JVM is already stopping
+            }
+        }
+    }
+}

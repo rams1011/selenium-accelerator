@@ -244,6 +244,42 @@ public class GeneratorCrawlTest {
         }
     }
 
+    /** generate-page --watch as a person runs it: pages are written while it waits, q + Enter finishes it. */
+    @Test
+    public void watchFromTheCommandLineEndsWithQ() throws Exception {
+        Path out = Files.createTempDirectory("watch-cli");
+        Path reports = Files.createTempDirectory("watch-cli-reports");
+        java.io.InputStream console = System.in;
+        long typedAt = System.currentTimeMillis() + 8_000;   // the person types q after a few seconds
+        System.setIn(new java.io.InputStream() {
+            private final byte[] q = "q\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            private int next;
+
+            @Override
+            public int read() {
+                while (System.currentTimeMillis() < typedAt) {
+                    try {
+                        Thread.sleep(100);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return -1;
+                    }
+                }
+                return next < q.length ? q[next++] : -1;
+            }
+        });
+        try {
+            int exit = (int) invoke("--url", "/app/home", "--watch", "--out", out.toString(),
+                    "-Dhealing.store.update=false", "-Dsummary.dir=" + reports);
+            Assert.assertEquals(exit, 0);
+            Assert.assertTrue(Files.exists(out.resolve("app-home.yaml")), "the start page was written while watching");
+            Assert.assertTrue(Files.exists(reports.resolve("crawl-report.md")), "q writes the crawl report");
+        } finally {
+            System.setIn(console);
+            System.clearProperty("summary.dir");
+        }
+    }
+
     @Test
     public void watchMergesIntoExistingFiles() throws Exception {
         Path out = Files.createTempDirectory("watch");
@@ -424,6 +460,49 @@ public class GeneratorCrawlTest {
         Assert.assertFalse(yaml.contains("Page body") || yaml.contains("placeholder"), "replaced, not merged: " + yaml);
         Assert.assertTrue(yaml.contains("Save button:") && yaml.contains("Read more"), "ordinary controls stay: " + yaml);
         Assert.assertFalse(yaml.contains("Saving") || yaml.contains("Uploading") || yaml.contains("Loading"), yaml);
+    }
+
+    @Test
+    public void watchLeavesTheBrowsersDialogsToThePerson() throws Exception {
+        Path out = Files.createTempDirectory("watch");
+        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        Watcher.leaveDialogsToThePerson();   // as --watch does before it starts the browser
+        com.accelerator.driver.DriverManager.start();
+        try {
+            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/dialogs.html");
+            com.accelerator.core.Waits.pageReady();
+            Watcher w = Watcher.start(d, "--url", "/dialogs.html", "--name", "Records", "--out", out.toString());
+            Assert.assertTrue(String.valueOf(w.step()).contains("-> Records: written"));
+
+            // "Delete this record?": the watch keeps looking at the browser while the person reads it
+            d.findElement(By.id("delete")).click();
+            for (int i = 0; i < 3; i++) {
+                w.step();
+            }
+            org.openqa.selenium.Alert dialog;
+            try {
+                dialog = d.switchTo().alert();
+            } catch (org.openqa.selenium.NoAlertPresentException e) {
+                Assert.fail("the watch closed the person's confirm dialog; the page says: "
+                        + d.findElement(By.id("result")).getText());
+                return;
+            }
+            Assert.assertEquals(dialog.getText(), "Delete this record?");
+            dialog.accept();   // the person answers
+            Assert.assertEquals(d.findElement(By.id("result")).getText(), "deleted", "the person's answer counts");
+
+            d.findElement(By.id("notice")).click();
+            w.step();
+            Assert.assertEquals(d.switchTo().alert().getText(), "Saved for later", "an alert stays until it is read");
+            d.switchTo().alert().accept();
+            w.step();   // the watch goes on once the dialog is answered
+            Assert.assertEquals(d.findElement(By.id("result")).getText(), "notice read");
+            w.finish();
+        } finally {
+            com.accelerator.driver.DriverManager.quit();
+            System.clearProperty("cap.unhandledPromptBehavior");
+        }
     }
 
     @Test

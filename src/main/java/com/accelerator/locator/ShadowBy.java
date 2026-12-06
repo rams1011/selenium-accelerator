@@ -1,4 +1,4 @@
-package com.accelerator.bdd.repository;
+package com.accelerator.locator;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.NoSuchElementException;

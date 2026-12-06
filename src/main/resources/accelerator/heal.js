@@ -24,7 +24,17 @@ function jaccard(a, b) {
   return inter / Object.keys(union).length;
 }
 function visible(e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }
-function text(e) { return norm(e.innerText || e.textContent).slice(0, 120); }
+// The text a person sees. innerText leaves out <script> and <style>, but only while the element is rendered; for a
+// hidden one (a closed menu) it gives the raw text, scripts included, so that is read from the text nodes instead.
+function shown(e) {
+  if (e.getClientRects().length) { return e.innerText || ''; }
+  var out = [], w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, null), n;
+  while ((n = w.nextNode())) {
+    if (!(n.parentElement && n.parentElement.closest('script, style, noscript, template'))) { out.push(n.nodeValue); }
+  }
+  return out.join(' ');
+}
+function text(e) { return norm(shown(e)).slice(0, 120); }
 function labelOf(e) {
   try { if (e.id) { var l = document.querySelector('label[for="' + CSS.escape(e.id) + '"]'); if (l) { return text(l); } } } catch (x) { }
   var wrap = e.closest && e.closest('label'); if (wrap) { return text(wrap); }
@@ -108,8 +118,8 @@ if (!loc && e.getAttribute('aria-label') && unique(tag + '[aria-label=' + q(e.ge
 if (!loc && e.getAttribute('placeholder') && unique(tag + '[placeholder=' + q(e.getAttribute('placeholder')) + ']')) {
   loc = 'css=' + tag + '[placeholder=' + q(e.getAttribute('placeholder')) + ']';
 }
-var t = norm(e.innerText || e.textContent);
-if (!loc && t && t.length <= 40 && ['input', 'select', 'textarea'].indexOf(tag) < 0) { loc = 'text=' + (e.innerText || e.textContent).trim().replace(/\s+/g, ' '); }
+var t = norm(shown(e));
+if (!loc && t && t.length <= 40 && ['input', 'select', 'textarea'].indexOf(tag) < 0) { loc = 'text=' + shown(e).trim().replace(/\s+/g, ' '); }
 if (!loc) {                                            // structural path as a last resort
   var parts = [], n = e;
   while (n && n.nodeType === 1 && n !== document.body && parts.length < 6) {

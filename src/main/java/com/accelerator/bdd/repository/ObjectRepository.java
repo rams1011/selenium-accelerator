@@ -1,6 +1,7 @@
 package com.accelerator.bdd.repository;
 
-import com.accelerator.bdd.context.ValueResolver;
+import com.accelerator.locator.LocatorParser;
+import com.accelerator.data.ValueResolver;
 import com.accelerator.core.SmartElement;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;

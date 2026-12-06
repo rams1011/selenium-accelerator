@@ -1,0 +1,81 @@
+package com.accelerator.generator;
+
+import com.accelerator.core.Waits;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebDriverException;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+/**
+ * The application's sign-in form, shown in place of a page (same address): written to login.yaml once per watch,
+ * from the whole page (the form is rarely inside the scope chosen for the pages). The page itself is scanned once
+ * the person has signed in.
+ */
+final class WatchSignIn {
+
+    private final WebDriver driver;
+    private final Options o;
+    private final String origin;
+    private final WatchPage browser;
+    private final CrawlReport report;
+    private final WatchRetries retries;
+    /** The form has been written (or given up on) in this run. */
+    private boolean done;
+
+    WatchSignIn(WebDriver driver, Options o, String origin, WatchPage browser, CrawlReport report, WatchRetries retries) {
+        this.driver = driver;
+        this.o = o;
+        this.origin = origin;
+        this.browser = browser;
+        this.report = report;
+        this.retries = retries;
+    }
+
+    /** Writes the sign-in form to login.yaml the first time it shows; null after that and while it is still shown. */
+    String capture() throws IOException {
+        if (done) {
+            return null;
+        }
+        browser.status("Page generator: sign-in form, saving it in login.yaml…", "busy");
+        Waits.pageReady();
+        Scanner.waitUntilStable(driver);
+        if (!browser.signInShown()) {
+            return null;   // signed in meanwhile: the next step scans the page
+        }
+        String now = Urls.clean(driver.getCurrentUrl());
+        Path file = o.outDir.resolve("login.yaml");
+        boolean merged = Files.exists(file) && !PageFiles.placeholder(file) && !o.force;
+        List<ScannedElement> written;
+        try {
+            written = Capture.capture(driver, "Login", file, ScanRequest.of(o).within(null),
+                    WritePolicy.of(o).merging(!o.force)).elements();
+        } catch (WebDriverException e) {
+            if (!retries.gaveUp("sign-in", e)) {
+                return null;         // the page changed under the scan: the next step tries again
+            }
+            done = true;             // not tried again: the pages behind it are still scanned
+            String line = "  sign-in form at " + Urls.relativeTo(now, origin) + ": not saved, the scan failed "
+                    + WatchRetries.TRIES + " times (" + Cli.brief(e) + ")";
+            System.out.println(line);
+            browser.status("Page generator: the sign-in form could not be scanned, see the console", "warn");
+            return line;
+        }
+        done = true;
+        int count = written.size();
+        String outcome = o.print ? "printed, " + count + " element(s)"
+                : merged ? (count == 0 ? "merged: nothing new" : "merged: " + count + " new element(s)")
+                : "written: " + count + " element(s)";
+        report.found(now, "sign-in form");
+        report.page(now, "Login", file, outcome);
+        String line = "  sign-in form at " + Urls.relativeTo(now, origin) + " -> " + file.getFileName() + ": " + outcome
+                + "; the page behind it is scanned once you have signed in";
+        System.out.println(line);
+        System.out.println("    tests sign in with Auth.signInAs(\"<user>\"): set auth.page=Login and auth.username,"
+                + " auth.password, auth.submit to the names in login.yaml");
+        browser.status("Page generator: sign-in form saved in " + file.getFileName() + "; sign in to go on", "done");
+        return line;
+    }
+}

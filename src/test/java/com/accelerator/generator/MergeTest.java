@@ -11,8 +11,8 @@ import java.util.List;
 /** --merge: which scanned elements are already in the page file. */
 public class MergeTest {
 
-    private static PageGenerator.Element el(String name, String... locators) {
-        return new PageGenerator.Element(name, "button", new ArrayList<>(List.of(locators)), "good");
+    private static ScannedElement el(String name, String... locators) {
+        return new ScannedElement(name, "button", new ArrayList<>(List.of(locators)), "good");
     }
 
     @Test
@@ -30,7 +30,7 @@ public class MergeTest {
                   Amount:
                     - id=l-amount
                 """);
-        List<PageGenerator.Element> scanned = new ArrayList<>(List.of(
+        List<ScannedElement> scanned = new ArrayList<>(List.of(
                 // the edit form: same form, other heading and submit button
                 el("Edit expense heading", "xpath=//h2[normalize-space()='Edit expense']", "css=main > form > h2"),
                 el("Save expense button", "text=Save expense", "css=button[type='submit']"),
@@ -38,7 +38,7 @@ public class MergeTest {
                 el("Amount", "id=l-amount"),
                 el("Add expense button 2", "id=add-submit", "css=button[type='submit']")));
 
-        String merged = PageGenerator.merge(file, scanned);
+        String merged = PageFiles.merge(file, scanned);
 
         Assert.assertNotNull(merged);
         Assert.assertEquals(scanned.stream().map(e -> e.name).toList(), List.of("Edit expense heading", "Save expense button"));
@@ -55,7 +55,7 @@ public class MergeTest {
                     - text=Save
                     - css=button.primary
                 """);
-        List<PageGenerator.Element> scanned = new ArrayList<>(List.of(el("Save button", "text=Save", "css=button.primary")));
-        Assert.assertNull(PageGenerator.merge(file, scanned));
+        List<ScannedElement> scanned = new ArrayList<>(List.of(el("Save button", "text=Save", "css=button.primary")));
+        Assert.assertNull(PageFiles.merge(file, scanned));
     }
 }

@@ -98,10 +98,36 @@ Each release lists what test projects must change under "Upgrade notes".
   - `--watch` tries such a page 3 times, reports it ("not saved, the scan failed 3 times (...)"), lists it as
     failed in the crawl report and goes on with the other pages. A failed capture is reported and the watch goes on.
   - `--crawl` skips the page and still follows its links.
+- **`--watch` cancelled the browser's own dialogs and then stopped.**
+  - **The cause:** the watch looks at the browser every half second, and by default a WebDriver command sent while a
+    `confirm()`, `alert()` or `prompt()` is open dismisses it. "Delete this record?" was answered with Cancel before
+    the person could read it. The error was then taken for a closed browser, because Chrome's messages contain
+    "Session info", and the watch ended.
+  - **Now:** `--watch` and `--record` start the browser with `unhandledPromptBehavior=ignore`. While a dialog is open
+    the watch waits ("waiting: the browser shows a dialog ...") and goes on once it is answered. A closed browser is
+    recognised by the kind of error, not by words in the message.
+  - Code that calls `Watcher.start(...)` itself calls `Watcher.leaveDialogsToThePerson()` before starting the browser.
+- **Fingerprints hold only text a person sees.** For an element in a closed menu or hidden panel, its text and
+  surroundings used to include inline `<script>` and `<style>` code (JomSocial menus on uKnowva, Joomla pages),
+  which made fingerprints noisy and lowered match scores once that code changed. `fingerprint.js` and `heal.js`
+  leave script, style, noscript and template content out. Existing fingerprints are refreshed by the next test run
+  on a developer machine (`healing.store.update=true`) or by generating the page again.
 - **Shorter error messages**: one line instead of the scanner script and browser capabilities;
   `-Dgenerator.debug=true` shows the full error.
 
 ### Changed
+- Internal: the page generator is restructured into small classes, one job each (see
+  `docs/design/generator-restructure.md`): `Cli` and `Options` (command line, set once), `Urls`, `Scanner` with
+  `ScanRequest`, `Capture` with `WritePolicy`, `PageFiles` (the only reader and writer of page files), `SinglePage`,
+  `StartPage`, `Explorer`, and for --watch `WatchConsole` (the q/c console loop), `WatchPage`, `WatchSignIn`, `WatchComparison` and `WatchRetries`. No change for projects: the same commands, options, messages, page files,
+  fingerprints and reports; `Watcher` and `Recorder` keep their public methods.
+- Internal: `SmartElement` leaves finding the element (primary, fallbacks, fingerprint) to `ElementLocator`;
+  `DriverFactory` takes each browser's options from `Browser`; page readiness moved to
+  `com.accelerator.driver.PageReadiness` (`Waits.pageReady()` and `Waits.appIdle()` are unchanged).
+- `ValueResolver` moved to `com.accelerator.data` and `LocatorParser` to `com.accelerator.locator`, so the driver,
+  data and healing code no longer depend on the BDD layer. The old classes
+  (`com.accelerator.bdd.context.ValueResolver`, `com.accelerator.bdd.repository.LocatorParser`) still work and are
+  deprecated. `ShadowBy` (what `shadow=` locators parse to) moved to `com.accelerator.locator` with it.
 - New dependencies: Datafaker 3.0.0 and Angus Mail 2.0.3 (Jakarta Mail). Tests only: H2 and GreenMail.
   Projects that call Datafaker directly (`Fake.faker()`): in 3.0, `internet().username()` and
   `internet().password(...)` moved to `credentials()`.
@@ -122,6 +148,9 @@ Each release lists what test projects must change under "Upgrade notes".
   elsewhere), every action with timing and url, the page's requests and errors (`replay=on-failure|always|off`).
 
 ### Upgrade notes
+- Projects that import `com.accelerator.bdd.context.ValueResolver` or `com.accelerator.bdd.repository.LocatorParser`:
+  change the import to `com.accelerator.data.ValueResolver` or `com.accelerator.locator.LocatorParser` (the old
+  ones are deprecated and will be removed in 2.0).
 - `--code` now writes `<Page>Base.java` next to your `<Page>.java`. A page object written by an earlier `--code`
   stays as it is (a note says so): move your own methods into a class that extends the base, run with `--force`, or
   keep one class with `--single-file`.

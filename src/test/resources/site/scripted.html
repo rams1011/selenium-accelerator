@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Scripted menu</title></head>
+<body>
+<!-- Like Joomla / JomSocial: inline scripts next to the links, in a menu that is closed when the page loads -->
+<ul id="creator" style="display:none">
+  <li><a href="javascript:void(0)" class="creator-menu" aria-label="add discussion">Discussion</a>
+    <script>//<![CDATA[
+      window.Creator = { discussion: { initialize: function () { return 'creator'; } } };
+    //]]></script>
+    <style>.creator-menu { color: teal; }</style>
+  </li>
+</ul>
+<ul id="open">
+  <li><a href="#polls">Polls</a><script>window.polls = 'polls-script';</script></li>
+</ul>
+</body>
+</html>

@@ -1,7 +1,6 @@
 package com.accelerator.driver;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Waits;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WindowType;
 import org.slf4j.Logger;
@@ -102,13 +101,13 @@ public final class DriverManager {
         WebDriver driver = getDriver();
         driver.switchTo().newWindow(WindowType.TAB);
         driver.get(url.matches("^[a-z]+:.*") ? url : ConfigManager.baseUrl() + url);
-        Waits.pageReady();
+        PageReadiness.pageReady(driver);
     }
 
     /** Switches to the first tab or window whose title or url contains {@code text}; waits for it to appear. */
     public static void switchToTab(String text) {
         WebDriver driver = getDriver();
-        String found = Waits.until(d -> {
+        String found = PageReadiness.fluent(driver, ConfigManager.explicitTimeout()).until(d -> {
             String start = d.getWindowHandle();
             for (String handle : d.getWindowHandles()) {
                 d.switchTo().window(handle);
