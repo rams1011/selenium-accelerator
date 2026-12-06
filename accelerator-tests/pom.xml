@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.accelerator</groupId>
+        <artifactId>selenium-accelerator-parent</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>accelerator-tests</artifactId>
+    <name>Accelerator checks and samples</name>
+    <description>The accelerator's own browser checks (against a local site) and the samples (against
+        the-internet.herokuapp.com). Not published.</description>
+
+    <properties>
+        <!-- Overridable from CLI: mvn test -Dsuite=testng.xml -->
+        <suite>testng.xml</suite>
+        <threads>4</threads>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <maven.install.skip>true</maven.install.skip>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.accelerator</groupId>
+            <artifactId>accelerator-bdd</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- generate-page.ps1 runs the command line from this project's test classpath -->
+        <dependency>
+            <groupId>com.accelerator</groupId>
+            <artifactId>accelerator-cli</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- In-memory mail server for the framework's own IMAP tests -->
+        <dependency>
+            <groupId>com.icegreen</groupId>
+            <artifactId>greenmail</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- In-memory database for the framework's own Database tests; projects add their own JDBC driver -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <!--
+        Run modes. Only one Allure adapter may be active per run, otherwise every
+        Cucumber scenario is reported twice (once as a scenario, once as a TestNG method).
+          mvn test                      -> TestNG suite (testng.xml), Allure TestNG adapter
+          mvn test -Pbdd                -> Cucumber features (testng-bdd.xml), Allure Cucumber adapter
+          mvn verify -Pframework        -> the framework's own checks (testng-framework.xml)
+    -->
+    <profiles>
+        <profile>
+            <id>testng</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <dependencies>
+                <dependency>
+                    <groupId>io.qameta.allure</groupId>
+                    <artifactId>allure-testng</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>bdd</id>
+            <properties>
+                <suite>testng-bdd.xml</suite>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>io.qameta.allure</groupId>
+                    <artifactId>allure-cucumber7-jvm</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>framework</id>
+            <properties>
+                <suite>testng-framework.xml</suite>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>io.qameta.allure</groupId>
+                    <artifactId>allure-testng</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+        <!-- One coverage report over every module, from this module's run -->
+        <profile>
+            <id>quality</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>report-aggregate</id>
+                                <phase>verify</phase>
+                                <goals><goal>report-aggregate</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <suiteXmlFiles>
+                        <suiteXmlFile>${suite}</suiteXmlFile>
+                    </suiteXmlFiles>
+                    <argLine>
+                        @{jacocoArgLine}
+                        -javaagent:"${settings.localRepository}/org/aspectj/aspectjweaver/${aspectj.version}/aspectjweaver-${aspectj.version}.jar"
+                        -Djdk.net.unixdomain.tmpdir="${project.build.directory}"
+                    </argLine>
+                    <!-- Parallel browsers: mvn test -Dthreads=8 (overrides thread counts in the suite XML files) -->
+                    <threadCount>${threads}</threadCount>
+                    <properties>
+                        <property>
+                            <name>dataproviderthreadcount</name>
+                            <value>${threads}</value>
+                        </property>
+                    </properties>
+                    <systemPropertyVariables>
+                        <allure.results.directory>${project.build.directory}/allure-results</allure.results.directory>
+                    </systemPropertyVariables>
+                </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.aspectj</groupId>
+                        <artifactId>aspectjweaver</artifactId>
+                        <version>${aspectj.version}</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+            <plugin>
+                <groupId>io.qameta.allure</groupId>
+                <artifactId>allure-maven</artifactId>
+                <version>2.15.2</version>
+                <configuration>
+                    <reportVersion>${allure.version}</reportVersion>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

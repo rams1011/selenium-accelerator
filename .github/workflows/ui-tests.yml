@@ -89,7 +89,7 @@ jobs:
           TAGS: ${{ inputs.tags }}
           THREADS: ${{ inputs.threads || '4' }}
         run: |
-          args=(-B test "-Dthreads=${THREADS}")
+          args=(-B test -pl accelerator-tests -am "-Dthreads=${THREADS}")
           if [ "$SUITE" = "bdd" ]; then
             args+=(-Pbdd)
             if [ -n "$TAGS" ]; then args+=("-Dcucumber.filter.tags=${TAGS}"); fi
@@ -98,13 +98,13 @@ jobs:
 
       - name: Grid logs
         if: failure()
-        run: docker compose logs --no-color > target/grid.log || true
+        run: docker compose logs --no-color > accelerator-tests/target/grid.log || true
 
       - name: Test report
         if: always()
         uses: mikepenz/action-junit-report@v4
         with:
-          report_paths: target/surefire-reports/TEST-*.xml
+          report_paths: accelerator-tests/target/surefire-reports/TEST-*.xml
           check_name: Test results (${{ matrix.suite }} / ${{ matrix.browser }})
           include_passed: false
 
@@ -114,12 +114,12 @@ jobs:
         with:
           name: results-${{ matrix.suite }}-${{ matrix.browser }}
           path: |
-            target/allure-results
-            target/surefire-reports
-            target/cucumber-report.html
-            target/logs
-            target/grid.log
-            target/run-summary.*
+            accelerator-tests/target/allure-results
+            accelerator-tests/target/surefire-reports
+            accelerator-tests/target/cucumber-report.html
+            accelerator-tests/target/logs
+            accelerator-tests/target/grid.log
+            accelerator-tests/target/run-summary.*
           if-no-files-found: ignore
           retention-days: 14
 

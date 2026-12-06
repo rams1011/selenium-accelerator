@@ -48,7 +48,7 @@ mvn deploy -Pframework,quality,release -Dheadless=true -Drelease.repo.url=https:
 
 ## Before every release
 
-- `mvn verify -Pframework,quality -Dheadless=true` passes: unit tests, browser tests on the local site, SpotBugs.
+- `mvn verify -Pframework,quality -Dheadless=true` passes from the root: unit tests in every module, browser tests on the local site, SpotBugs. The release publishes accelerator-model, -core, -bdd, -discovery and -cli (with its `-all` jar); accelerator-tests is not published.
 - `mvn verify -Psecurity` reports no unsuppressed vulnerability with CVSS 7 or more (also run weekly in CI).
 - Selenium in `pom.xml` and the Grid image tag in `docker/docker-compose.grid.yml` are the same version.
 - The user guide (`docs/user-guide.html`) describes anything new.

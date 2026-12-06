@@ -9,41 +9,53 @@ Both share the same engine: waits, retries, self-healing locators, driver setup,
 
 ## Layout
 
+A Maven multi-module build; every module is its own jar with the same version.
+
 ```
-src/main/java/com/accelerator/      <- the accelerator (reusable library)
+accelerator-model/        page file format (version 2), JSON Schema, locator grammar; reader, validator, migrator
+                          (no browser code)
+accelerator-core/         the Selenium runtime
   config/ConfigManager              layered config: default -> {env} -> -Dkey=value
   driver/DriverFactory, DriverManager   local/Grid browsers, ThreadLocal for parallel runs
   core/SmartElement                 locator wrapper: auto-wait, retry, fallback locators (self-healing), Allure steps
   core/Waits, Verify                explicit waits; assertions that retry until timeout
   base/BasePage, BaseTest           page/test parents (navigation, frames, windows, alerts, browser lifecycle)
+  repository/ObjectRepository       page files on the classpath -> elements (extends, common.yaml)
+  locator/LocatorParser             locator strings -> Selenium By
   components/WebTable, Dropdown     reusable UI widgets
-  bdd/steps/                        generic Cucumber steps (navigation, actions, checks, tables, variables)
-  bdd/repository/                   YAML object repository + locator parser
-  bdd/context/                      per-scenario state, ${placeholder} resolver
-  bdd/hooks/BrowserHooks            browser per scenario, evidence on failure
-  generator/PageGenerator           scans a page, writes its YAML (run via generate-page.ps1)
   listeners/                        TestNG logging, retry, Allure failure evidence
   data/                             data-driven tests: CSV, Excel, JSON, YAML -> TestNG parameters or Cucumber variables
-src/main/resources/config/          accelerator-defaults.properties (framework defaults, in the jar)
-
-src/test/resources/config/          the samples' own default.properties, qa.properties
-src/test/java/com/example/          samples (against the-internet.herokuapp.com)
-  pages/, tests/                    TestNG style
-  steps/, runners/CucumberRunner    project-specific steps, Cucumber runner
-src/test/resources/
-  features/                         .feature files
-  pages/                            object repository, one YAML per page
+  resources/config/                 accelerator-defaults.properties (framework defaults, in the jar)
+accelerator-bdd/          the Cucumber layer
+  bdd/steps/                        generic Cucumber steps (navigation, actions, checks, tables, variables)
+  bdd/context/                      per-scenario state, ${placeholder} resolver
+  bdd/hooks/BrowserHooks            browser per scenario, evidence on failure
+accelerator-discovery/    scan, crawl, explore, watch, record, heal and code generation (generator/)
+accelerator-cli/          one command line for all tools; also a fat jar (accelerator-cli-<version>-all.jar)
+accelerator-tests/        the framework's own checks and the samples (not published)
+  src/test/resources/config/        the samples' own default.properties, qa.properties
+  src/test/java/com/example/        samples (against the-internet.herokuapp.com) and local-site checks
+  src/test/resources/features/      .feature files
+  src/test/resources/pages/         object repository, one YAML per page
+  generate-page.ps1 / .bat / .sh    runs the command line on this project's classpath
+archetype/                project template (built on its own: mvn -f archetype/pom.xml install)
 ```
 
 ## Using it in a project
 
-Install it once (`mvn install -DskipTests`), or publish it to your Maven repository. Then depend on it from a separate test project. `../traveldesk-ui-tests` is a complete example.
+Install it once (`mvn install -DskipTests` in this folder), or publish it to your Maven repository. Then depend on it from a separate test project. `../traveldesk-ui-tests` is a complete example; `mvn archetype:generate` (see Authoring tools) creates a new one.
 
 ```xml
-<dependency>
+<dependency>  <!-- Cucumber + page objects; for TestNG-only projects use accelerator-core -->
   <groupId>com.accelerator</groupId>
-  <artifactId>selenium-accelerator</artifactId>
+  <artifactId>accelerator-bdd</artifactId>
   <version>1.0.0-SNAPSHOT</version>
+</dependency>
+<dependency>  <!-- the command line that generate-page.ps1 runs -->
+  <groupId>com.accelerator</groupId>
+  <artifactId>accelerator-cli</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+  <scope>test</scope>
 </dependency>
 <dependency>  <!-- Cucumber projects; use allure-testng for TestNG projects -->
   <groupId>io.qameta.allure</groupId>
@@ -51,6 +63,14 @@ Install it once (`mvn install -DskipTests`), or publish it to your Maven reposit
   <version>2.29.0</version>
 </dependency>
 ```
+
+| Artifact | Use it for |
+|---|---|
+| `accelerator-model` | Reading or checking page files from other tools; no Selenium |
+| `accelerator-core` | TestNG page-object projects |
+| `accelerator-bdd` | Cucumber projects (includes the core) |
+| `accelerator-discovery` | Calling the page tools from code |
+| `accelerator-cli` | The command line; the `all` classifier is a self-contained jar |
 
 The project contains:
 
@@ -60,9 +80,15 @@ The project contains:
 - the surefire configuration (AspectJ agent, threads), copied from `../traveldesk-ui-tests/pom.xml`
 - a copy of `generate-page.ps1` (or `generate-page.bat` for cmd), which works unchanged there
 
+Projects made for an earlier version: replace the `selenium-accelerator` dependency with the two above, copy the
+new `generate-page.ps1`, change imports of `com.accelerator.bdd.repository.*` to `com.accelerator.repository.ObjectRepository`
+and `com.accelerator.model.PageFileValidator`, and run `.\generate-page.ps1 migrate` once.
+
 Settings are layered: `accelerator-defaults.properties` (in the jar) < your `default.properties` < `config/<env>.properties` < `UI_*` env vars < `-D`.
 
 ## Run
+
+These run in a test project. In this repository, run them in `accelerator-tests` (`cd accelerator-tests`), or from the root with `-pl accelerator-tests -am`.
 
 ```powershell
 mvn test -Pbdd                                    # Cucumber features (testng-bdd.xml)
@@ -82,6 +108,7 @@ The Cucumber run also writes `target/cucumber-report.html`. Scenarios run in par
 
 `src/test/resources/pages/login.yaml`
 ```yaml
+schemaVersion: 2
 url: /login
 elements:
   Username: id=username
@@ -105,6 +132,34 @@ Scenario: Valid user logs in
 ```
 
 The full step list, locator formats and placeholders are in **[STEPS.md](STEPS.md)**.
+
+### Page file format (version 2)
+
+Every page file starts with `schemaVersion: 2`. Besides `url` and `elements`, a page can say:
+
+```yaml
+schemaVersion: 2
+url: /checkout                    # a path, a full url, or a pattern such as /orders/{id} (not opened directly)
+extends: [Layout]                 # pages whose elements this page also has; looked up after its own, before common.yaml
+frames:                           # named iframes, for an element's frame:
+  payment: css=iframe#stripe
+ready:                            # when the page is ready, beyond the general waits
+  visible: [Pay button]
+  gone: [css=.spinner]
+elements:
+  Pay button: [text=Pay, css=button.pay]      # short form: a locator or a list
+  Email field:                                # long form
+    kind: field                               # field, button, link, dropdown, checkbox, radio, tab, menu, table, ...
+    locators: [id=email, role=textbox[name='Email']]
+    rules: {required: true, maxLength: 50, pattern: "^.+@.+$"}
+    data: email                               # the test data column that fills it
+  Card number: {kind: field, frame: payment, locators: name=cardnumber}
+```
+
+- Files without `schemaVersion` are read as version 1 (url and elements only), which is a subset of version 2. `.\generate-page.ps1 migrate` adds the line to every file.
+- `extends` works now. `kind`, `rules` and `data` are read and checked; the data generator and the generic steps that use them come in later phases. `frame`, `ready` and `waitFor` are read and checked, and a run logs a warning that they are not applied yet.
+- Every locator form compiles to plain CSS or XPath (`role=` too), so a locator finds the same elements in every browser engine. In logs and reports a locator prints as written in the page file (`id=username`).
+- Mistakes are errors, not silent: an unknown key, kind or rule, a frame that isn't declared, a `ready` entry that is neither an element nor a locator, a locator that doesn't compile.
 
 ## Generating page YAML files
 
@@ -153,6 +208,24 @@ Login button        button      good     text=Login  (+2)
 | `-Denv=qa -Dbrowser=edge` | Any config override. |
 
 Rename elements freely after generating. Steps only use the names.
+
+### The command line
+
+`generate-page.ps1` (`.bat`, `.sh`) runs the accelerator's command line on the project's classpath. Each tool is a command; `<command> --help` lists its options, and the flag style below (`--url ... --crawl`) still works:
+
+| Command | Does |
+|---|---|
+| `scan --url /login --name Login` | One page into its page file |
+| `crawl --url / --max-pages 10` | Follows links; a page file per page |
+| `explore --url /` | Crawls and clicks menus, tabs and dialogs too |
+| `watch --url /` | You use the app; every page you open gets a page file |
+| `record --url /login --name "Sign in"` | Records a feature |
+| `validate [dir]` | Checks the page files; exit code 1 on errors |
+| `migrate [dir]` | Brings page files to format version 2 |
+| `heal` | Applies `target/healing-report.json` to the page files |
+| `codegen <dir> --package com.acme.pages` | Page objects (and `--feature` files) from page files |
+
+Without Maven, `java -jar accelerator-cli-<version>-all.jar <command> ...` does the same from a test project's folder: it reads `config/`, `pages/` and test data from `src/test/resources` and the compiled classes from `target/`. Add jars or folders (a custom sign-in strategy, say) with `-Daccelerator.classpath=...` before `-jar`.
 
 ## Code: page object + TestNG
 
@@ -299,7 +372,7 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 | Two users at once | `DriverManager.switchTo("approver")`, `inBrowser("approver", () -> ...)`; step `I switch to the browser "approver"`. | |
 | Tabs | `DriverManager.openTab("/reports")`, `switchToTab("Reports")`. | |
 | Shadow DOM | `shadow=app-shell >> user-menu >> button.sign-out` in page files and steps. | |
-| Self-healing | When every locator fails, the element is found by its recorded fingerprint (text, attributes, label, position); look-alikes are rejected. `target/healing-report.md` lists what healed; `.\generate-page.ps1 --heal` updates the page files. | `healing.*` |
+| Self-healing | When every locator fails, the element is found by its recorded fingerprint (text, attributes, label, position); look-alikes are rejected. `target/healing-report.md` lists what healed; `.\generate-page.ps1 heal` updates the page files. | `healing.*` |
 | App-aware waits | Waits for requests in flight, jQuery/Angular and a quiet DOM after navigation and before every action. | `wait.dom.quiet.ms`, `wait.app.idle`, `wait.ignore.urls` |
 | Browser errors | JavaScript errors and failed requests are attached to every test; optionally fail it. | `browser.errors.*` |
 | Replay | Failed tests get a "Replay" attachment: frames, actions, requests and errors in one page. | `replay` |
@@ -312,13 +385,13 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 | Record a scenario | `.\generate-page.ps1 --record --url /login --name "Sign in"`: use the app, press Enter, get a feature and new page elements |
 | Pages you navigate yourself | `.\generate-page.ps1 --url / --watch --scope main`: use the app in the browser; every page you open gets a page file, forms and dialogs that open on the same page are added by themselves, and the Capture button (or Alt+Shift+C) adds anything else. Finish with `q` + Enter or by closing the browser |
 | Many pages at once | `.\generate-page.ps1 --url / --crawl --max-pages 10`; add `--explore` to click buttons, menus, tabs and dialogs too (risky actions are never clicked); pages without links to them: `--sitemap`, or `--urls pages.txt` (e.g. from OWASP ZAP or Katana). Each run writes `target/crawl-report.md` and `target/crawl-urls.txt`; `--save-urls src\test\resources\pages\urls.txt` keeps the list for `--urls ... --merge` later |
-| Page objects and features from page files | `.\generate-page.ps1 --code src\test\resources\pages --package com.acme.pages --feature` |
-| Check page files | `.\generate-page.ps1 --validate`; in a test `PageFileValidator.assertValid(Path.of("src/test/resources/pages"))`; IDE autocomplete from `schemas/page.schema.json` (VS Code with the YAML extension finds it by itself; IntelliJ: map it once under Settings → Languages & Frameworks → Schemas and DTDs → JSON Schema Mappings, directory `src/test/resources/pages`) |
+| Page objects and features from page files | `.\generate-page.ps1 codegen src\test\resources\pages --package com.acme.pages --feature` |
+| Check page files | `.\generate-page.ps1 validate` (`migrate` brings old files to version 2); in a test `com.accelerator.model.PageFileValidator.assertValid(Path.of("src/test/resources/pages"))`; IDE autocomplete from `schemas/page.schema.json` (VS Code with the YAML extension finds it by itself; IntelliJ: map it once under Settings → Languages & Frameworks → Schemas and DTDs → JSON Schema Mappings, directory `src/test/resources/pages`) |
 | Widgets | `DatePicker`, `Autocomplete`, `Modal`, `Toast`, `DataGrid` (virtualised grids), `RichTextEditor`, `FileDropZone`, each with Cucumber steps |
 | Test data | `${fake:fullName}`, `Fake.email()`, `Fake.fill(Customer.class)`; `Database.of("main").insertAndCleanUp(...)` |
 | Email and SMS codes | `Mailbox.get().waitFor(MailQuery.to(address).subject("code")).code()` (Mailpit, Microsoft Graph, IMAP); `SmsInbox.waitFor(number, "code")` (Twilio) |
 
-The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=true` (unit tests, browser tests against a local site, SpotBugs, coverage). See `RELEASING.md` for versions and publishing, and `CHANGELOG.md` for what changed.
+The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=true` from the root: unit tests in every module, browser tests against a local site in `accelerator-tests`, SpotBugs, and one coverage report over all modules (`accelerator-tests/target/site/jacoco-aggregate`). See `RELEASING.md` for versions and publishing, and `CHANGELOG.md` for what changed.
 
 ## Notes
 

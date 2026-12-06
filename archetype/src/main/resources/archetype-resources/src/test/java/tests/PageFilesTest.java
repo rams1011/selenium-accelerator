@@ -1,6 +1,6 @@
 package ${package}.tests;
 
-import com.accelerator.bdd.repository.PageFileValidator;
+import com.accelerator.model.PageFileValidator;
 import org.testng.annotations.Test;
 
 import java.nio.file.Path;

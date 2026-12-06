@@ -6,6 +6,41 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Changed (roadmap phase 1 of the AutoCrawl merge: foundation)
+- **Modules.** The single `selenium-accelerator` jar is now a multi-module build with one version:
+  `accelerator-model` (page file format, locator grammar, reader, validator, migrator; no browser code),
+  `accelerator-core` (Selenium runtime, page objects, healing, components, data, listeners),
+  `accelerator-bdd` (Cucumber steps), `accelerator-discovery` (scan, crawl, explore, watch, record, heal, codegen),
+  `accelerator-cli` (one command line, plus a self-contained `-all` jar) and `accelerator-tests` (the framework's own
+  checks and samples, not published). TestNG-only projects no longer need Cucumber on the classpath.
+- **Page file format version 2.** `schemaVersion: 2`, `extends:` (pages whose elements this page also has, looked up
+  before common.yaml), `frames:`, `ready:`, url patterns (`/orders/{id}`), and a long form for elements with `kind`,
+  `locators`, `frame`, `rules`, `data` and `waitFor`. Version 1 files are read as before. Unknown keys, kinds and
+  rules, undeclared frames and locators that don't compile are errors. `extends` works now; `kind`, `rules` and
+  `data` are read and checked for the later phases; `frame`, `ready` and `waitFor` are read and checked, and a run
+  warns that they are not applied yet.
+- **Engine-neutral locators.** Every locator form compiles to plain CSS or XPath (`link=` and `partialLink=` are now
+  XPath on `<a>` text; `id=` and `name=` attribute selectors; `class=` accepts several classes), so the same locator
+  finds the same elements in any browser engine. New `role=button[name='Pay']`: explicit or implied ARIA role plus
+  accessible name. Locators print as written in the page file (`id=username`) in logs and reports.
+- **One command line.** `generate-page.ps1` / `.bat` / `.sh` run `com.accelerator.cli.Main` with commands: `scan`,
+  `crawl`, `explore`, `watch`, `record`, `validate`, `migrate`, `heal`, `codegen`, `version`, `help`; the old flags
+  still work. `java -jar accelerator-cli-<version>-all.jar <command>` runs without Maven from a project folder.
+- The generator writes `schemaVersion: 2`, reads long-form elements when merging, and `heal` and the record
+  comparison change only the locators of a long-form element.
+
+### Upgrade notes (phase 1)
+- Dependency: replace `com.accelerator:selenium-accelerator` with `accelerator-bdd` (Cucumber projects) or
+  `accelerator-core` (TestNG only), plus `accelerator-cli` in test scope for the generator scripts.
+- Copy the new `generate-page.ps1` / `.bat` / `.sh` (they start `com.accelerator.cli.Main`).
+- Imports: `com.accelerator.bdd.repository.ObjectRepository` -> `com.accelerator.repository.ObjectRepository`;
+  `com.accelerator.bdd.repository.PageFileValidator` -> `com.accelerator.model.PageFileValidator`;
+  `PageDefinition` -> `com.accelerator.model.PageModel`; the deprecated `com.accelerator.bdd.repository.LocatorParser`
+  is gone (use `com.accelerator.locator.LocatorParser`).
+- Run `.\generate-page.ps1 migrate` once to add `schemaVersion: 2` to the page files, and copy the new
+  `schemas/page.schema.json`.
+- `link=` and `partialLink=` now match `<a>` elements by their normalized text, hidden links included.
+
 ### Added (roadmap phase 2: faster authoring)
 - **`generate-page.bat`** for cmd and for machines where PowerShell scripts are blocked: the same arguments and
   behaviour as `generate-page.ps1`, in the accelerator and in projects from the archetype. The classpath goes to

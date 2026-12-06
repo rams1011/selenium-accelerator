@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../../schemas/page.schema.json
+# Local test site: elements every signed-in page shares. Pages list it under extends:.
+schemaVersion: 2
+elements:
+  Main menu: css=nav.main-menu
+  Layout heading: tag=h1

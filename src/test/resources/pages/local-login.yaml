@@ -1,9 +1,0 @@
-# Local test site (com.example.local.LocalSite): sign-in form.
-url: /login.html
-elements:
-  Username: id=username
-  Password: id=password
-  Sign in button:
-    - id=sign-in
-    - text=Sign in
-  Error message: id=error

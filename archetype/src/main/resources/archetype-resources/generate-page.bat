@@ -42,7 +42,7 @@ rem Quoted, for a Maven repository under a folder with a space in its name.
 )
 
 rem jdk.net.unixdomain.tmpdir: avoids a JDK-on-Windows socket error when TEMP has an unusual path.
-java "-Djdk.net.unixdomain.tmpdir=%~dp0target" @target\generator.args com.accelerator.generator.PageGenerator %*
+java "-Djdk.net.unixdomain.tmpdir=%~dp0target" @target\generator.args com.accelerator.cli.Main %*
 set "RC=%ERRORLEVEL%"
 popd
 exit /b %RC%
@@ -52,5 +52,9 @@ if "%~1"=="" exit /b 0
 if /i "%~1"=="--code" set "GOAL=process-test-resources"
 if /i "%~1"=="--validate" set "GOAL=process-test-resources"
 if /i "%~1"=="--heal" set "GOAL=process-test-resources"
+if /i "%~1"=="codegen" set "GOAL=process-test-resources"
+if /i "%~1"=="validate" set "GOAL=process-test-resources"
+if /i "%~1"=="heal" set "GOAL=process-test-resources"
+if /i "%~1"=="migrate" set "GOAL=process-test-resources"
 shift
 goto goal

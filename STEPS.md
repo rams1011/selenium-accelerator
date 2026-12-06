@@ -118,6 +118,7 @@ CSV, Excel, JSON and YAML files work (see the README's *Data-driven tests* secti
 There is one YAML file per page in `src/test/resources/pages/`. The file name is the page name in lower case, with spaces turned into dashes: `"Secure Area"` → `secure-area.yaml`.
 
 ```yaml
+schemaVersion: 2                 # the page file format (README: Page file format)
 url: /login                      # optional; needed for "I am on the ... page"
 elements:
   Username: id=username
@@ -130,13 +131,18 @@ Locator formats:
 
 - `id=`, `name=`, `css=`, `xpath=`, `link=`, `partialLink=`, `class=`, `tag=`
 - `text=Exact text` and `contains=Partial text`, which find the deepest element with that visible text
+- `role=button[name='Pay']`: an ARIA role, set with `role="..."` or implied by the HTML element (`<button>`, `<a href>`, `<input type=checkbox>` ...), and optionally its accessible name (aria-label, a `<label>`, the text, value, alt, title or placeholder)
+- `shadow=host >> inner-host >> button.save`: CSS through the shadow roots of web components
 - a bare value starting with `/` is treated as XPath; any other bare value as CSS
+
+Every form compiles to plain CSS or XPath, so a locator finds the same elements in any browser engine.
 
 Element lookup order in a step:
 
 1. the current page
-2. `pages/common.yaml` (shared header, menu, footer)
-3. an inline locator written straight into the step, e.g. `When I click "css=.btn-primary"`
+2. the pages it lists under `extends:`, in order
+3. `pages/common.yaml` (shared header, menu, footer)
+4. an inline locator written straight into the step, e.g. `When I click "css=.btn-primary"`
 
 To use an element from another page without switching, write `"Page > Element"`.
 

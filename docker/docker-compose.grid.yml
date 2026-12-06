@@ -83,6 +83,6 @@ services:
       UI_ENV: ${TEST_ENV:-}
       UI_APP_PASSWORD: ${APP_PASSWORD:-}
     # TEST_ARGS examples: "-Pbdd", "-Pbdd -Dcucumber.filter.tags=@smoke", "-Dgroups=smoke"
-    command: ["sh", "-c", "mvn -B test -Dthreads=${THREADS:-4} ${TEST_ARGS:-}"]
+    command: ["sh", "-c", "mvn -B test -pl accelerator-tests -Dthreads=${THREADS:-4} ${TEST_ARGS:-}"]
     volumes:
-      - ../target:/work/target
+      - ../accelerator-tests/target:/work/accelerator-tests/target

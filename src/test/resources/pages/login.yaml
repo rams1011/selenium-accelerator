@@ -1,8 +1,0 @@
-url: /login
-elements:
-  Username: id=username
-  Password: id=password
-  Login button:                 # primary + fallback locator (self-healing)
-    - css=button[type='submit']
-    - text=Login
-  Message: id=flash

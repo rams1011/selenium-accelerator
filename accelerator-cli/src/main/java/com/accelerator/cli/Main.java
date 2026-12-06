@@ -1,0 +1,140 @@
+package com.accelerator.cli;
+
+import com.accelerator.generator.PageGenerator;
+import com.accelerator.model.PageFileMigrator;
+import com.accelerator.model.PageModel;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The accelerator's command line. Runs from a project folder, either on the project's test classpath
+ * (generate-page.ps1 / .bat / .sh) or on its own as a fat jar:
+ * <pre>
+ *   java -jar accelerator-cli-all.jar scan --url /login --name Login
+ *   java -jar accelerator-cli-all.jar crawl --url / --max-pages 20
+ *   java -jar accelerator-cli-all.jar validate
+ * </pre>
+ * As a fat jar it reads the project's config, page files and test data from the current folder
+ * (see {@link ProjectClasspath}).
+ */
+public final class Main {
+
+    /** Command -> what it does, for the help text. Order is the help's order. */
+    static final Map<String, String> COMMANDS = new java.util.LinkedHashMap<>();
+
+    static {
+        COMMANDS.put("scan", "Scan one page and write its page file (--url, --name; --merge, --force, --click ...)");
+        COMMANDS.put("crawl", "Follow links from --url and write a page file for each page (--max-pages, --urls, --sitemap)");
+        COMMANDS.put("explore", "Crawl and also click menus, tabs and dialogs (risky actions are never clicked)");
+        COMMANDS.put("watch", "You use the app in a browser; every page you open gets a page file");
+        COMMANDS.put("record", "Record what you do in the browser as a feature (--url, --name)");
+        COMMANDS.put("validate", "Check the page files [dir]; exit code 1 on errors");
+        COMMANDS.put("migrate", "Bring page files [dir] to format version " + PageModel.CURRENT_VERSION);
+        COMMANDS.put("heal", "Apply target/healing-report.json to the page files");
+        COMMANDS.put("codegen", "Page objects (and --feature files) from page files: codegen <dir> --package com.acme.pages");
+        COMMANDS.put("version", "Print the accelerator version");
+        COMMANDS.put("help", "This text; '<command> --help' for a command's options");
+    }
+
+    private Main() {
+    }
+
+    public static void main(String[] args) {
+        System.exit(run(args, System.out, System.err));
+    }
+
+    /** Runs a command and returns its exit code (0 = fine, 1 = failed, 2 = wrong usage). */
+    public static int run(String[] args, PrintStream out, PrintStream err) {
+        ProjectClasspath.install(Path.of("").toAbsolutePath());
+        if (args.length == 0 || List.of("help", "--help", "-h").contains(args[0])) {
+            out.println(help());
+            return 0;
+        }
+        String command = args[0];
+        String[] rest = Arrays.copyOfRange(args, 1, args.length);
+        try {
+            return switch (command) {
+                case "scan" -> PageGenerator.execute(rest);
+                case "crawl" -> PageGenerator.execute(with("--crawl", rest));
+                case "explore" -> PageGenerator.execute(with("--explore", rest));
+                case "watch" -> PageGenerator.execute(with("--watch", rest));
+                case "record" -> PageGenerator.execute(with("--record", rest));
+                case "heal" -> PageGenerator.execute(with("--heal", rest));
+                case "validate" -> PageGenerator.execute(with("--validate", rest));
+                case "codegen" -> PageGenerator.execute(with("--code", rest));
+                case "migrate" -> migrate(rest, out);
+                case "version" -> {
+                    out.println("accelerator " + version());
+                    yield 0;
+                }
+                default -> {
+                    if (command.startsWith("--")) {
+                        yield PageGenerator.execute(args);   // the generator's own flags: --url /x --name X --crawl ...
+                    }
+                    err.println("Unknown command '" + command + "'.\n");
+                    err.println(help());
+                    yield 2;
+                }
+            };
+        } catch (IOException e) {
+            err.println("ERROR: " + e.getMessage());
+            return 1;
+        }
+    }
+
+    private static String[] with(String flag, String[] rest) {
+        List<String> all = new ArrayList<>();
+        all.add(flag);
+        all.addAll(Arrays.asList(rest));
+        return all.toArray(String[]::new);
+    }
+
+    static int migrate(String[] args, PrintStream out) throws IOException {
+        Path dir = args.length > 0 && !args[0].startsWith("-") ? Path.of(args[0]) : Path.of("src", "test", "resources", "pages");
+        if (!Files.isDirectory(dir)) {
+            throw new IOException("No pages folder " + dir.toAbsolutePath());
+        }
+        int changed = 0;
+        for (PageFileMigrator.Result r : PageFileMigrator.migrate(dir)) {
+            if (r.changed()) {
+                changed++;
+                out.println("  " + r.file().getFileName() + ": " + r.note());
+            }
+        }
+        out.printf("%d file(s) migrated to version %d in %s%n", changed, PageModel.CURRENT_VERSION, dir.toAbsolutePath());
+        return 0;
+    }
+
+    static String version() {
+        String v = Main.class.getPackage().getImplementationVersion();
+        return v == null ? "(development build)" : v;
+    }
+
+    static String help() {
+        StringBuilder sb = new StringBuilder("""
+                Selenium Accelerator command line
+
+                Usage: accelerator <command> [options] [-Dkey=value ...]
+                Run it from the test project's folder: it reads config/, pages/ and testdata/ from there.
+
+                Commands:
+                """);
+        COMMANDS.forEach((c, d) -> sb.append(String.format("  %-10s %s%n", c, d)));
+        sb.append("""
+
+                Examples:
+                  accelerator scan --url /login --name Login
+                  accelerator crawl --url / --max-pages 20 -Denv=qa
+                  accelerator watch --url / --scope main
+                  accelerator validate src/test/resources/pages
+                """);
+        return sb.toString();
+    }
+}

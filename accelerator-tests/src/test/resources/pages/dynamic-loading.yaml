@@ -1,0 +1,6 @@
+schemaVersion: 2
+url: /dynamic_loading/1
+elements:
+  Start button: css=#start button
+  Loading indicator: id=loading
+  Result: css=#finish h4

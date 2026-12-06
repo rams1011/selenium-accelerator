@@ -78,24 +78,24 @@ jobs:
 
           - ${{ if ne(parameters.suite, 'bdd') }}:
               - script: |
-                  mvn -B test -Dthreads=${{ parameters.threads }} -Dmaven.test.failure.ignore=true
-                  mkdir -p target/reports/testng && cp -r target/surefire-reports/. target/reports/testng/
+                  mvn -B test -pl accelerator-tests -am -Dthreads=${{ parameters.threads }} -Dmaven.test.failure.ignore=true
+                  mkdir -p accelerator-tests/target/reports/testng && cp -r accelerator-tests/target/surefire-reports/. accelerator-tests/target/reports/testng/
                 displayName: TestNG suite
                 # env:
                 #   UI_APP_PASSWORD: $(APP_PASSWORD)
 
           - ${{ if ne(parameters.suite, 'testng') }}:
               - script: |
-                  args=(-B test -Pbdd "-Dthreads=${{ parameters.threads }}" -Dmaven.test.failure.ignore=true)
+                  args=(-B test -pl accelerator-tests -am -Pbdd "-Dthreads=${{ parameters.threads }}" -Dmaven.test.failure.ignore=true)
                   if [ -n "${TAGS// /}" ]; then args+=("-Dcucumber.filter.tags=${TAGS}"); fi
                   mvn "${args[@]}"
-                  mkdir -p target/reports/bdd && cp -r target/surefire-reports/. target/reports/bdd/
+                  mkdir -p accelerator-tests/target/reports/bdd && cp -r accelerator-tests/target/surefire-reports/. accelerator-tests/target/reports/bdd/
                 displayName: Cucumber suite
                 env:
                   TAGS: ${{ parameters.tags }}
                   # UI_APP_PASSWORD: $(APP_PASSWORD)
 
-          - script: docker compose logs --no-color > target/grid.log 2>&1 || true
+          - script: docker compose logs --no-color > accelerator-tests/target/grid.log 2>&1 || true
             displayName: Grid logs
             condition: always()
 
@@ -104,7 +104,7 @@ jobs:
             condition: always()
             inputs:
               testResultsFormat: JUnit
-              testResultsFiles: target/reports/**/TEST-*.xml
+              testResultsFiles: accelerator-tests/target/reports/**/TEST-*.xml
               testRunTitle: UI tests (${{ browser }})
               failTaskOnFailedTests: true
 
@@ -112,7 +112,7 @@ jobs:
             displayName: Publish results
             condition: always()
             inputs:
-              targetPath: target
+              targetPath: accelerator-tests/target
               artifact: results-${{ browser }}-$(System.JobAttempt)
 
           - script: docker compose down || true
