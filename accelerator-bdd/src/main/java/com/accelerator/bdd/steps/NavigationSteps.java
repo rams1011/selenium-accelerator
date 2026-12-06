@@ -1,6 +1,8 @@
 package com.accelerator.bdd.steps;
 
+import com.accelerator.data.Variables;
 import com.accelerator.model.PageModel;
+import com.accelerator.model.UrlPattern;
 import com.accelerator.config.ConfigManager;
 import com.accelerator.core.Verify;
 import com.accelerator.core.Waits;
@@ -20,11 +22,18 @@ public class NavigationSteps extends StepSupport {
         if (page.url() == null) {
             throw new IllegalArgumentException("Page '" + page.name() + "' has no 'url' in its YAML file, so it cannot be opened directly");
         }
-        if (page.url().matches(".*(?<!\\$)\\{\\w+}.*")) {
-            throw new IllegalArgumentException("Page '" + page.name() + "' has the url pattern " + page.url()
-                    + ", so it cannot be opened directly: use 'I open the url \"...\"' with a real url");
+        String url = page.url();
+        if (UrlPattern.isPattern(url)) {
+            // /orders/{id}: the values come from variables stored earlier (I store ... as "id")
+            try {
+                url = UrlPattern.fill(url, name -> Variables.has(name) ? Variables.get(name) : null);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Page '" + page.name() + "' has the url pattern " + page.url() + ": "
+                        + e.getMessage() + ". Store the value first (e.g. I store the text of \"Order number\" as \""
+                        + UrlPattern.names(page.url()).get(0) + "\"), or use 'I open the url \"...\"' with a real url");
+            }
         }
-        driver().get(absolute(page.url()));
+        driver().get(absolute(url));
         Waits.pageReady();
     }
 
@@ -39,7 +48,10 @@ public class NavigationSteps extends StepSupport {
     public void shouldBeOnPage(String pageName) {
         ctx().setPage(v(pageName));
         String url = ctx().page().url();
-        if (url != null) {
+        if (UrlPattern.isPattern(url)) {
+            Verify.isTrue("Current URL " + driver().getCurrentUrl() + " is a page of " + url,
+                    () -> UrlPattern.matches(url, driver().getCurrentUrl()));
+        } else if (url != null) {
             String path = url.startsWith("http") ? url : url.split("\\?")[0];
             Verify.contains("Current URL", () -> driver().getCurrentUrl(), path);
         }

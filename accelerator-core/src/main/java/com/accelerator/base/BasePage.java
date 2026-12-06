@@ -100,8 +100,22 @@ public abstract class BasePage {
         return values;
     }
 
+    /**
+     * Opens the page's url. A url pattern ({@code /orders/{id}}) takes its values from variables stored earlier
+     * ({@link com.accelerator.data.Variables}); generated page objects also have {@code open(String id)}.
+     */
     public <T extends BasePage> T open() {
-        return openPath(path());
+        String path = path();
+        if (com.accelerator.model.UrlPattern.isPattern(path)) {
+            try {
+                path = com.accelerator.model.UrlPattern.fill(path, name -> com.accelerator.data.Variables.has(name)
+                        ? com.accelerator.data.Variables.get(name) : null);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalStateException(getClass().getSimpleName() + ": " + e.getMessage()
+                        + "; open it with the values, e.g. open(\"17\"), or store them as variables first", e);
+            }
+        }
+        return openPath(path);
     }
 
     /**

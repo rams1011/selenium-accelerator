@@ -45,17 +45,18 @@ final class Capture {
      */
     static Result capture(WebDriver driver, String pageName, Path file, ScanRequest request, WritePolicy policy)
             throws IOException {
-        List<ScannedElement> elements = Scanner.scan(driver, request).elements();
+        Scanner.ScannedPage page = Scanner.scan(driver, request);
+        List<ScannedElement> elements = page.elements();
         boolean merging = policy.merge() && Files.exists(file) && !PageFiles.placeholder(file);
         String yaml;
         if (merging) {
-            yaml = PageFiles.merge(file, elements);
+            yaml = PageFiles.merge(file, elements, page.frames());
             if (yaml == null) {
                 return new Result(List.of(), true, policy.print(), 0);
             }
         } else {
-            yaml = PageFiles.render(Urls.relative(driver.getCurrentUrl()), driver.getCurrentUrl(), elements,
-                    PageFiles.schemaReference(file.getParent()));
+            yaml = PageFiles.render(Urls.pattern(driver.getCurrentUrl()), driver.getCurrentUrl(), elements,
+                    PageFiles.schemaReference(file.getParent()), page.frames());
         }
         if (policy.print()) {
             System.out.println(yaml);
@@ -82,16 +83,20 @@ final class Capture {
     private static int fingerprints(WebDriver driver, String pageFile, List<ScannedElement> elements) {
         int saved = 0;
         for (ScannedElement e : elements) {
-            if (!e.params.isEmpty()) {
-                continue;   // one element per row: no single element to remember
+            if (!e.params.isEmpty() || e.frame != null) {
+                continue;   // one element per row, or inside an iframe: nothing the healer can find yet
             }
-            List<WebElement> found = driver.findElements(LocatorParser.parse(e.locators.get(0)));
-            if (found.size() == 1) {
-                Map<String, Object> fp = Healer.capture(driver, found.get(0));
-                if (fp != null) {
-                    Fingerprints.put(pageFile, e.name, fp);
-                    saved++;
+            try {
+                List<WebElement> found = driver.findElements(LocatorParser.parse(e.locators.get(0)));
+                if (found.size() == 1) {
+                    Map<String, Object> fp = Healer.capture(driver, found.get(0));
+                    if (fp != null) {
+                        Fingerprints.put(pageFile, e.name, fp);
+                        saved++;
+                    }
                 }
+            } catch (org.openqa.selenium.WebDriverException ex) {
+                // e.g. inside a shadow root the healer's script can't describe: the element just has no fingerprint
             }
         }
         Fingerprints.save();

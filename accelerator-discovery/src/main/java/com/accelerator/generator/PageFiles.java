@@ -91,6 +91,12 @@ final class PageFiles {
 
     /** A new page file: the schema line (if any), where it came from, the url and the elements. */
     static String render(String pageUrl, String fullUrl, List<ScannedElement> elements, String schema) {
+        return render(pageUrl, fullUrl, elements, schema, Map.of());
+    }
+
+    /** A new page file with a {@code frames:} section: the page file's name of each iframe -> its locator. */
+    static String render(String pageUrl, String fullUrl, List<ScannedElement> elements, String schema,
+                         Map<String, String> frames) {
         StringBuilder sb = new StringBuilder();
         if (schema != null) {
             // Autocomplete and checks in VS Code (YAML extension) and IntelliJ
@@ -101,6 +107,7 @@ final class PageFiles {
         sb.append("# Elements marked REVIEW only have a position-based locator; ask for a test id if you can.\n");
         sb.append("schemaVersion: ").append(com.accelerator.model.PageModel.CURRENT_VERSION).append('\n');
         sb.append("url: ").append(scalar(pageUrl)).append('\n');
+        appendFrames(sb, frames);
         sb.append("elements:\n");
         appendElements(sb, elements);
         return sb.toString();
@@ -124,7 +131,25 @@ final class PageFiles {
                 review += "   # " + String.join(", ", e.params.entrySet().stream()
                         .map(p -> "${" + p.getKey() + "}: e.g. " + p.getValue()).toList());
             }
-            if (e.locators.size() == 1) {
+            if (e.longForm()) {
+                sb.append("  ").append(scalar(e.name)).append(':').append(review).append('\n');
+                sb.append("    kind: ").append(e.kindLabel()).append('\n');
+                if (e.frame != null) {
+                    sb.append("    frame: ").append(scalar(e.frame)).append('\n');
+                }
+                if (e.locators.size() == 1) {
+                    sb.append("    locators: ").append(scalar(e.locators.get(0))).append('\n');
+                } else {
+                    sb.append("    locators:\n");
+                    for (String loc : e.locators) {
+                        sb.append("      - ").append(scalar(loc)).append('\n');
+                    }
+                }
+                if (!e.rules.isEmpty()) {
+                    sb.append("    rules:\n");
+                    e.rules.forEach((k, v) -> sb.append("      ").append(k).append(": ").append(ruleValue(v)).append('\n'));
+                }
+            } else if (e.locators.size() == 1) {
                 sb.append("  ").append(scalar(e.name)).append(": ").append(scalar(e.locators.get(0))).append(review).append('\n');
             } else {
                 sb.append("  ").append(scalar(e.name)).append(':').append(review).append('\n');
@@ -133,6 +158,34 @@ final class PageFiles {
                 }
             }
         }
+    }
+
+    private static void appendFrames(StringBuilder sb, Map<String, String> frames) {
+        if (frames.isEmpty()) {
+            return;
+        }
+        sb.append("frames:\n");
+        frames.forEach((name, locator) -> sb.append("  ").append(scalar(name)).append(": ").append(scalar(locator)).append('\n'));
+    }
+
+    /** A rule's value: true/false and whole numbers as they are, a list in [...], text quoted when needed. */
+    private static String ruleValue(Object v) {
+        if (v instanceof Boolean || v instanceof Integer) {
+            return String.valueOf(v);
+        }
+        if (v instanceof List<?> list) {
+            return "[" + String.join(", ", list.stream().map(o -> flowScalar(String.valueOf(o))).toList()) + "]";
+        }
+        return scalar(String.valueOf(v));
+    }
+
+    /** {@link #scalar}, also quoting what has a meaning inside [...]: commas and brackets. */
+    static String flowScalar(String s) {
+        String plain = scalar(s);
+        if (plain.startsWith("\"") || s.chars().noneMatch(c -> ",[]{}".indexOf(c) >= 0)) {
+            return plain;
+        }
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     /**
@@ -156,7 +209,82 @@ final class PageFiles {
      * everything else as it is. Null if nothing is new. {@code scanned} is left holding only the added elements.
      */
     static String merge(Path file, List<ScannedElement> scanned) throws IOException {
+        return merge(file, scanned, Map.of());
+    }
+
+    /**
+     * {@link #merge(Path, List)} for a scan that found elements in iframes: {@code frames} names the scan's frames
+     * (name -> locator). A frame the file doesn't have yet is added to its {@code frames:} section; one it has under
+     * another name (the same locator) keeps the file's name.
+     */
+    static String merge(Path file, List<ScannedElement> scanned, Map<String, String> frames) throws IOException {
         String existing = Files.readString(file, StandardCharsets.UTF_8);
+        String merged = mergeElements(file, existing, scanned);
+        if (merged == null) {
+            return null;
+        }
+        Map<String, String> fileFrames = com.accelerator.model.PageFileReader.read("page", existing, file.toString()).frames();
+        Map<String, String> newFrames = new LinkedHashMap<>();
+        Map<String, String> renamed = new java.util.HashMap<>();
+        Set<String> taken = new HashSet<>();
+        fileFrames.keySet().forEach(n -> taken.add(n.toLowerCase()));
+        for (ScannedElement e : scanned) {
+            if (e.frame == null || renamed.containsKey(e.frame)) {
+                continue;
+            }
+            String locator = frames.get(e.frame);
+            if (locator == null) {
+                continue;   // the caller didn't say where the frame is: keep the name as it is
+            }
+            String same = fileFrames.entrySet().stream().filter(f -> f.getValue().equals(locator))
+                    .map(Map.Entry::getKey).findFirst().orElse(null);
+            String name = same != null ? same : Scanner.uniqueName(e.frame, taken);
+            renamed.put(e.frame, name);
+            if (same == null) {
+                newFrames.put(name, locator);
+            }
+        }
+        if (!renamed.isEmpty()) {
+            scanned.forEach(e -> e.frame = e.frame == null ? null : renamed.getOrDefault(e.frame, e.frame));
+            merged = append(existing, "Added by PageGenerator on " + now(), scanned);
+        }
+        return newFrames.isEmpty() ? merged : addFrames(merged, newFrames);
+    }
+
+    /** {@code text} with these frames added to its {@code frames:} section, which is made before elements: if needed. */
+    static String addFrames(String text, Map<String, String> frames) {
+        List<String> lines = new ArrayList<>(List.of(text.split("\n", -1)));
+        StringBuilder entries = new StringBuilder();
+        frames.forEach((name, locator) -> entries.append("  ").append(scalar(name)).append(": ").append(scalar(locator)).append('\n'));
+        List<String> add = List.of(entries.toString().split("\n"));
+        int framesLine = -1;
+        int elementsLine = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).matches("^frames\\s*:\\s*(#.*)?$")) {
+                framesLine = i;
+            } else if (lines.get(i).matches("^elements\\s*:.*")) {
+                elementsLine = i;
+            }
+        }
+        if (framesLine >= 0) {
+            int end = framesLine + 1;
+            while (end < lines.size() && (lines.get(end).startsWith(" ") || lines.get(end).isBlank())) {
+                end++;
+            }
+            while (end > framesLine + 1 && lines.get(end - 1).isBlank()) {
+                end--;
+            }
+            lines.addAll(end, add);
+        } else {
+            List<String> block = new ArrayList<>();
+            block.add("frames:");
+            block.addAll(add);
+            lines.addAll(elementsLine, block);
+        }
+        return String.join("\n", lines);
+    }
+
+    private static String mergeElements(Path file, String existing, List<ScannedElement> scanned) throws IOException {
         Set<String> knownLocators = new HashSet<>();
         Set<String> knownNames = new HashSet<>();
         read(existing).elements().forEach((name, locators) -> {

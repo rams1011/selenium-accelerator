@@ -9,7 +9,7 @@ import java.util.Optional;
  * generation how to use it: type into a field, pick from a dropdown, tick a checkbox, read a message.
  */
 public enum Kind {
-    FIELD, BUTTON, LINK, DROPDOWN, CHECKBOX, RADIO, TAB, MENU, TABLE, MESSAGE, HEADING, TEXT, IMAGE, RECORD, OTHER;
+    FIELD, BUTTON, LINK, DROPDOWN, CHECKBOX, RADIO, FILE, TAB, MENU, TABLE, MESSAGE, HEADING, TEXT, IMAGE, RECORD, OTHER;
 
     /** As written in page files: {@code dropdown}. */
     public String label() {
@@ -24,8 +24,8 @@ public enum Kind {
         return Arrays.stream(values()).filter(k -> k.name().equals(l)).findFirst();
     }
 
-    /** True for elements that take a value: fields, dropdowns, checkboxes, radio buttons. */
+    /** True for elements that take a value: fields, dropdowns, checkboxes, radio buttons, file inputs. */
     public boolean takesValue() {
-        return this == FIELD || this == DROPDOWN || this == CHECKBOX || this == RADIO;
+        return this == FIELD || this == DROPDOWN || this == CHECKBOX || this == RADIO || this == FILE;
     }
 }

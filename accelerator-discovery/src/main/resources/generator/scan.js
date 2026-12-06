@@ -1,7 +1,7 @@
 /*
  * Page scanner used by PageGenerator. Runs inside the browser via executeScript.
  * arguments[0] = { scope: css|null, include: [...], max: number }
- * Returns { elements: [ { name, kind, locators: [..], quality } ], title } or { error }.
+ * Returns { elements: [ { name, kind, locators: [..], quality, params, rules } ], title } or { error }.
  *
  * Every locator is checked to match exactly this element (or a node inside it) before it is returned,
  * and locators are ranked from most to least stable:
@@ -383,6 +383,36 @@ function cssPath(el) {
   return (anchored ? '' : 'body > ') + parts.join(' > ');
 }
 
+// ------------------------------------------------------------------ rules
+/**
+ * What a field accepts, as the page declares it: required, minLength, maxLength, pattern, min, max, the options of a
+ * dropdown and readonly. Only what is declared; {} when nothing is. Read by test data generation and rule checks.
+ */
+function rulesOf(el, kind) {
+  if (!['field', 'dropdown', 'checkbox', 'radio', 'file input'].includes(kind)) return {};
+  const r = {};
+  if (el.required || el.getAttribute('aria-required') === 'true') r.required = true;
+  if (['field'].includes(kind)) {
+    if (el.minLength > 0) r.minLength = el.minLength;
+    if (el.maxLength > 0 && el.maxLength < 524288) r.maxLength = el.maxLength;
+    const pattern = el.getAttribute('pattern');
+    if (pattern) {
+      try { new RegExp('^(?:' + pattern + ')$'); r.pattern = pattern; } catch (e) { /* the browser ignores it too */ }
+    }
+    for (const a of ['min', 'max']) {
+      const v = el.getAttribute(a);
+      if (v !== null && v.trim() !== '') r[a] = v.trim();
+    }
+    if (el.readOnly || el.getAttribute('aria-readonly') === 'true') r.readonly = true;
+  }
+  if (kind === 'dropdown' && el.tagName === 'SELECT') {
+    // the options a person can pick: not a disabled or empty "Choose ..." prompt
+    const options = [...el.options].filter(o => !o.disabled && o.value !== '').map(o => normText(o)).filter(Boolean);
+    if (options.length && options.length <= 50) r.options = options;
+  }
+  return r;
+}
+
 // ------------------------------------------------------------------ locator candidates
 function candidates(el, kind) {
   const tag = el.tagName.toLowerCase();
@@ -590,8 +620,101 @@ for (const el of all) {
     strategies: chosen.map(c => c.strategy),
     quality: chosen[0].quality,
     params: param ? { [param.param]: param.value } : {},
+    rules: rulesOf(el, kind),
     key
   });
 }
+// ------------------------------------------------------------------ shadow DOM
+// Web components (Lit, Stencil, LWC, Ionic ...) keep their content in shadow roots, which querySelectorAll on the
+// page doesn't enter. Open shadow roots are walked here; each element found becomes
+// shadow=<host> >> <host inside it> >> <element>, every part a CSS selector unique inside its own root.
+
+/** A CSS selector that finds exactly {@code el} inside {@code scope} (the document or a shadow root), best first. */
+function cssIn(scope, el) {
+  const tag = el.tagName.toLowerCase();
+  const only = css => {
+    try {
+      const r = scope.querySelectorAll(css);
+      return r.length === 1 && r[0] === el;
+    } catch (e) {
+      return false;
+    }
+  };
+  const tries = [];
+  for (const a of ['data-testid', 'data-test-id', 'data-test', 'data-qa', 'data-cy']) {
+    const v = el.getAttribute(a);
+    if (v) tries.push([attrCss('', a, v), 'strong']);
+  }
+  if (stableId(el.id)) tries.push(['#' + CSS.escape(el.id), 'strong']);
+  const name = el.getAttribute('name');
+  if (name) tries.push([attrCss(tag, 'name', name), 'strong']);
+  const aria = el.getAttribute('aria-label');
+  if (aria) tries.push([attrCss(tag, 'aria-label', aria), 'good']);
+  const ph = el.getAttribute('placeholder');
+  if (ph) tries.push([attrCss(tag, 'placeholder', ph), 'good']);
+  tries.push([tag, 'good']);
+  const type = el.getAttribute('type');
+  if (type) tries.push([attrCss(tag, 'type', type), 'ok']);
+  for (const c of [...el.classList].filter(stableClass)) tries.push([tag + '.' + CSS.escape(c), 'ok']);
+  for (const [css, quality] of tries) {
+    if (only(css)) return { css, quality };
+  }
+  // position inside this root
+  const parts = [];
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    const par = n.parentElement;
+    const siblings = par ? [...par.children] : [...(n.parentNode ? n.parentNode.children : [])];
+    const same = siblings.filter(c => c.tagName === n.tagName);
+    parts.unshift(n.tagName.toLowerCase() + (same.length > 1 ? ':nth-of-type(' + (same.indexOf(n) + 1) + ')' : ''));
+    if (!par) break;
+  }
+  const path = parts.join(' > ');
+  return only(path) ? { css: path, quality: 'weak' } : null;
+}
+
+const QUALITY_ORDER = ['strong', 'good', 'ok', 'weak'];
+const worse = (a, b) => QUALITY_ORDER.indexOf(a) >= QUALITY_ORDER.indexOf(b) ? a : b;
+
+/**
+ * Walks the open shadow roots of the hosts in {@code scope}; {@code uniqueIn} is the root a host's selector must be
+ * unique in (the document for the first host: the search starts there, even when --scope limits the scan).
+ */
+function walkShadow(scope, uniqueIn, hosts, depth) {
+  if (depth > 5) return;
+  for (const host of scope.querySelectorAll('*')) {
+    if (!host.shadowRoot) continue;
+    const hostCss = cssIn(uniqueIn, host);
+    if (!hostCss) continue;
+    const chain = hosts.concat([hostCss]);
+    const shadow = host.shadowRoot;
+    const found = [...shadow.querySelectorAll(selectors.join(','))]
+      .filter(e => isMessage(e) || interesting.some(s => e.matches(s)));
+    for (const el of found) {
+      if (elements.length >= max) return;
+      const kind = kindOf(el);
+      if (kind === 'message' && !include.has('messages')) continue;
+      if (kind !== 'table' && found.some(t => t !== el && kindOf(t) === 'table' && t.contains(el))) continue;
+      if (['button', 'link'].includes(kind) && found.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kindOf(c)))) continue;
+      if (kind !== 'message' && !isVisible(el)) continue;
+      if (isBusy(el, kind)) continue;
+      const own = cssIn(shadow, el);
+      if (!own) continue;
+      const locator = 'shadow=' + chain.map(h => h.css).concat([own.css]).join(' >> ');
+      elements.push({
+        name: baseName(el, kind),
+        kind,
+        locators: [locator],
+        strategies: ['shadow'],
+        quality: chain.map(h => h.quality).concat([own.quality]).reduce(worse),
+        params: {},
+        rules: rulesOf(el, kind),
+        key: locator
+      });
+    }
+    walkShadow(shadow, shadow, chain, depth + 1);
+  }
+}
+if (opts.shadow !== false) walkShadow(opts.scope ? root : document, document, [], 0);
+
 elements.forEach(e => delete e.key);
 return { title: document.title, url: location.href, elements };

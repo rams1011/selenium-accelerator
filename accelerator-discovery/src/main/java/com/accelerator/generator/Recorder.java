@@ -116,9 +116,15 @@ public final class Recorder {
             }
             PageFile page = byPath.computeIfAbsent(Urls.key(e.url()), k -> newPage(pagesDir, e));
             if (!page.name.equals(currentPage)) {
-                steps.add(currentPage == null
-                        ? (page.url != null ? "Given I am on the \"" + page.name + "\" page" : "Given I am working on the \"" + page.name + "\" page")
-                        : "Then I should be on the \"" + page.name + "\" page");
+                if (currentPage == null && com.accelerator.model.UrlPattern.isPattern(page.url)) {
+                    // /orders/{id}: open the record that was recorded, then use the page
+                    steps.add("Given I open the url \"" + q(Urls.relative(Urls.clean(e.url()))) + "\"");
+                    steps.add("And I am working on the \"" + page.name + "\" page");
+                } else {
+                    steps.add(currentPage == null
+                            ? (page.url != null ? "Given I am on the \"" + page.name + "\" page" : "Given I am working on the \"" + page.name + "\" page")
+                            : "Then I should be on the \"" + page.name + "\" page");
+                }
                 currentPage = page.name;
                 if (!pagesUsed.contains(page.name)) {
                     pagesUsed.add(page.name);
@@ -236,7 +242,7 @@ public final class Recorder {
 
     private static PageFile newPage(Path dir, Event e) {
         String name = Urls.pageName(e.url());
-        String path = e.url().replaceAll("^https?://[^/]+", "").replaceAll("#.*$", "");
+        String path = Urls.parameters(e.url().replaceAll("^https?://[^/]+", "").replaceAll("#.*$", ""));
         return new PageFile(name, path, dir.resolve(ObjectRepository.fileName(name) + ".yaml"), Map.of());
     }
 

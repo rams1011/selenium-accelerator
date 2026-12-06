@@ -1,6 +1,7 @@
 package com.accelerator.generator;
 
 import com.accelerator.core.Waits;
+import com.accelerator.repository.ObjectRepository;
 import org.openqa.selenium.ElementClickInterceptedException;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
@@ -85,6 +86,12 @@ final class Explorer {
     int pagesFound;
     int elementsAdded;
     int skipped;
+    /** Other states of a page found by clicking (a wizard's steps), each written to a page file of its own. */
+    int statesFound;
+    /** How many links or clicks away from a start page each page is (by url key); set by the crawler. */
+    final Map<String, Integer> depths = new java.util.HashMap<>();
+    /** Url key + structure hash of the states already written. */
+    final Set<String> states = new HashSet<>();
 
     final CrawlReport report;
 
@@ -102,12 +109,13 @@ final class Explorer {
     void explore(String pageUrl, String name, Path file, boolean mayMerge) throws IOException {
         JavascriptExecutor js = (JavascriptExecutor) driver;
         List<Map<String, Object>> candidates = (List<Map<String, Object>>) js.executeScript(CANDIDATES, o.follow,
-                o.exploreSkip, DESTRUCTIVE);
+                o.extraRisky(), DESTRUCTIVE);
         if (candidates == null) {
             System.out.println("  explore: no element matches --follow \"" + o.follow + "\" on this page");
             return;
         }
         String baseline = String.valueOf(js.executeScript(SIGNATURE));
+        PageState before = PageState.of(driver);
         int done = 0;
         for (Map<String, Object> c : candidates) {
             String path = String.valueOf(c.get("path"));
@@ -129,7 +137,7 @@ final class Explorer {
             }
             done++;
             try {
-                exploreOne(pageUrl, name, file, mayMerge, path, label, baseline);
+                exploreOne(pageUrl, name, file, mayMerge, path, label, baseline, before);
             } catch (WebDriverException e) {
                 System.out.println("  explore: '" + label + "' could not be tried: " + Cli.brief(e));
                 reset(pageUrl);
@@ -138,7 +146,7 @@ final class Explorer {
     }
 
     private void exploreOne(String pageUrl, String name, Path file, boolean mayMerge, String path, String label,
-                            String baseline) throws IOException {
+                            String baseline, PageState before) throws IOException {
         JavascriptExecutor js = (JavascriptExecutor) driver;
         if (!Urls.clean(driver.getCurrentUrl()).equals(pageUrl)) {
             reset(pageUrl);
@@ -157,7 +165,14 @@ final class Explorer {
         String after = Urls.clean(driver.getCurrentUrl());
         if (!after.equals(pageUrl) && !Urls.key(after).equals(Urls.key(pageUrl))) {
             knownNavigation.add(path + "|" + label);
-            if (after.startsWith(origin) && !Urls.SKIP.matcher(after).find() && seen.add(Urls.key(after))) {
+            int depth = depths.getOrDefault(Urls.key(pageUrl), 0) + 1;
+            String why = after.startsWith(origin) ? o.leftOut(after) : null;
+            if (why != null) {
+                report.leftOut(after, "click on '" + label + "' on " + pageUrl, why);
+            } else if (after.startsWith(origin) && depth > o.maxDepth) {
+                report.leftOut(after, "click on '" + label + "' on " + pageUrl, "deeper than --max-depth " + o.maxDepth);
+            } else if (after.startsWith(origin) && seen.add(Urls.key(after))) {
+                depths.put(Urls.key(after), depth);
                 queue.add(after);
                 pagesFound++;
                 report.found(after, "click on '" + label + "' on " + pageUrl);
@@ -171,6 +186,16 @@ final class Explorer {
         // Same page: a dialog, a tab, an expanded section? Add what is new to this page's file.
         boolean dialog = Scanner.markDialog(driver);
         boolean changed = dialog || !String.valueOf(js.executeScript(SIGNATURE)).equals(baseline);
+        if (changed && !dialog) {
+            Scanner.waitUntilStable(driver);
+            PageState now = PageState.of(driver);
+            if (before.replacedBy(now)) {
+                // the same url shows another page: a wizard step, another view of a single-page app
+                newState(pageUrl, name, label, now);
+                reset(pageUrl);
+                return;
+            }
+        }
         if (changed && mayMerge && !o.print) {
             Scanner.waitUntilStable(driver);
             int added = Capture.addNew(driver, name, file, ScanRequest.of(o).within(dialog ? Scanner.DIALOG_SCOPE : o.scope), WritePolicy.of(o));
@@ -183,6 +208,40 @@ final class Explorer {
         if (changed) {
             reset(pageUrl);
         }
+    }
+
+    /** Writes another state of the page at {@code pageUrl} to a page file of its own, once per state. */
+    private void newState(String pageUrl, String name, String label, PageState state) throws IOException {
+        if (!states.add(Urls.key(pageUrl) + "|" + state.hash())) {
+            return;
+        }
+        String stateName = stateName(name, state.heading());
+        Path stateFile = o.outDir.resolve(ObjectRepository.fileName(stateName) + ".yaml");
+        String what;
+        if (java.nio.file.Files.exists(stateFile) && !o.merge && !o.force && !o.print) {
+            what = "another state of the page (\"" + state.heading() + "\"): " + stateFile.getFileName()
+                    + " exists (use --merge or --force)";
+        } else {
+            Capture.Result r = Capture.capture(driver, stateName, stateFile, ScanRequest.of(o), WritePolicy.of(o));
+            statesFound++;
+            what = "another state of the page (\"" + state.heading() + "\"): " + (r.printed() ? "printed"
+                    : r.nothingNew() ? "nothing new in " + stateFile.getFileName()
+                    : r.elements().size() + " element(s) written to " + stateFile.getFileName() + " as '" + stateName + "'");
+        }
+        System.out.println("  explore: '" + label + "' -> " + what);
+        report.state(pageUrl, label, what);
+    }
+
+    /** "Checkout" + "Payment details" -> "Checkout Payment details"; the page name alone if the heading repeats it. */
+    static String stateName(String page, String heading) {
+        String h = heading.replaceAll("[^\\p{L}\\p{N} ]+", " ").replaceAll("\\s+", " ").trim();
+        if (h.length() > 40) {
+            h = h.substring(0, 40).replaceAll("\\s\\S*$", "");
+        }
+        if (h.toLowerCase(java.util.Locale.ROOT).startsWith(page.toLowerCase(java.util.Locale.ROOT))) {
+            return h.isEmpty() ? page + " 2" : Character.toUpperCase(h.charAt(0)) + h.substring(1);
+        }
+        return h.isEmpty() ? page + " 2" : page + " " + h;
     }
 
     private void back(String pageUrl) {

@@ -139,7 +139,7 @@ Every page file starts with `schemaVersion: 2`. Besides `url` and `elements`, a 
 
 ```yaml
 schemaVersion: 2
-url: /checkout                    # a path, a full url, or a pattern such as /orders/{id} (not opened directly)
+url: /checkout                    # a path, a full url, or a pattern such as /orders/{id} (see below)
 extends: [Layout]                 # pages whose elements this page also has; looked up after its own, before common.yaml
 frames:                           # named iframes, for an element's frame:
   payment: css=iframe#stripe
@@ -160,6 +160,7 @@ elements:
 - `extends` works now. `kind`, `rules` and `data` are read and checked; the data generator and the generic steps that use them come in later phases. `frame`, `ready` and `waitFor` are read and checked, and a run logs a warning that they are not applied yet.
 - Every locator form compiles to plain CSS or XPath (`role=` too), so a locator finds the same elements in every browser engine. In logs and reports a locator prints as written in the page file (`id=username`).
 - Mistakes are errors, not silent: an unknown key, kind or rule, a frame that isn't declared, a `ready` entry that is neither an element nor a locator, a locator that doesn't compile.
+- A url pattern stands for every record's page. `Given I am on the "Order" page` fills `{id}` from a variable stored earlier (`I store the text of "Order number" as "id"`), and `page.open()` does the same in page objects, which codegen also gives an `open(String id)`. `Then I should be on the "Order" page` accepts any value where `{id}` is.
 
 ## Generating page YAML files
 
@@ -193,6 +194,10 @@ Login button        button      good     text=Login  (+2)
 - **Each element gets up to 3 locators**, each with a different strategy, so the self-healing fallbacks don't all break from one UI change.
 - **Every locator is checked twice**: in the browser, and again through the same parser the steps use. A locator only goes in the file if it matches exactly one element.
 - **Message areas** (flash, toast, error, result, `role=alert`, `aria-live`) are captured even while hidden or empty, because they fill in after an action and are what tests assert on.
+- **Field rules** the page declares are written with the field: `required`, `minlength`/`maxlength`, `pattern`, `min`/`max`, a dropdown's options (not its "Choose ..." prompt) and `readonly`. Such a field is written in the long form (`kind:`, `locators:`, `rules:`); fields without rules keep the short form. Test data generation and rule checks build on them in later phases.
+- **Iframes** are scanned too (one level deep, visible frames big enough to hold a form). The page file gets a `frames:` section and each element in a frame a `frame:` entry. `--merge` adds frames the file doesn't have yet. Steps don't switch into frames yet (a later phase); until then a run warns about these elements.
+- **Web components**: elements inside open shadow roots get `shadow=<host> >> <host> >> <element>` locators, every part a CSS selector unique inside its own root.
+- **Record pages** are written as url patterns: `/orders/17` becomes `url: /orders/{id}`.
 
 | Option | Use |
 |---|---|
@@ -205,6 +210,7 @@ Login button        button      good     text=Login  (+2)
 | `--merge` | The file exists: keep your renames and edits, and append only elements that aren't in it yet. |
 | `--force` | Overwrite the existing file. |
 | `--print` | Show the YAML without writing it. |
+| `--no-frames`, `--no-shadow` | Leave the content of iframes, or of web components, out of the scan. |
 | `-Denv=qa -Dbrowser=edge` | Any config override. |
 
 Rename elements freely after generating. Steps only use the names.
@@ -226,6 +232,29 @@ Rename elements freely after generating. Steps only use the names.
 | `codegen <dir> --package com.acme.pages` | Page objects (and `--feature` files) from page files |
 
 Without Maven, `java -jar accelerator-cli-<version>-all.jar <command> ...` does the same from a test project's folder: it reads `config/`, `pages/` and test data from `src/test/resources` and the compiled classes from `target/`. Add jars or folders (a custom sign-in strategy, say) with `-Daccelerator.classpath=...` before `-jar`.
+
+### Crawl settings: crawl.yaml
+
+A crawl you run again (nightly, or before a release) belongs in a file you can review. `crawl`, `explore`, `--urls` and `--sitemap` runs read `crawl.yaml` from the project folder when it is there, or the file `--config <file>` names. Options on the command line win over the file, and an unknown key is an error.
+
+```yaml
+start: [/home, /orders]           # pages to start from, in order
+maxPages: 50
+maxDepth: 3                       # links away from a start page (1 = the pages it links to)
+maxMinutes: 20                    # stop after this long; the report is still written
+delayMs: 500                      # pause before each page, to be gentle with a shared environment
+allow: ["^/app/"]                 # only urls (after base.url) matching one of these regular expressions
+block: ["/admin/", "[?]print="]   # never these, on top of sign-out, delete and download urls
+risky: [publish, book]            # never clicked by explore, on top of delete, pay, submit, sign out ...
+follow: nav                       # where links are collected
+scope: main                       # what is scanned on each page
+explore: true
+exploreClicks: 25
+```
+
+The same limits exist as options: `--max-depth`, `--max-minutes`, `--delay`, `--allow`. Pages left out by `block`, `allow` or the depth limit are listed in `target/crawl-report.md` with the reason.
+
+When `explore` clicks something that replaces the page's heading and most of its fields at the same address (a wizard step, another view of a single-page app), that state gets a page file of its own, named after the page and the new heading ("Checkout" -> "Checkout Payment"), instead of being merged into the page's file.
 
 ## Code: page object + TestNG
 

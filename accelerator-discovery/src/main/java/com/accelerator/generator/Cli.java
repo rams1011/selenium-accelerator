@@ -43,6 +43,10 @@ final class Cli {
                                    e.g. a user switcher: --select id=dev-user "Priya Nair".
                                    --click and --select run in the order given.
               --max <n>            Maximum number of elements (default 150).
+              --no-frames          Leave out the content of iframes. By default each visible iframe is scanned
+                                   too: its elements get "frame: <name>" and the page file a "frames:" section.
+              --no-shadow          Leave out the content of web components. By default open shadow roots are
+                                   scanned and their elements get shadow=<host> >> ... >> <element> locators.
               --out <dir>          Output folder (default src/test/resources/pages).
               --merge              File exists: keep it as is and append only elements not yet in it.
               --force              File exists: overwrite it.
@@ -55,14 +59,26 @@ final class Cli {
                                    --name names the first page. Sign in first with --select or --interactive:
                                    the session is kept for every page. --scope still limits what is scanned on
                                    each page. Sign-out, delete and download links are not followed; pages that
-                                   differ only by an id are visited once; existing files are skipped unless
+                                   differ only by an id are visited once and written with the id as a
+                                   parameter (url: /orders/{id}); existing files are skipped unless
                                    --merge or --force.
               --max-pages <n>      Stop after n pages (default 10).
+              --max-depth <n>      Follow links at most n steps away from a start page (1 = the pages it links to).
+              --max-minutes <n>    Stop after n minutes; the report is still written.
+              --delay <ms>         Wait this long before each page, to be gentle with a shared environment.
+              --allow <re>         Only visit urls (after base.url) matching this regular expression; repeatable.
+              --config <file>      Crawl settings from a file (default: crawl.yaml in the project folder, when
+                                   it exists): start pages, maxPages, maxDepth, maxMinutes, delayMs, allow, block,
+                                   risky (more words never clicked), follow, scope, include, crawl, explore,
+                                   exploreClicks. Options on the command line win over the file.
               --follow <css>       Only follow links inside this container, e.g. "nav" or "#side-menu"
                                    (default: links anywhere on the page).
               --explore            Also click what isn't a link (buttons, menu items, tabs, router links) on
                                    every page: a click that changes the address finds a new page; one that
-                                   opens a dialog, tab or section adds its new elements to the page's file.
+                                   opens a dialog, tab or section adds its new elements to the page's file; one
+                                   that replaces the page's heading and most of its fields at the same address
+                                   (a wizard step, another view of a single-page app) is another state of the
+                                   page and gets a page file of its own ("Checkout" -> "Checkout Payment").
                                    The page is reloaded after each click. Never clicked: anything whose text,
                                    id or class says delete, remove, submit, save, send, pay, confirm, approve,
                                    reject, sign out, reset, archive, upload, download ... and form submit
@@ -223,8 +239,12 @@ final class Cli {
             System.out.printf("%d url(s) in %s%n", fromSitemap.size(), sitemap);
             fromSitemap.forEach(u -> sources.putIfAbsent(u, "sitemap"));
         }
+        if (o.config != null) {
+            System.out.println("Crawl settings from " + o.config);
+            o.startUrls.forEach(u -> sources.putIfAbsent(Urls.absolute(u), "start in " + o.config.getFileName()));
+        }
         List<String> listed = new ArrayList<>(sources.keySet());
-        boolean multiPage = o.crawl || o.explore || o.urlsFile != null || o.sitemap != null;
+        boolean multiPage = o.crawl || o.explore || o.urlsFile != null || o.sitemap != null || !o.startUrls.isEmpty();
         if ((o.urlsFile != null || o.sitemap != null) && listed.isEmpty() && o.url == null) {
             throw new IllegalArgumentException("No urls to scan in " + (o.urlsFile != null ? o.urlsFile : "the sitemap"));
         }

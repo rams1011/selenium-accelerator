@@ -586,6 +586,44 @@ public class GeneratorCrawlTest {
         Assert.assertEquals(files(out), List.of("legacy.yaml"), "its links are still followed");
     }
 
+    // In this class, not GeneratorDiscoveryTest: they read the report from summary.dir, which the tests here set
+    @Test
+    public void aWizardStepAtTheSameUrlGetsAPageFileOfItsOwn() throws Exception {
+        Path out = Files.createTempDirectory("wizard");
+        Path reports = Files.createTempDirectory("wizard-reports");
+        Assert.assertEquals(invoke("--url", "/wizard.html", "--name", "Wizard", "--explore", "--max-pages", "1",
+                "--out", out.toString(), "-Dhealing.store.update=false", "-Dsummary.dir=" + reports), 0);
+        com.accelerator.model.PageModel first = com.accelerator.model.PageFileReader.read("Wizard", Files.readString(out.resolve("wizard.yaml")), "wizard.yaml");
+        Assert.assertTrue(first.has("Full name"), first.elementNames().toString());
+        Assert.assertFalse(first.has("Address"), "step 2 is not merged into step 1: " + first.elementNames());
+
+        Path step2 = out.resolve("wizard-delivery.yaml");
+        Assert.assertTrue(Files.exists(step2), "the Delivery step has its own file: " + files(out));
+        com.accelerator.model.PageModel delivery = com.accelerator.model.PageFileReader.read("Wizard Delivery", Files.readString(step2), "wizard-delivery.yaml");
+        Assert.assertTrue(delivery.has("Address") && delivery.has("City"), delivery.elementNames().toString());
+        Assert.assertEquals(delivery.url(), "/wizard.html", "the same url as step 1");
+        String report = Files.readString(reports.resolve("crawl-report.md"));
+        Assert.assertTrue(report.contains("another state of the page (\"Delivery\")"), report);
+    }
+
+    @Test
+    public void aCrawlConfigLimitsWhereTheCrawlGoes() throws Exception {
+        Path out = Files.createTempDirectory("configured");
+        Path reports = Files.createTempDirectory("configured-reports");
+        Path config = Files.createTempFile("crawl", ".yaml");
+        Files.writeString(config, """
+                start: /home.html
+                maxPages: 5
+                block: ["items"]
+                """);
+        Assert.assertEquals(invoke("--crawl", "--config", config.toString(), "--out", out.toString(),
+                "-Dhealing.store.update=false", "-Dsummary.dir=" + reports), 0);
+        Assert.assertTrue(files(out).contains("home.yaml"), "the start page from the config: " + files(out));
+        Assert.assertFalse(files(out).contains("items.yaml"), "blocked: " + files(out));
+        String report = Files.readString(reports.resolve("crawl-report.md"));
+        Assert.assertTrue(report.contains("| `/items.html` | link on /home.html | blocked (" + config.getFileName() + ") |"), report);
+    }
+
     private static List<String> files(Path dir) throws Exception {
         try (Stream<Path> s = Files.list(dir)) {
             return s.map(p -> p.getFileName().toString()).sorted().toList();

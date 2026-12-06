@@ -62,12 +62,38 @@ final class Urls {
 
     /** Pages that differ only by ids or the query string are the same page; hash routes count. */
     static String key(String url) {
-        String c = clean(url);
+        // a page file's url pattern (/orders/{id}) is the same page as the urls it stands for
+        String c = clean(url).replaceAll("(?<!\\$)\\{\\w+}", "0");
         int hash = c.indexOf('#');
         String path = URI.create(hash < 0 ? c : c.substring(0, hash)).getPath();
         String route = hash < 0 ? "" : "#" + routePath(c);
         return Arrays.stream((path + route).split("/")).map(s -> ID.matcher(s).matches() ? "{id}" : s)
                 .collect(Collectors.joining("/"));
+    }
+
+    /**
+     * The url a page file is written with: after the base url, with every path segment that is a record id as a
+     * parameter. "/orders/17" -> "/orders/{id}", "/customers/5/orders/17" -> "/customers/{id}/orders/{id2}",
+     * "/#/orders/17" -> "/#/orders/{id}". The query string stays as it is.
+     */
+    static String pattern(String url) {
+        return parameters(relative(clean(url)));
+    }
+
+    /** A path ("/orders/17?tab=2") with its record ids as parameters ("/orders/{id}?tab=2"). */
+    static String parameters(String rel) {
+        int q = rel.indexOf('?');
+        String path = q < 0 ? rel : rel.substring(0, q);
+        String rest = q < 0 ? "" : rel.substring(q);
+        String[] segments = path.split("/", -1);
+        int n = 0;
+        for (int i = 0; i < segments.length; i++) {
+            if (!segments[i].isEmpty() && ID.matcher(segments[i]).matches()) {
+                n++;
+                segments[i] = n == 1 ? "{id}" : "{id" + n + "}";
+            }
+        }
+        return String.join("/", segments) + rest;
     }
 
     /** "https://a.test:8443/x?y=1" -> "https://a.test:8443". */

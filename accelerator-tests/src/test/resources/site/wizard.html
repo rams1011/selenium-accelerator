@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Wizard</title></head>
+<body>
+<main id="wizard">
+  <section id="step1">
+    <h1>Your details</h1>
+    <label for="full-name">Full name</label>
+    <input id="full-name" name="fullName" required>
+    <label for="mail">Email</label>
+    <input id="mail" name="mail" type="email">
+    <button id="next" type="button" onclick="show(2)">Next</button>
+  </section>
+  <section id="step2" hidden>
+    <h1>Delivery</h1>
+    <label for="address">Address</label>
+    <input id="address" name="address" required>
+    <label for="city">City</label>
+    <input id="city" name="city">
+    <button id="back" type="button" onclick="show(1)">Back</button>
+  </section>
+</main>
+<script>
+  function show(n) {
+    document.getElementById('step1').hidden = n !== 1;
+    document.getElementById('step2').hidden = n !== 2;
+  }
+</script>
+</body>
+</html>

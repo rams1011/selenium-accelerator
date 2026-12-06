@@ -46,10 +46,13 @@ final class Crawler {
         CrawlReport report = new CrawlReport();
         Deque<String> queue = new ArrayDeque<>();
         Set<String> seen = new HashSet<>();
+        // links or clicks away from a start page, by url key: start pages and listed pages are 0
+        Map<String, Integer> depths = new java.util.HashMap<>();
         if (includeCurrent) {
             String start = Urls.clean(driver.getCurrentUrl());
             queue.add(start);
             seen.add(Urls.key(start));
+            depths.put(Urls.key(start), 0);
             report.found(start, seeds.getOrDefault(start, "start"));
         }
         int otherSites = 0;
@@ -62,11 +65,12 @@ final class Crawler {
             if (!c.startsWith(origin)) {
                 otherSites++;
                 report.leftOut(c, s.getValue(), "another site");
-            } else if (Urls.SKIP.matcher(c).find()) {
+            } else if (o.leftOut(c) != null) {
                 unsafe++;
-                report.leftOut(c, s.getValue(), "sign-out, delete or download");
+                report.leftOut(c, s.getValue(), o.leftOut(c));
             } else if (seen.add(Urls.key(c))) {
                 queue.add(c);
+                depths.put(Urls.key(c), 0);
                 report.found(c, s.getValue());
             } else {
                 report.leftOut(c, s.getValue(), "same page as one already listed (another id or query)");
@@ -77,14 +81,25 @@ final class Crawler {
         if (!seedList.isEmpty()) {
             System.out.printf("%d page(s) to scan%s%s%n", queue.size(),
                     otherSites == 0 ? "" : "; " + otherSites + " url(s) on other sites left out",
-                    unsafe == 0 ? "" : "; " + unsafe + " sign-out, delete or download url(s) left out");
+                    unsafe == 0 ? "" : "; " + unsafe + " sign-out, delete, download or blocked url(s) left out");
         }
         Explorer explorer = o.explore ? new Explorer(driver, o, origin, queue, seen, report) : null;
+        if (explorer != null) {
+            explorer.depths.putAll(depths);
+            depths = explorer.depths;   // one map: pages found by clicking have a depth too
+        }
         List<String> written = new ArrayList<>();
         int pages = 0;
+        long deadline = o.maxMinutes == 0 ? Long.MAX_VALUE : System.currentTimeMillis() + o.maxMinutes * 60_000L;
+        boolean outOfTime = false;
         while (!queue.isEmpty() && pages < o.maxPages) {
+            if (System.currentTimeMillis() > deadline) {
+                outOfTime = true;
+                break;
+            }
             String url = queue.poll();
             if (!url.equals(Urls.clean(driver.getCurrentUrl()))) {
+                pause(o.delayMs);
                 System.out.println();
                 System.out.println("Opening " + url);
                 open(driver, url);
@@ -126,7 +141,7 @@ final class Crawler {
                 }
             }
             if (o.crawl) {
-                followLinks(driver, o, origin, queue, seen, report, url, otherRecords);
+                followLinks(driver, o, origin, queue, seen, report, url, otherRecords, depths);
             }
             if (explorer != null) {
                 explorer.explore(url, name, file, pageWritten || (o.merge && Files.exists(file)));
@@ -135,11 +150,13 @@ final class Crawler {
         System.out.println();
         System.out.printf("Crawled %d page(s), wrote %d page file(s): %s%n", pages, written.size(), written);
         if (explorer != null) {
-            System.out.printf("Explored: %d click(s), %d new page(s) found by clicking, %d element(s) added from tabs and dialogs, "
-                    + "%d element(s) not clicked as possibly changing data%n", explorer.clicks, explorer.pagesFound,
-                    explorer.elementsAdded, explorer.skipped);
+            System.out.printf("Explored: %d click(s), %d new page(s) found by clicking, %d other state(s) of a page written, "
+                    + "%d element(s) added from tabs and dialogs, %d element(s) not clicked as possibly changing data%n",
+                    explorer.clicks, explorer.pagesFound, explorer.statesFound, explorer.elementsAdded, explorer.skipped);
         }
-        if (!queue.isEmpty()) {
+        if (outOfTime) {
+            System.out.printf("Stopped after %d minute(s) (--max-minutes): %d page(s) not visited%n", o.maxMinutes, queue.size());
+        } else if (!queue.isEmpty()) {
             System.out.printf("%d more page(s) not visited (--max-pages %d)%n", queue.size(), o.maxPages);
         }
         if (!o.print) {
@@ -151,7 +168,9 @@ final class Crawler {
     }
 
     private static void followLinks(WebDriver driver, Options o, String origin, Deque<String> queue,
-                                    Set<String> seen, CrawlReport report, String fromUrl, Map<String, String> otherRecords) {
+                                    Set<String> seen, CrawlReport report, String fromUrl, Map<String, String> otherRecords,
+                                    Map<String, Integer> depths) {
+        int depth = depths.getOrDefault(Urls.key(fromUrl), 0) + 1;
         @SuppressWarnings("unchecked")
         // Links come from --follow (default: the whole page, so menus outside --scope are followed too)
         List<String> links = (List<String>) ((JavascriptExecutor) driver).executeScript(LINKS, o.follow);
@@ -167,10 +186,15 @@ final class Crawler {
             }
             if (!c.startsWith(origin)) {
                 report.leftOut(c, how, "another site");
-            } else if (Urls.SKIP.matcher(c).find()) {
-                report.leftOut(c, how, "sign-out, delete or download");
+            } else if (o.leftOut(c) != null) {
+                report.leftOut(c, how, o.leftOut(c));
+            } else if (depth > o.maxDepth) {
+                if (!seen.contains(Urls.key(c))) {
+                    report.leftOut(c, how, "deeper than --max-depth " + o.maxDepth);
+                }
             } else if (seen.add(Urls.key(c))) {
                 queue.add(c);
+                depths.put(Urls.key(c), depth);
                 report.found(c, how);
             } else {
                 otherRecords.putIfAbsent(Urls.key(c), c);
@@ -208,6 +232,18 @@ final class Crawler {
     }
 
     // ------------------------------------------------------------------ urls
+
+    /** --delay: waits before the next page, so a crawl doesn't load a shared environment. */
+    private static void pause(int ms) {
+        if (ms <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
 
     /** Opens {@code url} and waits until the page has settled. */
     static void open(WebDriver driver, String url) {

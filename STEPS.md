@@ -8,9 +8,9 @@ All `Then` checks retry until they pass or `timeout.explicit` (default 15 s) run
 
 | Step | Notes |
 |---|---|
-| `Given I am on the "Login" page` | Opens the page's `url` and makes it the current page. `When I go to the "Login" page` works too. |
+| `Given I am on the "Login" page` | Opens the page's `url` and makes it the current page. `When I go to the "Login" page` works too. A url pattern (`/orders/{id}`) takes its values from variables stored earlier (`I store ... as "id"`). |
 | `Given I open the url "/some/path"` | Relative to `base.url`, or a full URL. |
-| `Then I should be on the "Secure Area" page` | Makes it the current page and checks that the URL contains its `url`. Use it after any click that navigates. |
+| `Then I should be on the "Secure Area" page` | Makes it the current page and checks that the URL contains its `url` (any value where a pattern has `{id}`). Use it after any click that navigates. |
 | `When I am working on the "Checkout Modal" page` | Switches element lookup only, with no URL check (modals, page sections). |
 | `When I refresh the page` / `When I go back` | |
 | `Then the page title should be "..."` / `should contain "..."` | |

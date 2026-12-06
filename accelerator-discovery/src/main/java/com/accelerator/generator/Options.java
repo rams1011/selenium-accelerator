@@ -24,6 +24,10 @@ final class Options {
     boolean watch;
     /** --no-auto-capture: with --watch, only Capture adds forms and dialogs opened on the same page. */
     boolean noAutoCapture;
+    /** --no-frames: leave the content of iframes out of the scan. */
+    boolean noFrames;
+    /** --no-shadow: leave the content of shadow roots (web components) out of the scan. */
+    boolean noShadow;
     /** --explore: click navigation that isn't a link, and merge tabs and dialogs into the page files. */
     boolean explore;
     int exploreClicks = 25;
@@ -31,6 +35,22 @@ final class Options {
     String exploreSkip;
     int maxPages = 10;
     boolean maxPagesSet;
+    /** --max-depth: how many links away from a start page a crawl goes (1 = the pages it links to). */
+    int maxDepth = Integer.MAX_VALUE;
+    /** --max-minutes: stop a multi-page run after this long (0 = no limit). */
+    int maxMinutes;
+    /** --delay: milliseconds to wait before opening each page after the first. */
+    int delayMs;
+    /** --allow and crawl.yaml allow: when any, only urls (after base.url) matching one of them are visited. */
+    final List<java.util.regex.Pattern> allow = new ArrayList<>();
+    /** crawl.yaml block: urls never visited, on top of {@link Urls#SKIP}. */
+    final List<java.util.regex.Pattern> block = new ArrayList<>();
+    /** crawl.yaml risky: more words (a regular expression) never clicked by --explore. */
+    String risky;
+    /** crawl.yaml start, after the first (which is --url): more pages to start from. */
+    final List<String> startUrls = new ArrayList<>();
+    /** --config: the crawl config file read (null if none). */
+    Path config;
     /** --urls: a file of urls to scan. */
     Path urlsFile;
     /** --save-urls: also write the pages scanned to this file (input for --urls next time). */
@@ -50,8 +70,11 @@ final class Options {
 
     static Options parse(String[] args) {
         Options o = new Options();
+        java.util.Set<String> given = new java.util.HashSet<>();
+        Path configFile = null;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
+            given.add(a);
             if (a.startsWith("-D") && a.contains("=")) {
                 int eq = a.indexOf('=');
                 o.systemProperties.put(a.substring(2, eq), a.substring(eq + 1));
@@ -66,11 +89,18 @@ final class Options {
                 case "--crawl" -> o.crawl = true;
                 case "--watch" -> o.watch = true;
                 case "--no-auto-capture" -> o.noAutoCapture = true;
+                case "--no-frames" -> o.noFrames = true;
+                case "--no-shadow" -> o.noShadow = true;
                 case "--max-pages" -> {
                     o.maxPages = Integer.parseInt(value(args, ++i, a));
                     o.maxPagesSet = true;
                 }
                 case "--explore" -> o.explore = true;
+                case "--max-depth" -> o.maxDepth = positive(value(args, ++i, a), a);
+                case "--max-minutes" -> o.maxMinutes = positive(value(args, ++i, a), a);
+                case "--delay" -> o.delayMs = Integer.parseInt(value(args, ++i, a));
+                case "--allow" -> o.allow.add(java.util.regex.Pattern.compile(value(args, ++i, a)));
+                case "--config" -> configFile = Path.of(value(args, ++i, a));
                 case "--explore-clicks" -> o.exploreClicks = Integer.parseInt(value(args, ++i, a));
                 case "--explore-skip" -> o.exploreSkip = value(args, ++i, a);
                 case "--urls" -> o.urlsFile = Path.of(value(args, ++i, a));
@@ -94,7 +124,23 @@ final class Options {
             }
         }
         if (!o.help) {
-            boolean list = o.urlsFile != null || o.sitemap != null;
+            // crawl.yaml: read by multi-page runs when it is there, or whenever --config names a file
+            boolean multi = o.crawl || o.explore || o.urlsFile != null || o.sitemap != null;
+            if (configFile == null && multi && java.nio.file.Files.isRegularFile(CrawlConfig.DEFAULT)) {
+                configFile = CrawlConfig.DEFAULT;
+            }
+            if (configFile != null) {
+                if (!java.nio.file.Files.isRegularFile(configFile)) {
+                    throw new IllegalArgumentException("--config: no file " + configFile.toAbsolutePath());
+                }
+                try {
+                    CrawlConfig.apply(configFile, o, given);
+                } catch (java.io.IOException e) {
+                    throw new IllegalArgumentException(configFile + ": " + e.getMessage());
+                }
+                o.config = configFile;
+            }
+            boolean list = o.urlsFile != null || o.sitemap != null || !o.startUrls.isEmpty();
             if (o.url == null && !list) {
                 throw new IllegalArgumentException("--url is required (or --urls <file> / --sitemap)");
             }
@@ -116,6 +162,40 @@ final class Options {
             }
         }
         return o;
+    }
+
+    /**
+     * Why {@code url} is not visited, or null if it may be: a sign-out, delete or download url, one blocked in
+     * crawl.yaml, or one outside its allow list. Matched against the url after base.url.
+     */
+    String leftOut(String url) {
+        if (Urls.SKIP.matcher(url).find()) {
+            return "sign-out, delete or download";
+        }
+        String rel = Urls.relative(url);
+        if (block.stream().anyMatch(p -> p.matcher(rel).find())) {
+            return "blocked (" + (config == null ? "config" : config.getFileName()) + ")";
+        }
+        if (!allow.isEmpty() && allow.stream().noneMatch(p -> p.matcher(rel).find())) {
+            return "not in the allow list";
+        }
+        return null;
+    }
+
+    /** Words never clicked by --explore besides the built-in ones: --explore-skip and crawl.yaml risky. */
+    String extraRisky() {
+        if (exploreSkip == null) {
+            return risky;
+        }
+        return risky == null ? exploreSkip : exploreSkip + "|" + risky;
+    }
+
+    private static int positive(String v, String option) {
+        int n = Integer.parseInt(v);
+        if (n < 1) {
+            throw new IllegalArgumentException(option + " must be 1 or more");
+        }
+        return n;
     }
 
     private static String value(String[] args, int i, String option) {

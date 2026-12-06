@@ -193,11 +193,11 @@ public final class Watcher {
     // ------------------------------------------------------------------ steps
 
     private boolean onSite(String url) {
-        if (url.startsWith(origin) && !Urls.SKIP.matcher(url).find()) {
+        if (url.startsWith(origin) && o.leftOut(url) == null) {
             return true;
         }
         if (url.startsWith("http") && noted.add(url)) {
-            System.out.println("  not scanned: " + url + (url.startsWith(origin) ? " (sign-out or download)" : " (another site)"));
+            System.out.println("  not scanned: " + url + " (" + (url.startsWith(origin) ? o.leftOut(url) : "another site") + ")");
         }
         return false;
     }

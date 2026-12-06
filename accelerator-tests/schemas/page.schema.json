@@ -93,7 +93,7 @@
           "description": "Primary locator first, then fallbacks for self-healing."
         },
         "kind": {
-          "enum": ["field", "button", "link", "dropdown", "checkbox", "radio", "tab", "menu", "table", "message",
+          "enum": ["field", "button", "link", "dropdown", "checkbox", "radio", "file", "tab", "menu", "table", "message",
                    "heading", "text", "image", "record", "other"],
           "description": "What the element is; tells steps and the data generator how to use it."
         },

@@ -611,8 +611,10 @@ public final class CodeGenerator {
                 if (i > 0) {
                     literal.append('/');
                 }
-                if (!seg.isEmpty() && Urls.ID.matcher(seg).matches()) {
-                    String p = params.isEmpty() ? "id" : "id" + (params.size() + 1);
+                boolean named = seg.matches("\\{\\w+}");   // a url pattern's parameter: /orders/{id}
+                if (!seg.isEmpty() && (named || Urls.ID.matcher(seg).matches())) {
+                    String p = named ? identifier(seg.substring(1, seg.length() - 1), false)
+                            : params.isEmpty() ? "id" : "id" + (params.size() + 1);
                     params.add(p);
                     parts.add("\"" + escape(literal.toString()) + "\"");
                     parts.add(p);
@@ -653,7 +655,9 @@ public final class CodeGenerator {
         sb.append("Feature: ").append(page.pageName()).append("\n");
         sb.append("  # Generated on ").append(LocalDate.now()).append(" from pages/").append(page.fileName())
                 .append(".yaml. Replace the <values>, keep the steps you need and add the checks that matter.\n\n");
-        String given = (page.url() != null ? "    Given I am on the \"" : "    Given I am working on the \"") + page.pageName() + "\" page\n";
+        // a url pattern (/orders/{id}) needs a record to open: the feature starts on the page instead
+        String given = (page.url() != null && !com.accelerator.model.UrlPattern.isPattern(page.url())
+                ? "    Given I am on the \"" : "    Given I am working on the \"") + page.pageName() + "\" page\n";
         List<Element> plain = page.elements().stream().filter(e -> e.placeholders().isEmpty()).toList();
 
         // What the page shows: its headings (by being there: the text may be styled in capitals)

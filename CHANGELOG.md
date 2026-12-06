@@ -6,6 +6,28 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (roadmap phase 2 of the AutoCrawl merge: discovery)
+- **Field rules.** The scanner reads what a field declares (`required`, `minlength`/`maxlength`, `pattern`, `min`/`max`,
+  a dropdown's options without its "Choose ..." prompt, `readonly`) and writes it as the element's `rules:` in the
+  long form (`kind:`, `locators:`, `rules:`). Fields without rules keep the short form. A pattern Java can't
+  read is left out, so a generated file always reads back.
+- **Iframes.** Visible iframes are scanned one level deep: the page file gets `frames:` and each element in a frame
+  `frame: <name>`. `--merge` adds frames the file doesn't have yet. `--no-frames` turns it off. (Steps switch into
+  frames in phase 4; until then a run warns about these elements.)
+- **Web components.** Elements inside open shadow roots get `shadow=<host> >> ... >> <element>` locators, every part
+  unique inside its own root. `--no-shadow` turns it off.
+- **Url patterns.** Record pages are written as `url: /orders/{id}`. `I am on the "..." page` and `page.open()`
+  fill the parameters from stored variables; `I should be on the "..." page` accepts any value there; codegen's
+  `open(String id)` and the recorder understand patterns. New `com.accelerator.model.UrlPattern`.
+- **Page states.** When `--explore` clicks something that replaces the page's heading and most of its fields at the
+  same url (a wizard step, another view of a single-page app), the state gets a page file of its own
+  ("Checkout Payment"), recorded in the crawl report, instead of being merged into the page's file.
+- **crawl.yaml.** Crawl settings in a file (or `--config <file>`): start pages, maxPages, maxDepth, maxMinutes,
+  delayMs, allow and block lists, risky words, follow, scope, include, crawl, explore, exploreClicks. Unknown keys
+  are errors; command-line options win. New options `--max-depth`, `--max-minutes`, `--delay`, `--allow`. Urls left
+  out by block, allow or depth are in the crawl report with the reason.
+- `kind: file` for file inputs.
+
 ### Changed (roadmap phase 1 of the AutoCrawl merge: foundation)
 - **Modules.** The single `selenium-accelerator` jar is now a multi-module build with one version:
   `accelerator-model` (page file format, locator grammar, reader, validator, migrator; no browser code),
