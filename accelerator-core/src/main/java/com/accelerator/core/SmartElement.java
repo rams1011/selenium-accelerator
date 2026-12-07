@@ -39,9 +39,22 @@ public class SmartElement {
     private static final Logger LOG = LoggerFactory.getLogger(SmartElement.class);
     private static final int MAX_ATTEMPTS = 3;
 
+    /**
+     * True after {@link #element()} returned an element inside an iframe and left the browser there: the next action
+     * of any element starts from the page again.
+     */
+    private static final ThreadLocal<Boolean> LEFT_IN_FRAME = ThreadLocal.withInitial(() -> false);
+
     private final String name;
     /** Finds the element (primary, fallbacks, fingerprint); this class only acts on it. */
     private final ElementLocator locator;
+    /** What it is ({@code kind:} in the page file), or null if the file doesn't say. */
+    private com.accelerator.model.Kind kind;
+    /** The iframe it is in ({@code frame:}), or null if it is on the page itself. */
+    private By frame;
+    private String frameName;
+    /** What to wait for after each action ({@code waitFor:}), or null. */
+    private ActionWait after;
 
     private SmartElement(String name, List<By> locators) {
         this.locator = new ElementLocator(name, locators);
@@ -63,6 +76,41 @@ public class SmartElement {
     /** The locator that currently works (primary, or the fallback that healed it). */
     public By by() {
         return locator.by();
+    }
+
+    /** What the element is, from {@code kind:} in its page file; null if the file doesn't say. */
+    public com.accelerator.model.Kind kind() {
+        return kind;
+    }
+
+    /** Sets what the element is (the object repository does, from {@code kind:}). */
+    public SmartElement kind(com.accelerator.model.Kind k) {
+        this.kind = k;
+        return this;
+    }
+
+    /**
+     * The element is inside an iframe: every action switches into it first and back to the page after. Set by the
+     * object repository from {@code frame:} and the page's {@code frames:}.
+     *
+     * @param name  the frame's name in the page file, for messages
+     * @param frame the iframe's locator, from the page
+     */
+    public SmartElement inFrame(String name, By frame) {
+        this.frameName = name;
+        this.frame = frame;
+        return this;
+    }
+
+    /** Another element in the same frame as this one, e.g. the option list a custom dropdown opens. */
+    public SmartElement alongside(String name, By by) {
+        return SmartElement.of(name, by).inFrame(frameName, frame);
+    }
+
+    /** What to wait for after each action (click, typing, selecting ...), from {@code waitFor:}. */
+    public SmartElement waitAfter(ActionWait wait) {
+        this.after = wait;
+        return this;
     }
 
     // ---------------------------------------------------------------- actions
@@ -166,14 +214,14 @@ public class SmartElement {
      */
     public String selectContaining(String part) {
         String[] chosen = new String[1];
-        Verify.eventually("'" + name + "' should have an option containing '" + part + "'", () -> {
+        Verify.eventually("'" + name + "' should have an option containing '" + part + "'", () -> inContext(() -> {
             for (WebElement option : new Select(locate(true)).getOptions()) {
                 if (option.getText().contains(part)) {
                     return option.getText();
                 }
             }
             return null;
-        }, found -> (chosen[0] = found) != null);
+        }), found -> (chosen[0] = found) != null);
         selectByText(chosen[0]);
         return chosen[0];
     }
@@ -274,15 +322,17 @@ public class SmartElement {
 
     /** Non-throwing visibility check with a short custom timeout. */
     public boolean isDisplayed(int timeoutSeconds) {
-        for (By by : locator.locators()) {
-            try {
-                Waits.until(ExpectedConditions.visibilityOfElementLocated(by), timeoutSeconds);
-                return true;
-            } catch (TimeoutException ignored) {
-                // try next locator
+        return inContext(() -> {
+            for (By by : locator.locators()) {
+                try {
+                    Waits.until(ExpectedConditions.visibilityOfElementLocated(by), timeoutSeconds);
+                    return true;
+                } catch (TimeoutException ignored) {
+                    // try next locator
+                }
             }
-        }
-        return false;
+            return false;
+        });
     }
 
     public boolean isEnabled() {
@@ -294,33 +344,89 @@ public class SmartElement {
     }
 
     public void waitUntilInvisible() {
-        Waits.invisible(by());
+        inContext(() -> Waits.invisible(by()));
     }
 
+    /** Waits until the element is visible (healing it as any action does); fails if it doesn't show. */
+    public SmartElement waitUntilVisible() {
+        inContext(() -> locate(true));
+        return this;
+    }
+
+    /** Every element the current locator matches. For an element in an iframe the browser is left in the frame. */
     public List<WebElement> findAll() {
-        return driver().findElements(by());
+        return raw(() -> driver().findElements(by()));
     }
 
-    /** Raw element, for anything the wrapper does not cover. */
+    /**
+     * Raw element, for anything the wrapper does not cover. For an element in an iframe the browser is left in the
+     * frame, so the element can be used; the next action of any SmartElement returns to the page.
+     */
     public WebElement element() {
-        return locate(true);
+        return raw(() -> locate(true));
+    }
+
+    private <T> T raw(java.util.function.Supplier<T> body) {
+        if (frame == null) {
+            return inContext(body);
+        }
+        enterFrame();
+        LEFT_IN_FRAME.set(true);
+        return body.get();
+    }
+
+    /**
+     * Runs {@code body} where the element is: inside its iframe (and back on the page afterwards), or on the page,
+     * leaving a frame that {@link #element()} stayed in. An element without a frame doesn't touch a frame the test
+     * switched to itself.
+     */
+    private <T> T inContext(java.util.function.Supplier<T> body) {
+        if (frame == null) {
+            if (LEFT_IN_FRAME.get()) {
+                driver().switchTo().defaultContent();
+                LEFT_IN_FRAME.set(false);
+            }
+            return body.get();
+        }
+        enterFrame();
+        try {
+            return body.get();
+        } finally {
+            driver().switchTo().defaultContent();
+            LEFT_IN_FRAME.set(false);
+        }
+    }
+
+    private void enterFrame() {
+        WebDriver d = driver();
+        d.switchTo().defaultContent();
+        WebElement f;
+        try {
+            f = Waits.until(ExpectedConditions.presenceOfElementLocated(frame));
+        } catch (TimeoutException e) {
+            throw new org.openqa.selenium.NoSuchElementException("Frame '" + frameName + "' of '" + name
+                    + "' not found with " + frame, e);
+        }
+        d.switchTo().frame(f);
     }
 
     // ---------------------------------------------------------------- internals
 
     private <T> T retry(Function<WebElement, T> action, boolean requireVisible) {
-        RuntimeException last = null;
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-            try {
-                WebElement el = locate(requireVisible);
-                highlight(el);
-                return action.apply(el);
-            } catch (StaleElementReferenceException | ElementClickInterceptedException e) {
-                last = e;
-                LOG.debug("Attempt {} on '{}' failed: {}", attempt, name, e.getClass().getSimpleName());
+        return inContext(() -> {
+            RuntimeException last = null;
+            for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+                try {
+                    WebElement el = locate(requireVisible);
+                    highlight(el);
+                    return action.apply(el);
+                } catch (StaleElementReferenceException | ElementClickInterceptedException e) {
+                    last = e;
+                    LOG.debug("Attempt {} on '{}' failed: {}", attempt, name, e.getClass().getSimpleName());
+                }
             }
-        }
-        throw last;
+            throw last;
+        });
     }
 
     /**
@@ -340,8 +446,14 @@ public class SmartElement {
         LOG.info(description);
         com.accelerator.driver.Replay.beforeAction();
         long start = System.currentTimeMillis();
+        long since = after == null ? 0 : after.before();
         try {
-            Allure.step(description, action::run);
+            Allure.step(description, () -> {
+                action.run();
+                if (after != null) {
+                    after.after(since, name);   // the element's waitFor: part of the action's step
+                }
+            });
         } catch (RuntimeException | Error e) {
             com.accelerator.driver.Replay.action(description, start, System.currentTimeMillis(), e);
             throw e;

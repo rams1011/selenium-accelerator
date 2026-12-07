@@ -181,6 +181,16 @@ public final class PageFileValidator {
                             + " is not used: only fields, dropdowns, checkboxes and radio buttons take values"));
                 }
             }
+            if (model != null && model.waitFor() != null) {
+                try {
+                    WaitFor w = WaitFor.parse(model.waitFor());
+                    if (w.type() == WaitFor.Type.VISIBLE || w.type() == WaitFor.Type.GONE) {
+                        readyEntry(file, w.target(), elements, name + ": waitFor", problems);
+                    }
+                } catch (IllegalArgumentException ex) {
+                    problems.add(new Problem(file, Severity.ERROR, name, ex.getMessage()));
+                }
+            }
         }
         return problems;
     }

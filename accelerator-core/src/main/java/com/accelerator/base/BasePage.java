@@ -128,6 +128,7 @@ public abstract class BasePage {
         long start = System.currentTimeMillis();
         Allure.step("Open " + url, () -> driver().get(url));
         Waits.pageReady();
+        awaitReady();
         com.accelerator.driver.Replay.action("Open " + url, start, System.currentTimeMillis(), null);
         onOpened();
         return (T) this;
@@ -141,6 +142,13 @@ public abstract class BasePage {
         // nothing by default
     }
 
+    /** Waits for what the page file's {@code ready:} says shows the page has loaded (if it has a page file). */
+    private void awaitReady() {
+        if (pageFile() != null) {
+            ObjectRepository.awaitReady(ObjectRepository.page(pageFile()));
+        }
+    }
+
     /**
      * For a page reached by a click rather than {@link #open()}: runs the same check ({@link #onOpened()}), e.g.
      * {@code return new OrdersPage().whenLoaded();} in a method that clicks a link to the orders.
@@ -148,6 +156,7 @@ public abstract class BasePage {
     @SuppressWarnings("unchecked")
     public <T extends BasePage> T whenLoaded() {
         Waits.pageReady();
+        awaitReady();
         onOpened();
         return (T) this;
     }

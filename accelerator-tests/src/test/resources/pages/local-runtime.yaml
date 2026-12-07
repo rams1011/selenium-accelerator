@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../../../../schemas/page.schema.json
+# Local test site: frames, ready:, waitFor: and kinds applied at run time.
+schemaVersion: 2
+url: /runtime.html
+frames:
+  payment: id=payment
+ready:
+  visible: [Late content]
+  gone: [css=#spinner]
+elements:
+  Late content: id=late
+  Card number: {kind: field, frame: payment, locators: [id=card]}
+  Pay now button: {kind: button, frame: payment, locators: [id=pay]}
+  Paid status: {kind: message, frame: payment, locators: [id=paid]}
+  Save button: {kind: button, locators: [id=save], waitFor: api POST /api/slow}
+  Saved message: id=saved
+  Open panel button: {kind: button, locators: [id=open-panel], waitFor: Panel}
+  Panel: id=panel
+  Busy button: {kind: button, locators: [id=busy], waitFor: gone Busy spinner}
+  Busy spinner: id=busy-spinner
+  Agree: {kind: checkbox, locators: [id=agree]}
+  Size: {kind: dropdown, locators: [id=size]}
+  Name: {kind: field, locators: [id=name]}
+  Colour: {kind: dropdown, locators: [id=colour]}

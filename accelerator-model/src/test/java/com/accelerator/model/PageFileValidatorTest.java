@@ -78,6 +78,30 @@ public class PageFileValidatorTest {
     }
 
     @Test
+    public void waitForIsChecked() throws Exception {
+        Path dir = Files.createTempDirectory("pages");
+        Files.writeString(dir.resolve("orders.yaml"), """
+                schemaVersion: 2
+                elements:
+                  Saved message: id=saved
+                  Save: {kind: button, locators: id=save, waitFor: api POST /api/orders}
+                  Show: {kind: button, locators: id=show, waitFor: Saved message}
+                  Load: {kind: button, locators: id=load, waitFor: gone css=.spinner}
+                  Next: {kind: button, locators: id=next, waitFor: "url /orders/{id}"}
+                  Typo: {kind: button, locators: id=typo, waitFor: visible Saved mesage}
+                  Bad locator: {kind: button, locators: id=bad, waitFor: "gone xpath=//div["}
+                  No url: {kind: button, locators: id=none, waitFor: api}
+                """);
+        String all = all(dir);
+        Assert.assertTrue(all.contains("Typo: waitFor: 'Saved mesage' is not an element of this page"), all);
+        Assert.assertTrue(all.contains("Bad locator: waitFor"), all);
+        Assert.assertTrue(all.contains("No url: waitFor: api needs part of the request's url"), all);
+        for (String fine : new String[] {"Save:", "Show:", "Load:", "Next:"}) {
+            Assert.assertFalse(all.contains(fine), all);
+        }
+    }
+
+    @Test
     public void elementsThatOnlyLookRightAreFlagged() throws Exception {
         Path dir = Files.createTempDirectory("pages");
         Files.writeString(dir.resolve("trips.yaml"), """

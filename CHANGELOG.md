@@ -6,14 +6,30 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (roadmap phase 4 of the AutoCrawl merge: runtime)
+- **Frames applied.** Elements with `frame:` are used inside their iframe: each action switches into the frame (waiting
+  for it), and the next action outside it switches back. Steps, page objects (`ObjectRepository.element`, `element()`)
+  and `fillFrom` all do it; nothing in a test mentions frames. `SmartElement.inFrame`, `alongside`.
+- **`ready:` applied.** `I am on the "..." page`, `I should be on the "..." page`, `BasePage.open()`/`openPath()` and
+  `whenLoaded()` wait for `ready.visible` entries to show and `ready.gone` entries to go. `ObjectRepository.awaitReady`.
+- **`waitFor:` applied.** After each action on an element: `api [METHOD] /path` (a request started by the action has
+  finished, from the page tracker), `visible X` (or a bare name or locator), `gone X`, `url /path` (patterns allowed).
+  A wait that doesn't happen fails with the element, the `waitFor` and the timeout. `com.accelerator.model.WaitFor`
+  reads the value; `validate` reports a wrong one, and a `visible`/`gone` target that is neither an element nor a
+  locator.
+- **`I set "X" to "v"`.** One step for any element that takes a value, by its `kind`: field, dropdown (a `<select>`
+  or a custom list), checkbox, radio, file. A button or link is an error suggesting `I click`. `FormFiller.set` (and so
+  `I fill in the following:` and `fillFrom`) uses the kind too, and falls back to the element's tag and type without one.
+- The "not applied yet" warnings for `frame`, `ready` and `waitFor` are gone.
+
 ### Added (roadmap phase 2 of the AutoCrawl merge: discovery)
 - **Field rules.** The scanner reads what a field declares (`required`, `minlength`/`maxlength`, `pattern`, `min`/`max`,
   a dropdown's options without its "Choose ..." prompt, `readonly`) and writes it as the element's `rules:` in the
   long form (`kind:`, `locators:`, `rules:`). Fields without rules keep the short form. A pattern Java can't
   read is left out, so a generated file always reads back.
 - **Iframes.** Visible iframes are scanned one level deep: the page file gets `frames:` and each element in a frame
-  `frame: <name>`. `--merge` adds frames the file doesn't have yet. `--no-frames` turns it off. (Steps switch into
-  frames in phase 4; until then a run warns about these elements.)
+  `frame: <name>`. `--merge` adds frames the file doesn't have yet. `--no-frames` turns it off. Steps switch into the frames by
+  themselves (phase 4).
 - **Web components.** Elements inside open shadow roots get `shadow=<host> >> ... >> <element>` locators, every part
   unique inside its own root. `--no-shadow` turns it off.
 - **Url patterns.** Record pages are written as `url: /orders/{id}`. `I am on the "..." page` and `page.open()`
@@ -39,8 +55,7 @@ Each release lists what test projects must change under "Upgrade notes".
   before common.yaml), `frames:`, `ready:`, url patterns (`/orders/{id}`), and a long form for elements with `kind`,
   `locators`, `frame`, `rules`, `data` and `waitFor`. Version 1 files are read as before. Unknown keys, kinds and
   rules, undeclared frames and locators that don't compile are errors. `extends` works now; `kind`, `rules` and
-  `data` are read and checked for the later phases; `frame`, `ready` and `waitFor` are read and checked, and a run
-  warns that they are not applied yet.
+  `data` are read and checked for the later phases; `frame`, `ready` and `waitFor` are applied since phase 4.
 - **Engine-neutral locators.** Every locator form compiles to plain CSS or XPath (`link=` and `partialLink=` are now
   XPath on `<a>` text; `id=` and `name=` attribute selectors; `class=` accepts several classes), so the same locator
   finds the same elements in any browser engine. New `role=button[name='Pay']`: explicit or implied ARIA role plus

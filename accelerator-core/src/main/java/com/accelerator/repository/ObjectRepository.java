@@ -1,15 +1,15 @@
 package com.accelerator.repository;
 
 import com.accelerator.config.Resources;
+import com.accelerator.core.ActionWait;
 import com.accelerator.core.SmartElement;
 import com.accelerator.data.ValueResolver;
 import com.accelerator.locator.LocatorParser;
 import com.accelerator.model.ElementModel;
 import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
+import com.accelerator.model.WaitFor;
 import org.openqa.selenium.By;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -38,11 +38,8 @@ import java.util.regex.Pattern;
  */
 public final class ObjectRepository {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ObjectRepository.class);
-
     public static final String COMMON = "common";
     private static final Map<String, PageModel> CACHE = new ConcurrentHashMap<>();
-    private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]+)}");
 
     private ObjectRepository() {
@@ -114,7 +111,6 @@ public final class ObjectRepository {
     }
 
     private static Entry entry(String name, ElementModel element, String file) {
-        warnIfNotApplied(file, element);
         return new Entry(name, element.locators(), file, element);
     }
 
@@ -142,7 +138,71 @@ public final class ObjectRepository {
         List<String> resolved = entry.locators().stream()
                 .map(locator -> fill(locator, values, entry.name()))
                 .toList();
-        return toSmartElement(entry.name(), resolved).definedIn(entry.file(), entry.locators());
+        return smartElement(entry, resolved);
+    }
+
+    /**
+     * The SmartElement for an entry, with {@code resolved} locators (placeholders filled): where it is defined (for
+     * healing), its kind, its iframe ({@code frame:} and the page's {@code frames:}) and its {@code waitFor:}.
+     */
+    public static SmartElement smartElement(Entry entry, List<String> resolved) {
+        SmartElement el = toSmartElement(entry.name(), resolved).definedIn(entry.file(), entry.locators());
+        ElementModel model = entry.element();
+        if (model == null) {
+            return el;
+        }
+        el.kind(model.kind());
+        PageModel defined = entry.file() == null ? null
+                : COMMON.equals(entry.file()) ? common() : page(entry.file());
+        if (model.frame() != null && defined != null) {
+            String frameLocator = defined.frames().get(model.frame());
+            if (frameLocator == null) {
+                throw new IllegalArgumentException("pages/" + entry.file() + ".yaml > " + model.name() + ": frame '"
+                        + model.frame() + "' is not in the page's frames: " + defined.frames().keySet());
+            }
+            el.inFrame(model.frame(), LocatorParser.parse(frameLocator));
+        }
+        if (model.waitFor() != null) {
+            WaitFor spec;
+            try {
+                spec = WaitFor.parse(model.waitFor());
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("pages/" + entry.file() + ".yaml > " + model.name() + ": " + e.getMessage(), e);
+            }
+            PageModel where = defined;
+            el.waitAfter(new ActionWait(spec, () -> target(where, spec.target())));
+        }
+        return el;
+    }
+
+    /** An element of {@code page} (its own, extended or common), or a locator: what ready: and waitFor: name. */
+    private static SmartElement target(PageModel page, String reference) {
+        Optional<Entry> found = find(page, reference);
+        if (found.isPresent()) {
+            List<String> resolved = found.get().locators().stream().map(ValueResolver::resolve).toList();
+            return smartElement(found.get(), resolved);
+        }
+        if (LocatorParser.isExplicitLocator(reference)) {
+            return toSmartElement(reference, List.of(reference));
+        }
+        throw unknown(reference, page);
+    }
+
+    /**
+     * Waits until {@code page} is ready as its {@code ready:} says: every {@code visible} entry visible and every
+     * {@code gone} entry gone (element names of the page, or locators). Nothing to do if it has no ready:. Called
+     * when a page opens ("I am on the ... page", "I should be on the ... page", {@code BasePage.open()}).
+     */
+    public static void awaitReady(PageModel page) {
+        if (page == null || page.ready().isEmpty()) {
+            return;
+        }
+        for (String v : page.ready().visible()) {
+            target(page, v).waitUntilVisible();
+        }
+        for (String g : page.ready().gone()) {
+            target(page, g).waitUntilInvisible();
+        }
     }
 
     /** Builds a SmartElement: the first locator is the primary, the rest are fallbacks. */
@@ -209,24 +269,9 @@ public final class ObjectRepository {
                 }
                 return PageModel.empty(pageName);
             }
-            PageModel page = PageFileReader.read(pageName, in, resource);
-            if (!page.ready().isEmpty() && WARNED.add(file + "#ready")) {
-                LOG.warn("{}: 'ready:' is read but not applied yet; the general page waits are used", resource);
-            }
-            return page;
+            return PageFileReader.read(pageName, in, resource);
         } catch (IOException e) {
             throw new IllegalStateException("Could not read " + resource, e);
-        }
-    }
-
-    /** frame: and waitFor: are part of the format but not applied by this version: say so once per element. */
-    private static void warnIfNotApplied(String file, ElementModel e) {
-        if (e.frame() != null && WARNED.add(file + "#" + e.name() + "#frame")) {
-            LOG.warn("pages/{}.yaml > {}: 'frame: {}' is read but not applied yet; switch to the frame in the test",
-                    file, e.name(), e.frame());
-        }
-        if (e.waitFor() != null && WARNED.add(file + "#" + e.name() + "#waitFor")) {
-            LOG.warn("pages/{}.yaml > {}: 'waitFor: {}' is read but not applied yet", file, e.name(), e.waitFor());
         }
     }
 }

@@ -69,31 +69,31 @@ public final class ScenarioContext {
         Definition def = definition(ref);
         // Locators may contain ${placeholders} (e.g. "the inbox row for ${requestNo}"); they are resolved now,
         // and the resolved text is part of the cache key so a changed variable gives a fresh element.
-        List<String> resolved = def.locators.stream().map(ValueResolver::resolve).toList();
+        List<String> resolved = def.locators().stream().map(ValueResolver::resolve).toList();
         String key = (page == null ? "" : page.name()) + "|" + ref + "|" + String.join("\u0001", resolved);
-        return elements.computeIfAbsent(key, k -> toSmartElement(def.name, resolved).definedIn(def.file, def.locators));
+        return elements.computeIfAbsent(key, k -> ObjectRepository.smartElement(def.entry(), resolved));
     }
 
-    private record Definition(String name, List<String> locators, String file) {
+    /** An element from a page file, or an inline locator (an entry without a page file or element). */
+    private record Definition(ObjectRepository.Entry entry) {
+        List<String> locators() {
+            return entry.locators();
+        }
     }
 
     private Definition definition(String ref) {
         var found = ObjectRepository.find(page, ref);
         if (found.isPresent()) {
-            return new Definition(found.get().name(), found.get().locators(), found.get().file());
+            return new Definition(found.get());
         }
         if (LocatorParser.isExplicitLocator(ref)) {
-            return new Definition(ref, List.of(ref), null);
+            return new Definition(new ObjectRepository.Entry(ref, List.of(ref)));
         }
         int sep = ref.indexOf(" > ");
         if (sep > 0) {
             throw ObjectRepository.unknown(ref.substring(sep + 3).trim(), ObjectRepository.page(ref.substring(0, sep)));
         }
         throw unknown(ref, page);
-    }
-
-    private static SmartElement toSmartElement(String name, List<String> locators) {
-        return ObjectRepository.toSmartElement(name, locators);
     }
 
     private static IllegalArgumentException unknown(String ref, PageModel p) {

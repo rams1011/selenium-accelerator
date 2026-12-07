@@ -3,7 +3,9 @@ package com.accelerator.core;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.accelerator.model.Kind;
 import io.qameta.allure.Allure;
+import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.Select;
 import org.slf4j.Logger;
@@ -105,25 +107,42 @@ public final class FormFiller {
     }
 
     /**
-     * Sets one value the way the element expects it: select, checkbox, radio, date-like input, file input or typing.
-     * Also used by the "I fill in the following:" step.
+     * Sets one value the way the element expects it. An element with a {@code kind:} in its page file is set by that
+     * kind: a dropdown picks the option (a {@code <select>}, or a custom list it opens), a checkbox is ticked or
+     * unticked, a radio is clicked for true, a file input uploads the path, a field is typed over (or set directly
+     * for date-like inputs). Without a kind the element itself decides: select, checkbox, radio, date-like input,
+     * file input or typing. Used by "I set ... to ...", "I fill in the following:" and {@code fillFrom}.
+     *
+     * @throws IllegalArgumentException for a kind that takes no value (a button, a link ...)
      */
     public static void set(SmartElement field, String value) {
+        Kind kind = field.kind();
+        if (kind != null && !kind.takesValue() && kind != Kind.OTHER) {
+            throw new IllegalArgumentException("'" + field.name() + "' is a " + kind.label() + " and takes no value"
+                    + (kind == Kind.BUTTON || kind == Kind.LINK || kind == Kind.TAB || kind == Kind.MENU
+                    ? ": use 'I click \"" + field.name() + "\"'" : ""));
+        }
+        if (kind == Kind.DROPDOWN && !field.element().getTagName().equalsIgnoreCase("select")) {
+            pickFromList(field, value);
+            return;
+        }
+        if (kind == Kind.FILE) {
+            field.uploadFile(Paths.get(value).toAbsolutePath().toString());
+            return;
+        }
+        if (kind == Kind.CHECKBOX || kind == Kind.RADIO) {
+            setTicked(field, kind, value);
+            return;
+        }
         WebElement raw = field.element();
         String tag = raw.getTagName().toLowerCase(Locale.ROOT);
         String type = Optional.ofNullable(raw.getDomAttribute("type")).orElse("").toLowerCase(Locale.ROOT);
         if (tag.equals("select")) {
             select(field, value);
         } else if (type.equals("checkbox")) {
-            if (bool(field, value)) {
-                field.check();
-            } else {
-                field.uncheck();
-            }
+            setTicked(field, Kind.CHECKBOX, value);
         } else if (type.equals("radio")) {
-            if (bool(field, value)) {
-                field.check();
-            }
+            setTicked(field, Kind.RADIO, value);
         } else if (type.equals("file")) {
             field.uploadFile(Paths.get(value).toAbsolutePath().toString());
         } else if (DIRECT_VALUE_TYPES.matcher(type).matches()) {
@@ -134,6 +153,27 @@ public final class FormFiller {
     }
 
     // ------------------------------------------------------------------ values
+
+    private static void setTicked(SmartElement field, Kind kind, String value) {
+        if (bool(field, value)) {
+            field.check();
+        } else if (kind == Kind.CHECKBOX) {
+            field.uncheck();
+        }
+    }
+
+    /**
+     * A dropdown that isn't a {@code <select>}: clicks it, then the option with that text in the list it opens
+     * (role=option, a list item or anything else showing exactly the text).
+     */
+    private static void pickFromList(SmartElement field, String wanted) {
+        String w = wanted.trim();
+        String literal = w.contains("'") ? "concat('" + w.replace("'", "', \"'\", '") + "')" : "'" + w + "'";
+        field.click();
+        field.alongside("option '" + w + "' of " + field.name(), By.xpath(
+                "(//*[@role='option' or self::li][normalize-space()=" + literal + "]"
+                        + " | //*[not(*)][normalize-space()=" + literal + "])[1]")).click();
+    }
 
     /**
      * Picks an option by its text, its value, its text in any case, then text containing the value; waits for

@@ -85,6 +85,15 @@ public class ActionSteps extends StepSupport {
     }
 
     /**
+     * Sets an element the way its kind says: a field is typed into, a dropdown picks the option, a checkbox is
+     * ticked for true and unticked for false, a radio is clicked for true, a file input uploads the path.
+     */
+    @When("I set {string} to {string}")
+    public void set(String element, String value) {
+        FormFiller.set(el(element), v(value));
+    }
+
+    /**
      * Fills several fields at once. Two columns: element name | value.
      * Selects pick the option with that text (waiting for options that load later), checkboxes are ticked or
      * unticked with true/false, date and time inputs are set directly, everything else is typed.

@@ -39,6 +39,7 @@ All `Then` checks retry until they pass or `timeout.explicit` (default 15 s) run
 | `When I enter "tomsmith" into "Username"` | Clears the field first. |
 | `When I enter the secret "${env:APP_PASSWORD}" into "Password"` | Value is masked in logs and the report. |
 | `When I append "..." to "..."` / `When I clear "..."` | |
+| `When I set "Country" to "India"` | Sets a value by the element's `kind`: a field is typed into, a dropdown picks the option (native or custom), a checkbox takes `true`/`false`, a radio is clicked for `true`, a file input uploads the path. A button or link is an error that suggests `I click`. |
 | `When I fill in the following:` + two-column table | Types into text fields, selects in `<select>`, ticks checkboxes and radios with `true`/`false`. |
 | `When I press "Enter"` / `When I press "Tab" in "Search"` | Key names: Enter, Tab, Escape, Arrow_Down, Page_Up, ... |
 | `When I select "Option 2" from "Dropdown"` | Native `<select>`, or a custom dropdown (clicks it open, then clicks the option text). |

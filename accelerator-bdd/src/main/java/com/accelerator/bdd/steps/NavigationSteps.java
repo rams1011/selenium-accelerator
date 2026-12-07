@@ -6,6 +6,7 @@ import com.accelerator.model.UrlPattern;
 import com.accelerator.config.ConfigManager;
 import com.accelerator.core.Verify;
 import com.accelerator.core.Waits;
+import com.accelerator.repository.ObjectRepository;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -35,6 +36,7 @@ public class NavigationSteps extends StepSupport {
         }
         driver().get(absolute(url));
         Waits.pageReady();
+        ObjectRepository.awaitReady(page);
     }
 
     @Given("I open the url {string}")
@@ -56,6 +58,7 @@ public class NavigationSteps extends StepSupport {
             Verify.contains("Current URL", () -> driver().getCurrentUrl(), path);
         }
         Waits.pageReady();
+        ObjectRepository.awaitReady(ctx().page());
     }
 
     /** Switches the element lookup to another page without any check (e.g. a modal described in its own YAML). */

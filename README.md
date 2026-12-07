@@ -154,10 +154,24 @@ elements:
     rules: {required: true, maxLength: 50, pattern: "^.+@.+$"}
     data: email                               # the test data column that fills it
   Card number: {kind: field, frame: payment, locators: name=cardnumber}
+  Save button: {kind: button, locators: text=Save, waitFor: api POST /api/orders}
 ```
 
 - Files without `schemaVersion` are read as version 1 (url and elements only), which is a subset of version 2. `.\generate-page.ps1 migrate` adds the line to every file.
-- `extends` works now. `kind`, `rules` and `data` are read and checked; the data generator and the generic steps that use them come in later phases. `frame`, `ready` and `waitFor` are read and checked, and a run logs a warning that they are not applied yet.
+- `extends` works now. `rules` and `data` are read and checked; the data generator that uses them comes in a later phase.
+- **Frames.** An element with `frame:` is found inside that iframe: steps, page objects and `fillFrom` switch into the frame for each action and back to the page afterwards, so nothing in a test mentions frames.
+- **Ready.** `I am on the "..." page`, `I should be on the "..." page`, `page.open()` and `whenLoaded()` wait, after the general page waits, until every `ready.visible` entry is visible and every `ready.gone` entry is gone.
+- **waitFor.** After each action on the element (click, typing, selecting, ...) the run waits for what `waitFor:` says, and fails naming the element and the wait if it doesn't happen within `timeout.explicit`:
+
+  | `waitFor:` | waits until |
+  |---|---|
+  | `api /api/orders` / `api POST /api/orders` | a request whose url contains the text (and with that method) started by the action has finished |
+  | `visible Saved message` (or just `Saved message`) | the element (a name on the page, or a locator) is visible |
+  | `gone css=.spinner` | the element is gone |
+  | `url /orders/{id}` | the browser is on the url (a pattern takes any value at `{id}`) |
+
+  In a flow mapping (`{kind: ..., waitFor: ...}`) quote a value with braces: `waitFor: "url /orders/{id}"`.
+- **Kind.** `I set "..." to "..."` (and `I fill in the following:`, `fillFrom`) set a value the way the element's `kind` says: a field is typed into, a `dropdown` picks the option (a `<select>`, or a custom list that opens on a click), a `checkbox` is ticked for `true` and unticked for `false`, a `radio` is clicked for `true`, a `file` input uploads the path. A kind that takes no value (button, link, ...) is an error that suggests `I click`. Elements without a kind are set by what the page shows them to be.
 - Every locator form compiles to plain CSS or XPath (`role=` too), so a locator finds the same elements in every browser engine. In logs and reports a locator prints as written in the page file (`id=username`).
 - Mistakes are errors, not silent: an unknown key, kind or rule, a frame that isn't declared, a `ready` entry that is neither an element nor a locator, a locator that doesn't compile.
 - A url pattern stands for every record's page. `Given I am on the "Order" page` fills `{id}` from a variable stored earlier (`I store the text of "Order number" as "id"`), and `page.open()` does the same in page objects, which codegen also gives an `open(String id)`. `Then I should be on the "Order" page` accepts any value where `{id}` is.
@@ -195,7 +209,7 @@ Login button        button      good     text=Login  (+2)
 - **Every locator is checked twice**: in the browser, and again through the same parser the steps use. A locator only goes in the file if it matches exactly one element.
 - **Message areas** (flash, toast, error, result, `role=alert`, `aria-live`) are captured even while hidden or empty, because they fill in after an action and are what tests assert on.
 - **Field rules** the page declares are written with the field: `required`, `minlength`/`maxlength`, `pattern`, `min`/`max`, a dropdown's options (not its "Choose ..." prompt) and `readonly`. Such a field is written in the long form (`kind:`, `locators:`, `rules:`); fields without rules keep the short form. Test data generation and rule checks build on them in later phases.
-- **Iframes** are scanned too (one level deep, visible frames big enough to hold a form). The page file gets a `frames:` section and each element in a frame a `frame:` entry. `--merge` adds frames the file doesn't have yet. Steps don't switch into frames yet (a later phase); until then a run warns about these elements.
+- **Iframes** are scanned too (one level deep, visible frames big enough to hold a form). The page file gets a `frames:` section and each element in a frame a `frame:` entry. `--merge` adds frames the file doesn't have yet. Steps and page objects switch into the frame by themselves (see the page file format above).
 - **Web components**: elements inside open shadow roots get `shadow=<host> >> <host> >> <element>` locators, every part a CSS selector unique inside its own root.
 - **Record pages** are written as url patterns: `/orders/17` becomes `url: /orders/{id}`.
 
