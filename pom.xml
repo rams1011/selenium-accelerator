@@ -35,7 +35,7 @@
         <allure.version>2.29.0</allure.version>
         <aspectj.version>1.9.27</aspectj.version>
         <jackson.version>2.23.0</jackson.version>
-        <cucumber.version>7.20.1</cucumber.version>
+        <cucumber.version>7.34.9</cucumber.version>
         <poi.version>5.2.5</poi.version>
         <!-- Overridable from CLI: mvn test -Dsuite=testng.xml -->
         <suite>testng.xml</suite>
