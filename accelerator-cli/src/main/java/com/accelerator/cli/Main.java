@@ -1,7 +1,9 @@
 package com.accelerator.cli;
 
 import com.accelerator.generator.PageGenerator;
+import com.accelerator.data.FormData;
 import com.accelerator.model.PageFileMigrator;
+import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 
 import java.io.IOException;
@@ -37,6 +39,7 @@ public final class Main {
         COMMANDS.put("record", "Record what you do in the browser as a feature (--url, --name)");
         COMMANDS.put("validate", "Check the page files [dir]; exit code 1 on errors");
         COMMANDS.put("migrate", "Bring page files [dir] to format version " + PageModel.CURRENT_VERSION);
+        COMMANDS.put("data", "Test data from the page files' rules: testdata/<page>.csv with a valid row and one per rule (--page, --out, --force)");
         COMMANDS.put("heal", "Apply target/healing-report.json to the page files");
         COMMANDS.put("codegen", "Page objects (and --feature files) from page files: codegen <dir> --package com.acme.pages");
         COMMANDS.put("version", "Print the accelerator version");
@@ -70,6 +73,7 @@ public final class Main {
                 case "validate" -> PageGenerator.execute(with("--validate", rest));
                 case "codegen" -> PageGenerator.execute(with("--code", rest));
                 case "migrate" -> migrate(rest, out);
+                case "data" -> data(rest, out, err);
                 case "version" -> {
                     out.println("accelerator " + version());
                     yield 0;
@@ -83,7 +87,7 @@ public final class Main {
                     yield 2;
                 }
             };
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
             err.println("ERROR: " + e.getMessage());
             return 1;
         }
@@ -112,6 +116,103 @@ public final class Main {
         return 0;
     }
 
+    /**
+     * {@code data [pages dir] [--page Name] [--out dir] [--force]}: writes testdata/&lt;page&gt;.csv for each page with
+     * fields. An existing file is kept unless --force (it may have been edited).
+     */
+    static int data(String[] args, PrintStream out, PrintStream err) throws IOException {
+        Path dir = Path.of("src", "test", "resources", "pages");
+        Path outDir = null;
+        String only = null;
+        boolean force = false;
+        for (int i = 0; i < args.length; i++) {
+            switch (args[i]) {
+                case "--page" -> only = value(args, ++i, "--page");
+                case "--out" -> outDir = Path.of(value(args, ++i, "--out"));
+                case "--force" -> force = true;
+                case "--help" -> {
+                    out.println("accelerator data [pages dir] [--page <name>] [--out <dir>] [--force]\n"
+                            + "  Writes <out>/<page>.csv (default out: testdata next to the pages folder): a 'valid' row,\n"
+                            + "  then one row per rule that breaks only that rule. Existing files are kept without --force.");
+                    return 0;
+                }
+                default -> {
+                    if (args[i].startsWith("-")) {
+                        err.println("Unknown option " + args[i] + " for data; see 'data --help'");
+                        return 2;
+                    }
+                    dir = Path.of(args[i]);
+                }
+            }
+        }
+        if (!Files.isDirectory(dir)) {
+            throw new IOException("No pages folder " + dir.toAbsolutePath());
+        }
+        if (outDir == null) {
+            Path parent = dir.toAbsolutePath().getParent();
+            outDir = parent == null ? Path.of("testdata") : parent.resolve("testdata");
+        }
+        List<Path> files;
+        try (var stream = Files.list(dir)) {
+            files = stream.filter(f -> f.toString().endsWith(".yaml") || f.toString().endsWith(".yml")).sorted().toList();
+        }
+        int written = 0;
+        boolean found = false;
+        for (Path file : files) {
+            String base = file.getFileName().toString().replaceFirst("\\.ya?ml$", "");
+            if (base.equals(com.accelerator.repository.ObjectRepository.COMMON)) {
+                continue;
+            }
+            PageModel page = PageFileReader.read(title(base), Files.readString(file), file.toString());
+            if (only != null && !only.equalsIgnoreCase(page.name()) && !only.equalsIgnoreCase(base)) {
+                continue;
+            }
+            found = true;
+            FormData.Result data = FormData.rows(page);
+            if (data.fields().isEmpty()) {
+                if (only != null) {
+                    out.println("  " + file.getFileName() + ": no fields (elements with a value kind, or with rules:)");
+                }
+                continue;
+            }
+            Path target = outDir.resolve(base + ".csv");
+            if (Files.exists(target) && !force) {
+                out.println("  " + target + " exists, kept (--force to write it again)");
+                continue;
+            }
+            Files.createDirectories(outDir);
+            Files.writeString(target, data.csv("Made from pages/" + file.getFileName() + " by 'accelerator data' on "
+                    + java.time.LocalDate.now() + ". Edit freely: it is not written again without --force."));
+            written++;
+            out.printf("  %s: %d field(s), %d row(s)%n", target, data.fields().size(), data.rows().size());
+            data.notes().forEach(n -> out.println("    note: " + n));
+        }
+        if (only != null && !found) {
+            err.println("No page '" + only + "' in " + dir.toAbsolutePath());
+            return 1;
+        }
+        out.printf("%d test data file(s) written to %s%n", written, outDir.toAbsolutePath());
+        return 0;
+    }
+
+    private static String value(String[] args, int i, String option) {
+        if (i >= args.length) {
+            throw new IllegalArgumentException(option + " needs a value");
+        }
+        return args[i];
+    }
+
+    /** "sign-up" -> "Sign Up". */
+    private static String title(String base) {
+        StringBuilder sb = new StringBuilder();
+        for (String w : base.split("[-_ ]+")) {
+            if (!w.isEmpty()) {
+                sb.append(sb.isEmpty() ? "" : " ").append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+            }
+        }
+        return sb.toString();
+    }
+
     static String version() {
         String v = Main.class.getPackage().getImplementationVersion();
         return v == null ? "(development build)" : v;
@@ -134,6 +235,7 @@ public final class Main {
                   accelerator crawl --url / --max-pages 20 -Denv=qa
                   accelerator watch --url / --scope main
                   accelerator validate src/test/resources/pages
+                  accelerator data --page Checkout
                 """);
         return sb.toString();
     }

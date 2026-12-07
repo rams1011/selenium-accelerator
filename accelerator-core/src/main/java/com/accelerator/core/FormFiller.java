@@ -77,7 +77,18 @@ public final class FormFiller {
      * @throws IllegalArgumentException if no column matches any element (usually the wrong page)
      */
     public static Result fill(Object data, Collection<String> elementNames, Function<String, SmartElement> lookup) {
-        Map<String, String> index = index(elementNames);
+        return fill(data, elementNames, Map.of(), lookup);
+    }
+
+    /**
+     * As {@link #fill(Object, Collection, Function)}, where {@code columns} also names elements by their test data
+     * column (an element's {@code data:} in the page file): column -> element name. These matches come first.
+     */
+    public static Result fill(Object data, Collection<String> elementNames, Map<String, String> columns,
+                              Function<String, SmartElement> lookup) {
+        Map<String, String> index = new LinkedHashMap<>();
+        columns.forEach((column, element) -> index.putIfAbsent(normalize(column), element));
+        index(elementNames).forEach(index::putIfAbsent);
         Map<String, String> plan = new LinkedHashMap<>();   // element -> value, in data order
         List<String> ignored = new ArrayList<>();
         boolean[] anyMatch = {false};

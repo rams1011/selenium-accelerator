@@ -1,0 +1,15 @@
+# Made from pages/local-signup.yaml by 'accelerator data' on 2026-12-06. Edit freely: it is not written again without --force.
+key,expect,rule,contact_email,Username,Zip,Age,Start date,Country,Nickname,Terms
+valid,valid,,virgil.johns.2612062000-sufz.1@example.com,devin.kshler,090309,58,2026-07-02,India,cdvgeotc,true
+contact_email empty,invalid,contact_email: required,,devin.kshler,090309,58,2026-07-02,India,cdvgeotc,true
+Username empty,invalid,Username: required,virgil.johns.2612062000-sufz.1@example.com,,090309,58,2026-07-02,India,cdvgeotc,true
+Username too short,invalid,Username: minLength 3,virgil.johns.2612062000-sufz.1@example.com,de,090309,58,2026-07-02,India,cdvgeotc,true
+Username too long,invalid,Username: maxLength 12,virgil.johns.2612062000-sufz.1@example.com,devin.kshlerd,090309,58,2026-07-02,India,cdvgeotc,true
+Zip wrong format,invalid,Zip: pattern [0-9]{6},virgil.johns.2612062000-sufz.1@example.com,devin.kshler,x,58,2026-07-02,India,cdvgeotc,true
+Age below min,invalid,Age: min 18,virgil.johns.2612062000-sufz.1@example.com,devin.kshler,090309,17,2026-07-02,India,cdvgeotc,true
+Age above max,invalid,Age: max 99,virgil.johns.2612062000-sufz.1@example.com,devin.kshler,090309,100,2026-07-02,India,cdvgeotc,true
+Start date before min,invalid,Start date: min 2026-01-01,virgil.johns.2612062000-sufz.1@example.com,devin.kshler,090309,58,2025-12-31,India,cdvgeotc,true
+Start date after max,invalid,Start date: max 2026-12-31,virgil.johns.2612062000-sufz.1@example.com,devin.kshler,090309,58,2027-01-01,India,cdvgeotc,true
+Country empty,invalid,Country: required,virgil.johns.2612062000-sufz.1@example.com,devin.kshler,090309,58,2026-07-02,,cdvgeotc,true
+Nickname wrong format,invalid,Nickname: pattern [a-z]+,virgil.johns.2612062000-sufz.1@example.com,devin.kshler,090309,58,2026-07-02,India,-,true
+Terms not ticked,invalid,Terms: required,virgil.johns.2612062000-sufz.1@example.com,devin.kshler,090309,58,2026-07-02,India,cdvgeotc,false

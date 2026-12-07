@@ -4,7 +4,11 @@ import com.accelerator.bdd.context.ScenarioContext;
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.core.FormFiller;
 import com.accelerator.data.DataSource;
+import com.accelerator.core.FormRules;
+import com.accelerator.data.FormData;
+import com.accelerator.model.PageModel;
 import io.cucumber.java.en.Given;
+import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 
 import java.util.LinkedHashSet;
@@ -54,7 +58,42 @@ public class DataSteps extends StepSupport {
             throw new IllegalStateException("No page is set: start with 'Given I am on the \"<page>\" page'");
         }
         Set<String> names = ObjectRepository.knownNames(ctx.page());
-        FormFiller.fill(row, names, this::el);
+        FormFiller.fill(row, names, ObjectRepository.dataColumns(ctx.page()), this::el);
+    }
+
+    /**
+     * Fills every field of the current page with a valid value made from its page file's {@code rules:}
+     * (see {@link FormData}); the values are also stored as variables named like the elements.
+     */
+    @When("I fill in the form with valid data")
+    public void fillValid() {
+        PageModel page = currentPage();
+        FormData.Result data = FormData.rows(page);
+        Map<String, String> values = data.valid().byElement(data.fields());
+        values.forEach((element, value) -> ctx().put(element, value));
+        FormFiller.fill(values, ObjectRepository.knownNames(page), this::el);
+    }
+
+    /**
+     * Each value that breaks one of the page file's rules (empty required field, too short, too long, wrong format,
+     * below min, above max) must leave its field invalid, and the valid values must be accepted. The form is not
+     * submitted; the fields end with valid values.
+     */
+    @Then("the form should enforce its rules")
+    public void formEnforcesRules() {
+        FormRules.assertEnforced(currentPage(), null, this::el);
+    }
+
+    @Then("{string} should enforce its rules")
+    public void fieldEnforcesRules(String element) {
+        FormRules.assertEnforced(currentPage(), v(element), this::el);
+    }
+
+    private PageModel currentPage() {
+        if (ctx().page() == null) {
+            throw new IllegalStateException("No page is set: start with 'Given I am on the \"<page>\" page'");
+        }
+        return ctx().page();
     }
 
     private void store(Map<String, Object> row, String prefix) {

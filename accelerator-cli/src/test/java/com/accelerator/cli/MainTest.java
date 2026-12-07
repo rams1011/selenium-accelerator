@@ -50,4 +50,39 @@ public class MainTest {
         Files.writeString(dir.resolve("broken.yaml"), "schemaVersion: 2\nelements:\n  A: ccs=#a\n");
         Assert.assertEquals(run("validate", dir.toString()).code(), 1);
     }
+
+    @Test
+    public void dataWritesACsvPerPageWithFields() throws Exception {
+        Path root = Files.createTempDirectory("project");
+        Path pages = Files.createDirectories(root.resolve("pages"));
+        Files.writeString(pages.resolve("sign-up.yaml"), """
+                schemaVersion: 2
+                elements:
+                  Zip: {kind: field, locators: [id=zip], rules: {required: true, pattern: "[0-9]{6}"}}
+                  Save: {kind: button, locators: [id=save]}
+                """);
+        Files.writeString(pages.resolve("home.yaml"), "schemaVersion: 2\nelements:\n  Logo: id=logo\n");
+
+        Run r = run("data", pages.toString());
+        Assert.assertEquals(r.code(), 0, r.err());
+        Path csv = root.resolve("testdata").resolve("sign-up.csv");
+        java.util.List<String> lines = Files.readAllLines(csv);
+        Assert.assertTrue(lines.get(0).startsWith("# Made from pages/sign-up.yaml"), lines.get(0));
+        Assert.assertEquals(lines.get(1), "key,expect,rule,Zip");
+        Assert.assertTrue(lines.get(2).matches("valid,valid,,[0-9]{6}"), lines.get(2));
+        Assert.assertEquals(lines.subList(3, 5), java.util.List.of("Zip empty,invalid,Zip: required,",
+                "Zip wrong format,invalid,Zip: pattern [0-9]{6},x"));
+        Assert.assertFalse(Files.exists(root.resolve("testdata").resolve("home.csv")), "a page without fields gets no file");
+
+        Files.writeString(csv, "edited\n");
+        Run again = run("data", pages.toString());
+        Assert.assertTrue(again.out().contains("exists, kept"), again.out());
+        Assert.assertEquals(Files.readString(csv), "edited\n");
+        Assert.assertEquals(run("data", pages.toString(), "--page", "Sign Up", "--force").code(), 0);
+        Assert.assertNotEquals(Files.readString(csv), "edited\n");
+
+        Run missing = run("data", pages.toString(), "--page", "Nope");
+        Assert.assertEquals(missing.code(), 1);
+        Assert.assertTrue(missing.err().contains("No page 'Nope'"), missing.err());
+    }
 }

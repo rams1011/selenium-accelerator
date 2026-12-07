@@ -93,7 +93,10 @@ public final class Recorder {
     }
 
     /** What was written. */
-    public record Result(Path feature, List<String> pages, List<String> newElements, String text) {
+    /**
+     * @param data the values that were typed, selected and ticked, as a CSV with the row "recorded"; null if none
+     */
+    public record Result(Path feature, List<String> pages, List<String> newElements, String text, Path data) {
     }
 
     /**
@@ -102,7 +105,17 @@ public final class Recorder {
      * @param scenario the scenario (and feature file) name, e.g. "Raise a request"
      */
     public Result finish(String scenario, Path pagesDir, Path featuresDir) throws IOException {
+        Path parent = pagesDir.toAbsolutePath().getParent();
+        return finish(scenario, pagesDir, featuresDir, parent == null ? Path.of("testdata") : parent.resolve("testdata"));
+    }
+
+    /**
+     * As {@link #finish(String, Path, Path)}, writing the values entered to {@code testdataDir/<scenario>.csv}
+     * (one row, "recorded", a column per element), ready for "I fill in the form with the test data".
+     */
+    public Result finish(String scenario, Path pagesDir, Path featuresDir, Path testdataDir) throws IOException {
         poll();
+        Map<String, String> values = new java.util.LinkedHashMap<>();
         Map<String, PageFile> byPath = pageFiles(pagesDir);
         List<String> steps = new ArrayList<>();
         List<String> pagesUsed = new ArrayList<>();
@@ -131,6 +144,14 @@ public final class Recorder {
                 }
             }
             String element = page.nameFor(e, added);
+            switch (e.action()) {
+                case "type", "select" -> values.put(element, e.value() == null ? "" : e.value());
+                case "check" -> values.put(element, "true");
+                case "uncheck" -> values.put(element, "false");
+                default -> {
+                    // clicks, secrets (never written) and uploads carry no value to keep
+                }
+            }
             steps.add(switch (e.action()) {
                 case "type" -> "When I enter \"" + q(e.value()) + "\" into \"" + element + "\"";
                 case "secret" -> "When I enter the secret \"${secret:recorded.password}\" into \"" + element + "\"";
@@ -150,6 +171,19 @@ public final class Recorder {
         if (steps.stream().anyMatch(s -> s.contains("${secret:recorded.password}"))) {
             f.append("  # The password is not recorded: set the secret recorded.password (e.g. UI_RECORDED_PASSWORD), or change the step.\n");
         }
+        Path data = null;
+        if (!values.isEmpty()) {
+            data = testdataDir.resolve(ObjectRepository.fileName(scenario) + ".csv");
+            List<String> header = new ArrayList<>(List.of("key"));
+            header.addAll(values.keySet());
+            List<String> row = new ArrayList<>(List.of("recorded"));
+            row.addAll(values.values());
+            Files.createDirectories(testdataDir);
+            Files.writeString(data, "# Recorded on " + LocalDate.now() + " with the feature " + ObjectRepository.fileName(scenario)
+                    + ".feature. Add rows for other cases.\n" + csv(header) + csv(row), StandardCharsets.UTF_8);
+            f.append("  # The values entered are also in testdata/").append(data.getFileName())
+                    .append(" (row \"recorded\"), for 'I fill in the form with the test data'.\n");
+        }
         f.append("\n  Scenario: ").append(scenario).append("\n");
         String previous = "";
         for (String s : steps) {
@@ -162,7 +196,7 @@ public final class Recorder {
         Path feature = featuresDir.resolve(ObjectRepository.fileName(scenario) + ".feature");
         Files.createDirectories(featuresDir);
         Files.writeString(feature, f.toString(), StandardCharsets.UTF_8);
-        return new Result(feature, pagesUsed, added, f.toString());
+        return new Result(feature, pagesUsed, added, f.toString(), data);
     }
 
     // ------------------------------------------------------------------ page files
@@ -306,6 +340,9 @@ public final class Recorder {
             System.out.println();
             System.out.println(r.text());
             System.out.println("Written: " + r.feature().toAbsolutePath());
+            if (r.data() != null) {
+                System.out.println("Values:  " + r.data().toAbsolutePath());
+            }
             System.out.println("New elements: " + (r.newElements().isEmpty() ? "none" : String.join(", ", r.newElements())));
             return 0;
         } finally {
@@ -317,6 +354,11 @@ public final class Recorder {
 
     private static boolean sameElement(Event a, Event b) {
         return a.locators().equals(b.locators()) && a.path().equals(b.path());
+    }
+
+    private static String csv(List<String> cells) {
+        return String.join(",", cells.stream().map(c -> c.contains(",") || c.contains("\"") || c.contains("\n")
+                || c.startsWith("#") ? "\"" + c.replace("\"", "\"\"") + "\"" : c).toList()) + "\n";
     }
 
     private static String q(String s) {

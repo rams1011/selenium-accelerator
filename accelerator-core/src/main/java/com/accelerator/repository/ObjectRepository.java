@@ -14,6 +14,7 @@ import org.openqa.selenium.By;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -122,6 +123,24 @@ public final class ObjectRepository {
         }
         names.addAll(common().elementNames());
         return names;
+    }
+
+    /**
+     * Test data columns named by elements' {@code data:} (column -> element name), for the page, the pages it
+     * extends and common.yaml; the page's own win.
+     */
+    public static Map<String, String> dataColumns(PageModel page) {
+        Map<String, String> out = new LinkedHashMap<>();
+        List<PageModel> pages = new ArrayList<>(page == null ? List.of() : chain(page));
+        pages.add(common());
+        for (PageModel p : pages) {
+            p.elements().forEach((name, e) -> {
+                if (e.data() != null) {
+                    out.putIfAbsent(e.data(), name);
+                }
+            });
+        }
+        return out;
     }
 
     /**

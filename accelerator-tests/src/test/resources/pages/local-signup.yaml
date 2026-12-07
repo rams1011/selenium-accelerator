@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../../../../schemas/page.schema.json
+# Local test site: a form whose rules make test data. Nickname's pattern is in this file but not in the page,
+# so the rules check finds that the form doesn't enforce it.
+schemaVersion: 2
+url: /signup.html
+elements:
+  Email: {kind: field, locators: [id=email], rules: {required: true}, data: contact_email}
+  Username: {kind: field, locators: [id=username], rules: {required: true, minLength: 3, maxLength: 12}}
+  Zip: {kind: field, locators: [id=zip], rules: {pattern: "[0-9]{6}"}}
+  Age: {kind: field, locators: [id=age], rules: {min: "18", max: "99"}}
+  Start date: {kind: field, locators: [id=start], rules: {min: "2026-01-01", max: "2026-12-31"}}
+  Country: {kind: dropdown, locators: [id=country], rules: {required: true, options: [India, Japan]}}
+  Nickname: {kind: field, locators: [id=nickname], rules: {pattern: "[a-z]+"}}
+  Terms: {kind: checkbox, locators: [id=terms], rules: {required: true}}
+  Sign up button: {kind: button, locators: [id=sign-up]}
+  Result: id=result

@@ -30,6 +30,7 @@
             <class name="com.example.local.GeneratorDiscoveryTest"/>
             <class name="com.example.local.RecorderTest"/>
             <class name="com.example.local.RuntimeTest"/>
+            <class name="com.example.local.FormDataBrowserTest"/>
             <class name="com.example.tests.FormFillerTest"/>
         </classes>
     </test>

@@ -101,7 +101,11 @@ Use a stored value later with `${orderId}`.
 | `Given I use the test data "wrong-user" from "testdata/logins.csv"` | Finds the row whose first column is `wrong-user`, and stores every column as a variable: `${username}`, `${password}`, ... |
 | `Given I use the test data "flight" from "testdata/bookings.xlsx#Desk" as "flight"` | Same, stored as `${flight.vendor}`, ...; `#Desk` picks an Excel sheet. |
 
-CSV, Excel, JSON and YAML files work (see the README's *Data-driven tests* section). In a Scenario Outline, list only the row keys in `Examples` and keep the values in the file.
+| `When I fill in the form with the test data "domestic" from "testdata/requests.yaml"` | Fills every field of the current page whose element matches a column, by name or by the element's `data:`; empty cells are skipped. The columns are also stored as variables. |
+| `When I fill in the form with valid data` | Values made from the page file's `rules:` (see the README's *Test data from page rules*); stored as variables named like the elements. |
+| `Then the form should enforce its rules` / `Then "Zip" should enforce its rules` | Each value that breaks a rule must leave its field invalid; the valid values must be accepted. The form is not sent. |
+
+CSV, Excel, JSON and YAML files work (see the README's *Data-driven tests* section). `.\generate-page.ps1 data` writes `testdata/<page>.csv` from the page files' rules. In a Scenario Outline, list only the row keys in `Examples` and keep the values in the file.
 
 ## Placeholders
 

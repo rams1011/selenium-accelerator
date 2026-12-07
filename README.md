@@ -158,7 +158,7 @@ elements:
 ```
 
 - Files without `schemaVersion` are read as version 1 (url and elements only), which is a subset of version 2. `.\generate-page.ps1 migrate` adds the line to every file.
-- `extends` works now. `rules` and `data` are read and checked; the data generator that uses them comes in a later phase.
+- `extends` works. `rules` and `data` make test data and rule checks (see *Test data from page rules*).
 - **Frames.** An element with `frame:` is found inside that iframe: steps, page objects and `fillFrom` switch into the frame for each action and back to the page afterwards, so nothing in a test mentions frames.
 - **Ready.** `I am on the "..." page`, `I should be on the "..." page`, `page.open()` and `whenLoaded()` wait, after the general page waits, until every `ready.visible` entry is visible and every `ready.gone` entry is gone.
 - **waitFor.** After each action on the element (click, typing, selecting, ...) the run waits for what `waitFor:` says, and fails naming the element and the wait if it doesn't happen within `timeout.explicit`:
@@ -208,7 +208,7 @@ Login button        button      good     text=Login  (+2)
 - **Each element gets up to 3 locators**, each with a different strategy, so the self-healing fallbacks don't all break from one UI change.
 - **Every locator is checked twice**: in the browser, and again through the same parser the steps use. A locator only goes in the file if it matches exactly one element.
 - **Message areas** (flash, toast, error, result, `role=alert`, `aria-live`) are captured even while hidden or empty, because they fill in after an action and are what tests assert on.
-- **Field rules** the page declares are written with the field: `required`, `minlength`/`maxlength`, `pattern`, `min`/`max`, a dropdown's options (not its "Choose ..." prompt) and `readonly`. Such a field is written in the long form (`kind:`, `locators:`, `rules:`); fields without rules keep the short form. Test data generation and rule checks build on them in later phases.
+- **Field rules** the page declares are written with the field: `required`, `minlength`/`maxlength`, `pattern`, `min`/`max`, a dropdown's options (not its "Choose ..." prompt) and `readonly`. Such a field is written in the long form (`kind:`, `locators:`, `rules:`); fields without rules keep the short form. `accelerator data` makes test data from them, and `should enforce its rules` checks them (see *Test data from page rules*).
 - **Iframes** are scanned too (one level deep, visible frames big enough to hold a form). The page file gets a `frames:` section and each element in a frame a `frame:` entry. `--merge` adds frames the file doesn't have yet. Steps and page objects switch into the frame by themselves (see the page file format above).
 - **Web components**: elements inside open shadow roots get `shadow=<host> >> <host> >> <element>` locators, every part a CSS selector unique inside its own root.
 - **Record pages** are written as url patterns: `/orders/17` becomes `url: /orders/{id}`.
@@ -242,6 +242,7 @@ Rename elements freely after generating. Steps only use the names.
 | `record --url /login --name "Sign in"` | Records a feature |
 | `validate [dir]` | Checks the page files; exit code 1 on errors |
 | `migrate [dir]` | Brings page files to format version 2 |
+| `data [dir] [--page Checkout]` | Test data from the page files' `rules:`: `testdata/<page>.csv` with a valid row and one row per rule (see *Test data from page rules*); an existing file is kept without `--force` |
 | `heal` | Applies `target/healing-report.json` to the page files |
 | `codegen <dir> --package com.acme.pages` | Page objects (and `--feature` files) from page files |
 
@@ -353,6 +354,32 @@ Scenario Outline: Invalid login: <case>
 ```
 
 With `... from "testdata/bookings.csv" as "flight"`, the columns are stored as `${flight.vendor}`, `${flight.totalCost}` and so on. Use this when a scenario loads several rows.
+
+### Test data from page rules
+
+A page file's `rules:` (written by the scanner from what each field declares, or by hand) are enough to make test data. `.\generate-page.ps1 data` writes `src/test/resources/testdata/<page>.csv` for each page with fields:
+
+```
+key,expect,rule,email,Username,Zip,Terms
+valid,valid,,ann.lee.2612061958-ofuv.1@example.com,ann.lee,655198,true
+email empty,invalid,email: required,,ann.lee,655198,true
+Username too short,invalid,Username: minLength 3,ann.lee.2612061958-ofuv.1@example.com,an,655198,true
+Zip wrong format,invalid,Zip: pattern [0-9]{6},ann.lee.2612061958-ofuv.1@example.com,ann.lee,x,true
+Terms not ticked,invalid,Terms: required,ann.lee.2612061958-ofuv.1@example.com,ann.lee,655198,false
+```
+
+- **Fields** are the page's own elements whose `kind` takes a value (field, dropdown, checkbox, radio), and elements with `rules:` but no kind. Read-only fields and file inputs are left out.
+- **Columns** are named by an element's `data:`, or its name. Filling a form from a row matches a column to an element by either.
+- **The valid row** guesses each value from the name (an e-mail address for "Email") and makes it fit `required`, `minLength`, `maxLength`, `pattern`, `min`/`max` (numbers and dates) and `options`. A pattern it can't fill is left empty with a note.
+- **Each other row** breaks one rule of one field and keeps the rest valid: empty (required), too short, too long, wrong format, below min, above max, not ticked.
+- **Edit the file freely**: `data` doesn't write it again unless `--force`. `record` also writes the values it saw to `testdata/<scenario>.csv`, row `recorded`.
+
+Use the rows like any test data (`I fill in the form with the test data "Zip wrong format" from "testdata/sign-up.csv"`, or `fillFrom(row)` in a data provider). Two more uses need no file:
+
+| Cucumber | Page object | Does |
+|---|---|---|
+| `When I fill in the form with valid data` | `page.fillWithValidData()` | Fills every field with the valid row's values (stored as variables named like the elements) |
+| `Then the form should enforce its rules` / `Then "Zip" should enforce its rules` | `page.assertRulesEnforced()` | Puts each breaking value into its field and expects the field to be invalid (the browser's validation, or `aria-invalid="true"`); a `maxLength` field may also cut the text. The valid values must be accepted. The form is not sent; it ends with valid values. Fails listing every rule not enforced, e.g. `'Nickname' accepts '-' (Nickname: pattern [a-z]+)` |
 
 **File details**
 - **CSV**: the first line is the header. Quoted fields may hold commas, and blank lines and lines starting with `#` are skipped.

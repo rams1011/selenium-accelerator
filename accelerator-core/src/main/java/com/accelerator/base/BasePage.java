@@ -84,9 +84,42 @@ public abstract class BasePage {
             throw new IllegalStateException(getClass().getSimpleName()
                     + " has no page file: override pageFile() to fill elements from pages/<name>.yaml");
         }
-        Set<String> names = ObjectRepository.knownNames(ObjectRepository.page(file));
-        FormFiller.fill(data, names, name -> element(name));
+        com.accelerator.model.PageModel page = ObjectRepository.page(file);
+        FormFiller.fill(data, ObjectRepository.knownNames(page), ObjectRepository.dataColumns(page), name -> element(name));
         return (T) this;
+    }
+
+    /**
+     * Fills every field with a valid value made from the page file's {@code rules:} ({@link com.accelerator.data.FormData}),
+     * e.g. to get past a form that isn't what the test is about.
+     */
+    @SuppressWarnings("unchecked")
+    public <T extends BasePage> T fillWithValidData() {
+        com.accelerator.model.PageModel page = ObjectRepository.page(requirePageFile("fill it with valid data"));
+        var data = com.accelerator.data.FormData.rows(page);
+        FormFiller.fill(data.valid().byElement(data.fields()), ObjectRepository.knownNames(page), name -> element(name));
+        return (T) this;
+    }
+
+    /**
+     * Checks that the form enforces its page file's {@code rules:}: each value that breaks a rule must leave its field
+     * invalid, and the valid values must be accepted ({@link com.accelerator.core.FormRules}). Fails listing every
+     * rule not enforced. The form is not submitted; the fields end with valid values.
+     */
+    @SuppressWarnings("unchecked")
+    public <T extends BasePage> T assertRulesEnforced() {
+        com.accelerator.core.FormRules.assertEnforced(ObjectRepository.page(requirePageFile("check its rules")), null,
+                name -> element(name));
+        return (T) this;
+    }
+
+    private String requirePageFile(String what) {
+        String file = pageFile();
+        if (file == null) {
+            throw new IllegalStateException(getClass().getSimpleName()
+                    + " has no page file: override pageFile() to " + what + " from pages/<name>.yaml");
+        }
+        return file;
     }
 
     private static Map<String, String> pairs(String... keyValues) {

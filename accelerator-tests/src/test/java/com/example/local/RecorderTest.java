@@ -37,7 +37,8 @@ public class RecorderTest extends BaseTest {
         driver().findElement(By.id("open-dialog")).click();   // also moves focus: the City change is recorded
         driver().findElement(By.id("dialog-delete")).click();
 
-        Recorder.Result r = recorder.finish("Delete a request", pages, features);
+        Path testdata = Files.createTempDirectory("rec-data");
+        Recorder.Result r = recorder.finish("Delete a request", pages, features, testdata);
         String feature = r.text();
 
         Assert.assertTrue(feature.contains("Given I am on the \"Local Login\" page"), feature);
@@ -55,5 +56,10 @@ public class RecorderTest extends BaseTest {
         Assert.assertTrue(widgets.contains("# Added by the recorder"), widgets);
         Assert.assertTrue(widgets.contains("Delete button"), widgets);
         Assert.assertTrue(Files.exists(features.resolve("delete-a-request.feature")));
+
+        Assert.assertEquals(r.data(), testdata.resolve("delete-a-request.csv"));
+        java.util.List<String> csv = Files.readAllLines(r.data()).stream().filter(l -> !l.startsWith("#")).toList();
+        Assert.assertEquals(csv, java.util.List.of("key,Username,City", "recorded,ada,Pune"), "no password: " + csv);
+        Assert.assertTrue(feature.contains("testdata/delete-a-request.csv (row \"recorded\")"), feature);
     }
 }

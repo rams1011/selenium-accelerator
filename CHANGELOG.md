@@ -6,6 +6,22 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (roadmap phase 5 of the AutoCrawl merge: data)
+- **`accelerator data`** writes `testdata/<page>.csv` from a page file's `rules:`: a `valid` row, then one row per
+  rule that breaks only that rule (empty, too short, too long, wrong format, below min, above max, not ticked), with
+  `key`, `expect` and `rule` columns. Values are guessed from the element's name or `data:` and made to fit the
+  rules (patterns via Datafaker, with `+` and `*` kept short). An existing file is kept unless `--force`.
+  `--page`, `--out`. New `com.accelerator.data.FormData`.
+- **Rules check.** `Then the form should enforce its rules`, `Then "X" should enforce its rules` and
+  `BasePage.assertRulesEnforced()` put each breaking value into its field and expect it to be invalid (constraint
+  validation or `aria-invalid`), and the valid values to be accepted. New `com.accelerator.core.FormRules`.
+- **Valid data on the fly.** `When I fill in the form with valid data`, `BasePage.fillWithValidData()`.
+- **`data:` matches columns.** Filling a form from a row (`I fill in the form with the test data`, `fillFrom`) also
+  matches a column to the element whose `data:` names it. `ObjectRepository.dataColumns`,
+  `FormFiller.fill(data, names, columns, lookup)`.
+- **The recorder keeps its values.** `record` also writes what was typed, selected and ticked to
+  `testdata/<scenario>.csv` (row `recorded`; never the password). `Recorder.Result.data()`.
+
 ### Added (roadmap phase 4 of the AutoCrawl merge: runtime)
 - **Frames applied.** Elements with `frame:` are used inside their iframe: each action switches into the frame (waiting
   for it), and the next action outside it switches back. Steps, page objects (`ObjectRepository.element`, `element()`)
