@@ -45,6 +45,8 @@ final class Options {
     int maxMinutes;
     /** --delay: milliseconds to wait before opening each page after the first. */
     int delayMs;
+    /** --workers: browsers visiting pages at the same time in a multi-page run (default 1). */
+    int workers = 1;
     /** --allow and crawl.yaml allow: when any, only urls (after base.url) matching one of them are visited. */
     final List<java.util.regex.Pattern> allow = new ArrayList<>();
     /** crawl.yaml block: urls never visited, on top of {@link Urls#SKIP}. */
@@ -105,6 +107,7 @@ final class Options {
                 case "--max-depth" -> o.maxDepth = positive(value(args, ++i, a), a);
                 case "--max-minutes" -> o.maxMinutes = positive(value(args, ++i, a), a);
                 case "--delay" -> o.delayMs = Integer.parseInt(value(args, ++i, a));
+                case "--workers" -> o.workers = positive(value(args, ++i, a), a);
                 case "--allow" -> o.allow.add(java.util.regex.Pattern.compile(value(args, ++i, a)));
                 case "--config" -> configFile = Path.of(value(args, ++i, a));
                 case "--explore-clicks" -> o.exploreClicks = Integer.parseInt(value(args, ++i, a));
@@ -159,6 +162,10 @@ final class Options {
             }
             if (o.name == null && !o.crawl && !o.explore && !o.watch && !list) {
                 throw new IllegalArgumentException("--name is required (the page name used in steps)");
+            }
+            if (o.workers > 1 && (o.explore || o.watch || o.interactive)) {
+                throw new IllegalArgumentException("--workers is for --crawl, --urls, --sitemap and --diff: not with"
+                        + " --explore, --watch or --interactive, which click through one browser");
             }
             if (o.merge && o.force) {
                 throw new IllegalArgumentException("Use either --merge or --force, not both");

@@ -6,6 +6,23 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (roadmap phase 7 of the AutoCrawl merge: scale and learning)
+- **Parallel crawling.** `--workers n` (crawl.yaml `workers:`) visits pages with n browsers at once for crawl,
+  --urls, --sitemap and diff. The others start with the first browser's cookies, localStorage and sessionStorage
+  (signed in too); a page file is written by one browser at a time; each page's console output comes in one piece,
+  marked with its browser. Not with --explore, --watch or --interactive.
+- **Healing history.** `heal` records what it applied in `healing-history.json` next to the fingerprints: which
+  fingerprint parts still matched, which kinds of locator broke, how often each element broke. New
+  `com.accelerator.healing.HealingHistory`; `HealingReport.Event` gains `matched` and `compared`.
+- **Learned healing weights.** Fingerprint healing weighs each part (id, text, label, classes ...) by that history:
+  0.25x for a part that never held in this project up to 2x for one that always did. `healing.learn=false` uses
+  the built-in weights.
+- **`stability`**: each element's primary locator scored 0-100 (kind, generated-looking values, position, long
+  paths, fallbacks, breaks in the history), weakest first in `target/locator-stability.md`; `--min` sets exit 1.
+- **`heal --pr`**: the heals on a new branch (`--branch`, default `heal/<date>-<time>`) as one commit of the page
+  files and healing history, pushed to origin with a pull request by `gh` against `--base`; refuses when the page
+  files have uncommitted changes, and returns to the branch you were on.
+
 ### Added (roadmap phase 3 of the AutoCrawl merge: WebDriver BiDi)
 - **BiDi on by default** for Chrome, Edge and Firefox, locally and on a Grid (`webSocketUrl`). `browser.bidi=false`
   (or `cap.webSocketUrl=false`) goes back to the DevTools Protocol and polling; Safari always uses those. New

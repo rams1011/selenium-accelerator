@@ -23,6 +23,7 @@ import java.util.regex.PatternSyntaxException;
  *   maxDepth: 3                      # --max-depth: links away from a start page (1 = the pages it links to)
  *   maxMinutes: 20                   # --max-minutes: stop after this long, with the report written
  *   delayMs: 500                     # --delay: pause before each page, to be gentle with shared environments
+ *   workers: 3                       # --workers: browsers visiting pages at once
  *   allow: ["^/app/"]                # only urls (after base.url) matching one of these regular expressions
  *   block: ["/admin/", "\\?print="]  # never these, on top of sign-out, delete and download urls
  *   risky: [publish, book]           # never clicked by --explore, on top of the built-in words (delete, pay ...)
@@ -39,7 +40,7 @@ final class CrawlConfig {
 
     static final Path DEFAULT = Path.of("crawl.yaml");
 
-    private static final Set<String> KEYS = new TreeSet<>(List.of("start", "maxPages", "maxDepth", "maxMinutes", "delayMs",
+    private static final Set<String> KEYS = new TreeSet<>(List.of("start", "maxPages", "maxDepth", "maxMinutes", "delayMs", "workers",
             "allow", "block", "risky", "follow", "scope", "include", "crawl", "explore", "exploreClicks"));
 
     private CrawlConfig() {
@@ -81,6 +82,9 @@ final class CrawlConfig {
         }
         if (root.has("delayMs") && !given.contains("--delay")) {
             o.delayMs = whole(root, "delayMs", file);
+        }
+        if (root.has("workers") && !given.contains("--workers")) {
+            o.workers = positive(root, "workers", file);
         }
         if (!given.contains("--allow")) {
             o.allow.addAll(patterns(root, "allow", file));

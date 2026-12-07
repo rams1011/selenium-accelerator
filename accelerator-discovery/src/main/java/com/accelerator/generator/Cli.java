@@ -67,6 +67,8 @@ final class Cli {
               --max-depth <n>      Follow links at most n steps away from a start page (1 = the pages it links to).
               --max-minutes <n>    Stop after n minutes; the report is still written.
               --delay <ms>         Wait this long before each page, to be gentle with a shared environment.
+              --workers <n>        Visit pages with n browsers at once (default 1); the others get the first
+                                   browser's cookies and storage, so they are signed in too. Not with --explore.
               --allow <re>         Only visit urls (after base.url) matching this regular expression; repeatable.
               --config <file>      Crawl settings from a file (default: crawl.yaml in the project folder, when
                                    it exists): start pages, maxPages, maxDepth, maxMinutes, delayMs, allow, block,
@@ -153,6 +155,11 @@ final class Cli {
                                    healed, the locator that worked becomes the primary and locators that
                                    stopped matching are removed. Add --print to preview, --out <dir> for
                                    another pages folder. Review the diff before committing.
+              --heal --pr          The same on a new branch (--branch <name>, default heal/<date>-<time>): one
+                                   commit of the page files and healing history, pushed to origin, with a pull
+                                   request by GitHub's gh against --base (default: the branch you are on).
+                                   Applied heals also teach healing which fingerprint parts to trust
+                                   (healing-history.json, next to the fingerprints).
 
             The generator also records each element's fingerprint in src/test/resources/fingerprints
             (healing.store), so tests can find elements whose locators break. Commit them with the page files.

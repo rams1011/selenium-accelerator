@@ -36,9 +36,16 @@ public final class HealingReport {
      * @param working   the locator to use instead (a fallback that worked, or one built by fingerprint healing)
      * @param method    "fallback" or "fingerprint"
      * @param score     fingerprint match score 0..1 (1 for a fallback)
+     * @param matched   fingerprint heals: the parts of the fingerprint that still matched
+     * @param compared  fingerprint heals: every part compared ({@link HealingHistory} learns from both)
      */
     public record Event(String page, String element, List<String> locators, List<String> failed, String working,
-                        String method, double score, String test) {
+                        String method, double score, String test, List<String> matched, List<String> compared) {
+
+        public Event(String page, String element, List<String> locators, List<String> failed, String working,
+                     String method, double score, String test) {
+            this(page, element, locators, failed, working, method, score, test, List.of(), List.of());
+        }
     }
 
     private HealingReport() {
@@ -46,8 +53,13 @@ public final class HealingReport {
 
     public static void record(String page, String element, List<String> locators, List<String> failed,
                               String working, String method, double score) {
+        record(page, element, locators, failed, working, method, score, List.of(), List.of());
+    }
+
+    public static void record(String page, String element, List<String> locators, List<String> failed,
+                              String working, String method, double score, List<String> matched, List<String> compared) {
         EVENTS.add(new Event(page, element, List.copyOf(locators), List.copyOf(failed), working, method, score,
-                MDC.get("test")));
+                MDC.get("test"), List.copyOf(matched), List.copyOf(compared)));
     }
 
     /** One event per element (the latest), in the order they first healed. */

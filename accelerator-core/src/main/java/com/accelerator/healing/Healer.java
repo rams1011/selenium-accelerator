@@ -28,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   healing.fingerprint=true     record fingerprints and heal with them (default true)
  *   healing.threshold=0.6        minimum match score, 0..1
  *   healing.margin=0.1           minimum lead over the second-best candidate, so an ambiguous match isn't used
+ *   healing.learn=true           weigh the fingerprint's parts by what this project's heals showed ({@link HealingHistory})
  * </pre>
  */
 public final class Healer {
@@ -36,8 +37,19 @@ public final class Healer {
     private static final Set<String> REMEMBERED = ConcurrentHashMap.newKeySet();
     private static final Map<String, String> SCRIPTS = new ConcurrentHashMap<>();
 
-    /** A successful heal: the element, a verified unique locator for it, and how good the match was. */
-    public record Healed(WebElement element, By by, String locator, double score, double second, String why) {
+    /**
+     * A successful heal: the element, a verified unique locator for it, and how good the match was.
+     *
+     * @param why      the fingerprint parts that matched, comma-separated
+     * @param compared every part that was compared (for {@link HealingHistory})
+     */
+    public record Healed(WebElement element, By by, String locator, double score, double second, String why,
+                         List<String> compared) {
+
+        /** The fingerprint parts that matched. */
+        public List<String> matched() {
+            return why == null || why.isBlank() ? List.of() : List.of(why.split(",\\s*"));
+        }
     }
 
     private Healer() {
@@ -88,7 +100,7 @@ public final class Healer {
         }
         Object raw;
         try {
-            raw = ((JavascriptExecutor) driver).executeScript(script("heal.js"), fp);
+            raw = ((JavascriptExecutor) driver).executeScript(script("heal.js"), fp, HealingHistory.current().weights());
         } catch (RuntimeException e) {
             LOG.debug("Healing '{}' failed: {}", element, e.getMessage());
             return Optional.empty();
@@ -115,7 +127,8 @@ public final class Healer {
                     element, found.size());
             return Optional.empty();
         }
-        return Optional.of(new Healed(el, by, locator, score, second, String.valueOf(r.get("why"))));
+        List<String> compared = r.get("compared") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of();
+        return Optional.of(new Healed(el, by, locator, score, second, String.valueOf(r.get("why")), compared));
     }
 
     static String script(String name) {

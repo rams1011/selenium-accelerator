@@ -1,6 +1,8 @@
 // Finds the element that best matches a stored fingerprint, and a locator for it.
-// arguments[0] = fingerprint (see fingerprint.js). Returns {element, score, second, locator, why} or null.
+// arguments[0] = fingerprint (see fingerprint.js); arguments[1] = what this project's heals taught (healing-history.json):
+// a multiplier per part, e.g. {id: 0.4, text: 1.8}. Returns {element, score, second, locator, why, compared} or null.
 var fp = arguments[0];
+var LEARNED = arguments[1] || {};
 var A = fp.attrs || {};
 
 function norm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
@@ -68,8 +70,12 @@ TEST_IDS.concat(['id', 'name']).forEach(function (a) {
   if (A[a]) { W[a] = stillExists(a) ? (a === 'name' ? 2 : 3) : 1; }
 });
 function score(e) {
-  var got = 0, total = 0, why = [];
-  function add(weight, value, label) { total += weight; got += weight * value; if (value >= 0.8) { why.push(label); } }
+  var got = 0, total = 0, why = [], compared = [];
+  function add(weight, value, label) {
+    weight = weight * (LEARNED[label] || 1);
+    total += weight; got += weight * value; compared.push(label);
+    if (value >= 0.8) { why.push(label); }
+  }
   // What the user sees and what identifies the element weigh most.
   TEST_IDS.forEach(function (t) { if (A[t]) { add(W[t], e.getAttribute(t) === A[t] ? 1 : sim(e.getAttribute(t), A[t]) * 0.6, t); } });
   if (A.id) { add(W.id, e.id === A.id ? 1 : sim(e.id, A.id) * 0.7, 'id'); }
@@ -90,13 +96,13 @@ function score(e) {
   var dx = r.left + window.scrollX - fp.x, dy = r.top + window.scrollY - fp.y;
   add(0.5, Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / 600), 'position');
   add(0.25, e.tagName.toLowerCase() === fp.tag ? 1 : 0, 'tag');
-  return { score: total ? got / total : 0, why: why };
+  return { score: total ? got / total : 0, why: why, compared: compared };
 }
 
 var best = null, second = 0;
 set.forEach(function (e) {
   var s = score(e);
-  if (!best || s.score > best.score) { second = best ? best.score : second; best = { element: e, score: s.score, why: s.why }; }
+  if (!best || s.score > best.score) { second = best ? best.score : second; best = { element: e, score: s.score, why: s.why, compared: s.compared }; }
   else if (s.score > second) { second = s.score; }
 });
 if (!best) { return null; }
@@ -130,4 +136,4 @@ if (!loc) {                                            // structural path as a l
   }
   loc = 'css=' + parts.join(' > ');
 }
-return { element: e, score: Math.round(best.score * 100) / 100, second: Math.round(second * 100) / 100, locator: loc, why: best.why.join(', ') };
+return { element: e, score: Math.round(best.score * 100) / 100, second: Math.round(second * 100) / 100, locator: loc, why: best.why.join(', '), compared: best.compared };

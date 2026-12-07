@@ -19,6 +19,8 @@ import java.util.Map;
  * <pre>
  *   .\generate-page.ps1 --heal                         apply target/healing-report.json
  *   .\generate-page.ps1 --heal --print                 show the changes without writing
+ *   .\generate-page.ps1 --heal --pr                    on a new branch, committed, pushed, with a pull request
+ *                                                      (--branch name, --base branch; see {@link HealPullRequest})
  *   .\generate-page.ps1 --heal path\to\report.json --out src\test\resources\pages
  * </pre>
  * Elements whose locators contain placeholders ({@code ${requestNo}}) are listed for a manual fix.
@@ -37,6 +39,9 @@ public final class HealApplier {
         Path report = Path.of("target", "healing-report.json");
         Path pages = Path.of("src", "test", "resources", "pages");
         boolean print = false;
+        boolean pr = false;
+        String branch = null;
+        String base = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--heal" -> {
@@ -46,6 +51,9 @@ public final class HealApplier {
                 }
                 case "--out" -> pages = Path.of(args[++i]);
                 case "--print" -> print = true;
+                case "--pr" -> pr = true;
+                case "--branch" -> branch = args[++i];
+                case "--base" -> base = args[++i];
                 default -> {
                     if (!args[i].startsWith("-D")) {
                         throw new IllegalArgumentException("Unknown option with --heal: " + args[i]);
@@ -56,7 +64,20 @@ public final class HealApplier {
         if (!Files.exists(report)) {
             throw new IllegalArgumentException(report + " not found. Run the tests first: the report is written at the end of a run.");
         }
-        List<Change> changes = apply(HealingReport.read(report), pages, print);
+        HealPullRequest request = null;
+        String from = null;
+        if (pr) {
+            if (print) {
+                throw new IllegalArgumentException("--pr writes the heals on a branch: not with --print");
+            }
+            request = new HealPullRequest(pages, List.of(pages, com.accelerator.healing.HealingHistory.file()));
+            from = request.check();
+        }
+        List<HealingReport.Event> events = HealingReport.read(report);
+        List<Change> changes = apply(events, pages, print);
+        if (!print) {
+            learn(events, changes);
+        }
         if (changes.isEmpty()) {
             System.out.println("Nothing to heal: " + report + " has no entries.");
         }
@@ -65,7 +86,10 @@ public final class HealApplier {
         }
         long updated = changes.stream().filter(c -> c.outcome().startsWith("updated")).count();
         System.out.printf("%n%d element(s) %s.%s%n", updated, print ? "would be updated" : "updated",
-                print ? "" : " Review the diff (git diff) before committing.");
+                print || request != null ? "" : " Review the diff (git diff) before committing.");
+        if (request != null) {
+            request.open(from, branch, base == null ? from : base, changes).forEach(System.out::println);
+        }
         return 0;
     }
 
@@ -104,6 +128,22 @@ public final class HealApplier {
             }
         }
         return changes;
+    }
+
+    /**
+     * The heals applied are ones a person put into the page files: {@code healing-history.json} learns from them
+     * (healing weights, and the breaks the {@code stability} command shows).
+     */
+    private static void learn(List<HealingReport.Event> events, List<Change> changes) throws IOException {
+        java.util.Set<String> updated = new java.util.HashSet<>();
+        changes.stream().filter(c -> c.outcome().startsWith("updated")).forEach(c -> updated.add(c.page() + "|" + c.element()));
+        if (updated.isEmpty()) {
+            return;
+        }
+        com.accelerator.healing.HealingHistory history = com.accelerator.healing.HealingHistory.current();
+        events.stream().filter(e -> updated.contains(e.page() + "|" + e.element())).forEach(history::learn);
+        history.write(com.accelerator.healing.HealingHistory.file());
+        System.out.println("Learned from " + updated.size() + " heal(s): " + com.accelerator.healing.HealingHistory.file());
     }
 
     private static String heal(List<String> lines, Map<String, List<String>> current, HealingReport.Event e) {

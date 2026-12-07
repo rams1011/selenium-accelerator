@@ -103,7 +103,7 @@ final class ElementLocator {
         healedBy = h.by();
         warn(String.format("SELF-HEAL: '%s' not found with %s; matched by fingerprint (score %.2f, %s): %s."
                 + " Update the page file (generate-page --heal).", name, raw(), h.score(), h.why(), h.locator()));
-        HealingReport.record(page, name, raw(), raw(), h.locator(), "fingerprint", h.score());
+        HealingReport.record(page, name, raw(), raw(), h.locator(), "fingerprint", h.score(), h.matched(), h.compared());
         return !requireVisible || h.element().isDisplayed() ? Optional.of(h.element()) : Optional.empty();
     }
 

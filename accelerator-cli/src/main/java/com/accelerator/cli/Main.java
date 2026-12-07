@@ -1,6 +1,7 @@
 package com.accelerator.cli;
 
 import com.accelerator.generator.Coverage;
+import com.accelerator.generator.Stability;
 import com.accelerator.generator.Flows;
 import com.accelerator.generator.PageGenerator;
 import com.accelerator.data.FormData;
@@ -45,7 +46,8 @@ public final class Main {
         COMMANDS.put("data", "Test data from the page files' rules: testdata/<page>.csv with a valid row and one per rule (--page, --out, --force)");
         COMMANDS.put("flows", "A navigation feature from target/crawl-graph.json: the shortest way to each page crawled");
         COMMANDS.put("coverage", "Which page files and elements no feature or page object uses (target/coverage.md)");
-        COMMANDS.put("heal", "Apply target/healing-report.json to the page files");
+        COMMANDS.put("stability", "How likely each element's primary locator is to break, 0-100, weakest first (target/locator-stability.md)");
+        COMMANDS.put("heal", "Apply target/healing-report.json to the page files (--pr: on a branch, with a pull request)");
         COMMANDS.put("codegen", "Page objects (and --feature files) from page files: codegen <dir> --package com.acme.pages");
         COMMANDS.put("version", "Print the accelerator version");
         COMMANDS.put("help", "This text; '<command> --help' for a command's options");
@@ -77,6 +79,7 @@ public final class Main {
                 case "diff" -> PageGenerator.execute(with("--diff", rest));
                 case "flows" -> Flows.run(rest, out);
                 case "coverage" -> Coverage.run(rest, out);
+                case "stability" -> Stability.run(rest, out);
                 case "heal" -> PageGenerator.execute(with("--heal", rest));
                 case "validate" -> PageGenerator.execute(with("--validate", rest));
                 case "codegen" -> PageGenerator.execute(with("--code", rest));

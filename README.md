@@ -246,7 +246,8 @@ Rename elements freely after generating. Steps only use the names.
 | `validate [dir]` | Checks the page files; exit code 1 on errors |
 | `migrate [dir]` | Brings page files to format version 2 |
 | `data [dir] [--page Checkout]` | Test data from the page files' `rules:`: `testdata/<page>.csv` with a valid row and one row per rule (see *Test data from page rules*); an existing file is kept without `--force` |
-| `heal` | Applies `target/healing-report.json` to the page files |
+| `heal` | Applies `target/healing-report.json` to the page files; `--pr` does it on a new branch, commits, pushes and opens a pull request (`gh`) |
+| `stability` | How likely each element's primary locator is to break, 0-100, weakest first (`target/locator-stability.md`); `--min 60` fails a pipeline below it |
 | `codegen <dir> --package com.acme.pages` | Page objects (and `--feature` files) from page files |
 
 Without Maven, `java -jar accelerator-cli-<version>-all.jar <command> ...` does the same from a test project's folder: it reads `config/`, `pages/` and test data from `src/test/resources` and the compiled classes from `target/`. Add jars or folders (a custom sign-in strategy, say) with `-Daccelerator.classpath=...` before `-jar`.
@@ -261,6 +262,7 @@ maxPages: 50
 maxDepth: 3                       # links away from a start page (1 = the pages it links to)
 maxMinutes: 20                    # stop after this long; the report is still written
 delayMs: 500                      # pause before each page, to be gentle with a shared environment
+workers: 3                        # browsers visiting pages at once
 allow: ["^/app/"]                 # only urls (after base.url) matching one of these regular expressions
 block: ["/admin/", "[?]print="]   # never these, on top of sign-out, delete and download urls
 risky: [publish, book]            # never clicked by explore, on top of delete, pay, submit, sign out ...
@@ -270,7 +272,9 @@ explore: true
 exploreClicks: 25
 ```
 
-The same limits exist as options: `--max-depth`, `--max-minutes`, `--delay`, `--allow`. Pages left out by `block`, `allow` or the depth limit are listed in `target/crawl-report.md` (and `crawl-report.html`) with the reason.
+The same limits exist as options: `--max-depth`, `--max-minutes`, `--delay`, `--allow`, `--workers`.
+
+`--workers 3` visits pages with three browsers at once (`crawl`, `--urls`, `--sitemap`, `diff`; not `explore`, which clicks through one browser). The first browser opens the start page and runs the sign-in actions; the others start with its cookies, localStorage and sessionStorage, so they are signed in too. Each page line in the console says which browser visited it, and two pages with the same name are written one after the other. Pages left out by `block`, `allow` or the depth limit are listed in `target/crawl-report.md` (and `crawl-report.html`) with the reason.
 
 When `explore` clicks something that replaces the page's heading and most of its fields at the same address (a wizard step, another view of a single-page app), that state gets a page file of its own, named after the page and the new heading ("Checkout" -> "Checkout Payment"), instead of being merged into the page's file.
 
@@ -460,7 +464,7 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 | Two users at once | `DriverManager.switchTo("approver")`, `inBrowser("approver", () -> ...)`; step `I switch to the browser "approver"`. | |
 | Tabs | `DriverManager.openTab("/reports")`, `switchToTab("Reports")`. | |
 | Shadow DOM | `shadow=app-shell >> user-menu >> button.sign-out` in page files and steps. | |
-| Self-healing | When every locator fails, the element is found by its recorded fingerprint (text, attributes, label, position); look-alikes are rejected. `target/healing-report.md` lists what healed; `.\generate-page.ps1 heal` updates the page files. | `healing.*` |
+| Self-healing | When every locator fails, the element is found by its recorded fingerprint (text, attributes, label, position); look-alikes are rejected. `target/healing-report.md` lists what healed; `.\generate-page.ps1 heal` updates the page files (`heal --pr`: on a branch, as a pull request). Heals you apply teach it which parts of a fingerprint hold in your app (`healing-history.json` next to the fingerprints: ids that change every release count for less), and `stability` scores the locators that are likely to break next. | `healing.*` |
 | App-aware waits | Waits for requests in flight, jQuery/Angular and a quiet DOM after navigation and before every action. | `wait.dom.quiet.ms`, `wait.app.idle`, `wait.ignore.urls` |
 | Browser errors | JavaScript errors and failed requests are attached to every test; optionally fail it. | `browser.errors.*` |
 | WebDriver BiDi | On by default for Chrome, Edge and Firefox (local and Grid): the accelerator's scripts are in every page before the page's own (Firefox included), the browser reports exceptions, console errors and failed requests itself (page loads and form posts too, and they survive leaving the site), `waitFor: api` watches the browser's network, and the recorder and watch get events as they happen instead of polling. Safari, or `browser.bidi=false`: the DevTools Protocol and polling. | `browser.bidi`, `cap.webSocketUrl` |

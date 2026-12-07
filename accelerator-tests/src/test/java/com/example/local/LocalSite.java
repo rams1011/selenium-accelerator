@@ -96,7 +96,20 @@ public final class LocalSite {
                     NOTE_POSTS.incrementAndGet();
                     send(ex, 200, "application/json", "{}");
                 }
-                default -> page(ex, path.equals("/") ? "/home.html" : path.startsWith("/app") ? "/app.html" : path);
+                default -> {
+                    if (path.startsWith("/members/")) {
+                        // only for browsers that have been to members.html (its cookie): the others go to the login page
+                        String cookie = String.valueOf(ex.getRequestHeaders().getFirst("Cookie"));
+                        if (!cookie.contains("member=yes")) {
+                            ex.getResponseHeaders().add("Location", "/login.html");
+                            ex.sendResponseHeaders(302, -1);
+                            return;
+                        }
+                        page(ex, "/items.html");
+                        return;
+                    }
+                    page(ex, path.equals("/") ? "/home.html" : path.startsWith("/app") ? "/app.html" : path);
+                }
             }
         } finally {
             ex.close();

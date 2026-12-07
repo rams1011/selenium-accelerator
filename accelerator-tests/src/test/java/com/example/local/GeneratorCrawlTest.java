@@ -77,6 +77,36 @@ public class GeneratorCrawlTest {
     }
 
     @Test
+    public void severalBrowsersCrawlTogetherAndShareTheSignIn() throws Exception {
+        Path out = Files.createTempDirectory("crawl-workers");
+        Path reports = Files.createTempDirectory("crawl-workers-report");
+        // members.html sets the cookie the members pages need; the second browser only has it if it was copied
+        java.io.PrintStream stdout = System.out;
+        java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
+        System.setOut(new java.io.PrintStream(captured, true, java.nio.charset.StandardCharsets.UTF_8));
+        int exit;
+        try {
+            exit = (int) invoke("--url", "/members.html", "--name", "Members", "--crawl", "--workers", "2",
+                "--delay", "1500", "--max-pages", "4", "--no-shots", "--out", out.toString(), "-Dhealing.store.update=false",
+                "-Dsummary.dir=" + reports);
+        } finally {
+            System.setOut(stdout);
+        }
+        String console = captured.toString(java.nio.charset.StandardCharsets.UTF_8);
+        stdout.print(console);
+        Assert.assertEquals(exit, 0);
+        Assert.assertTrue(console.contains(", browser 2] "), "the second browser visited pages: " + console);
+        Assert.assertEquals(files(out), List.of("members-orders.yaml", "members-profile.yaml", "members-settings.yaml",
+                "members.yaml"), "no login.yaml: every browser was 'signed in'");
+        String report = Files.readString(reports.resolve("crawl-report.md"));
+        Assert.assertEquals(report.lines().filter(l -> l.contains("written: ")).count(), 4, report);
+
+        Assert.assertTrue(Assert.expectThrows(java.lang.reflect.InvocationTargetException.class,
+                () -> invoke("--url", "/home.html", "--explore", "--workers", "2")).getCause().getMessage()
+                .contains("--workers is for --crawl"));
+    }
+
+    @Test
     public void scopeLimitsTheScanNotTheLinks() throws Exception {
         Path out = Files.createTempDirectory("crawl");
         // Every page has an h1 but no links in it: the Items link outside it is still followed

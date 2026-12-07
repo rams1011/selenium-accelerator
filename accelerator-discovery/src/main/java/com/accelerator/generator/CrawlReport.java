@@ -50,22 +50,22 @@ final class CrawlReport {
     /** Pages that are another state of a url (a wizard step): name -> entry. */
     private final Map<String, Entry> statePages = new LinkedHashMap<>();
     /** url -> screenshot file name in crawl-shots/. */
-    private final Map<String, String> shots = new LinkedHashMap<>();
+    private final Map<String, String> shots = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
     /** page name -> what --diff found. */
     private final Map<String, UiDiff.Result> diffs = new LinkedHashMap<>();
     private final Map<String, String> diffFiles = new LinkedHashMap<>();
     private final String started = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
 
     /** Remembers how a url was found (the first way wins). */
-    void found(String url, String how) {
+    synchronized void found(String url, String how) {
         found.putIfAbsent(url, how);
     }
 
-    String howFound(String url) {
+    synchronized String howFound(String url) {
         return found.getOrDefault(url, "start");
     }
 
-    void page(String url, String page, Path file, String outcome) {
+    synchronized void page(String url, String page, Path file, String outcome) {
         pages.put(url, new Entry(url, howFound(url), page, file == null ? "" : file.toString().replace('\\', '/'), outcome));
     }
 
@@ -73,7 +73,7 @@ final class CrawlReport {
      * A way from one page to another: {@code how} is link, click or visit; {@code label} the link's text or the
      * clicked element's label (null for a visit). Repeats and links to the same page are ignored.
      */
-    void edge(String fromUrl, String toUrl, String label, String how) {
+    synchronized void edge(String fromUrl, String toUrl, String label, String how) {
         if (fromUrl == null || toUrl == null || Urls.key(fromUrl).equals(Urls.key(toUrl))) {
             return;
         }
@@ -84,7 +84,7 @@ final class CrawlReport {
     }
 
     /** A click on {@code label} at {@code url} that showed another state of the page, written as {@code name}. */
-    void stateEdge(String url, String name, Path file, String label) {
+    synchronized void stateEdge(String url, String name, Path file, String label) {
         statePages.putIfAbsent(name, new Entry(url, "click on '" + label + "' on " + url, name,
                 file == null ? "" : file.toString().replace('\\', '/'), "another state of " + url));
         if (edgeKeys.add(Urls.key(url) + "|state:" + name)) {
@@ -107,35 +107,35 @@ final class CrawlReport {
     }
 
     /** What --diff found on a page. */
-    void diff(String page, Path file, UiDiff.Result result) {
+    synchronized void diff(String page, Path file, UiDiff.Result result) {
         diffs.put(page, result);
         diffFiles.put(page, file == null ? "" : file.getFileName().toString());
     }
 
     /** How many elements --diff found missing, over all pages. */
-    int missing() {
+    synchronized int missing() {
         return diffs.values().stream().mapToInt(r -> r.missing().size()).sum();
     }
 
-    void leftOut(String url, String how, String reason) {
+    synchronized void leftOut(String url, String how, String reason) {
         leftOut.putIfAbsent(url, new Entry(url, how, "", "", reason));
     }
 
-    void notClicked(String pageUrl, String label) {
+    synchronized void notClicked(String pageUrl, String label) {
         notClicked.add("'" + label + "' on " + pageUrl);
     }
 
-    void state(String pageUrl, String label, String what) {
+    synchronized void state(String pageUrl, String label, String what) {
         states.add("'" + label + "' on " + pageUrl + ": " + what);
     }
 
     /** Something the scanner treated as test data rather than part of the page, for the "Looks like data" list. */
-    void data(Path file, String what) {
+    synchronized void data(Path file, String what) {
         data.add(code(file.getFileName().toString()) + ": " + what);
     }
 
     /** Elements that became one element per row (${...}). */
-    void dataFrom(Path file, List<ScannedElement> elements) {
+    synchronized void dataFrom(Path file, List<ScannedElement> elements) {
         for (ScannedElement e : elements) {
             if (!e.params.isEmpty()) {
                 data(file, "'" + e.name + "' is one element for every row: " + String.join(", ", e.params.entrySet().stream()
@@ -144,12 +144,12 @@ final class CrawlReport {
         }
     }
 
-    List<String> scanned() {
+    synchronized List<String> scanned() {
         return new ArrayList<>(pages.keySet());
     }
 
     /** Writes the report and the url list(s); returns the report's path. */
-    Path write(Options o, List<String> notVisited) throws IOException {
+    synchronized Path write(Options o, List<String> notVisited) throws IOException {
         Path dir = Path.of(ConfigManager.get("summary.dir", "target"));
         Files.createDirectories(dir);
         Path report = dir.resolve("crawl-report.md");
@@ -221,7 +221,7 @@ final class CrawlReport {
         return text == null || text.isEmpty() ? "" : "`" + text.replace("|", "\\|") + "`";
     }
 
-    String urlList(Options o, List<String> notVisited) {
+    synchronized String urlList(Options o, List<String> notVisited) {
         StringBuilder sb = new StringBuilder();
         sb.append("# Pages scanned by the page generator on ").append(started).append(" (").append(mode(o)).append(").\n");
         sb.append("# Scan the same pages again, adding new elements:  .\\generate-page.ps1 --urls <this file> --merge\n");
@@ -233,7 +233,7 @@ final class CrawlReport {
         return sb.toString();
     }
 
-    String markdown(Options o, List<String> notVisited) {
+    synchronized String markdown(Options o, List<String> notVisited) {
         String site = site();
         StringBuilder sb = new StringBuilder("# Page generator crawl report\n\n");
         sb.append("- **Run:** ").append(started).append(", ").append(code(mode(o))).append(", ").append(pages.size())
@@ -278,7 +278,7 @@ final class CrawlReport {
     // ------------------------------------------------------------------ graph
 
     /** The pages scanned (and page states found by clicking) and the edges between them, by page name. */
-    NavGraph graph() {
+    synchronized NavGraph graph() {
         Map<String, String> nameByKey = new LinkedHashMap<>();
         List<NavGraph.Node> nodes = new ArrayList<>();
         for (Entry e : pages.values()) {
@@ -306,7 +306,7 @@ final class CrawlReport {
 
     // ------------------------------------------------------------------ diff
 
-    String diffMarkdown() {
+    synchronized String diffMarkdown() {
         StringBuilder sb = new StringBuilder("# UI changes since the page files were written\n\n");
         sb.append("- **Run:** ").append(started).append(", ").append(diffs.size()).append(" page(s) compared, ")
                 .append(missing()).append(" element(s) missing\n")
