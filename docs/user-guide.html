@@ -166,6 +166,7 @@ td.wrap code, .tbl.prose td code { white-space: normal; overflow-wrap: anywhere;
   <ol>
     <li><a href="#generator">Capturing pages: --watch</a></li>
     <li><a href="#gen-recipes">Other ways to capture</a></li>
+    <li><a href="#insight">What a crawl tells you</a></li>
     <li><a href="#gen-review">After generating</a></li>
     <li><a href="#testng">Writing TestNG tests</a></li>
     <li><a href="#cucumber">Writing Cucumber tests</a></li>
@@ -181,6 +182,7 @@ td.wrap code, .tbl.prose td code { white-space: normal; overflow-wrap: anywhere;
   </ol>
   <div class="label">Reference</div>
   <ol>
+    <li><a href="#cli">The command line</a></li>
     <li><a href="#config">Configuration</a></li>
     <li><a href="#pages">Page YAML files</a></li>
     <li><a href="#gen-how">How the generator scans a page</a></li>
@@ -204,7 +206,7 @@ td.wrap code, .tbl.prose td code { white-space: normal; overflow-wrap: anywhere;
 <!-- ============================================================ OVERVIEW -->
 <section id="overview">
   <h2>How it fits together</h2>
-  <p>There are two ways to write a test and one engine underneath. A test project depends on the accelerator jar and holds only its own features, page files, page objects and data.</p>
+  <p>There are two ways to write a test and one engine underneath. A test project depends on the accelerator (<code>accelerator-bdd</code> for features and page objects, <code>accelerator-cli</code> for the page tools) and holds only its own features, page files, page objects and data.</p>
 
   <figure>
     <div class="scroll">
@@ -324,11 +326,11 @@ mvn -v             <span class="c"># Apache Maven 3.9... and Java version: 21...
   </ul>
 
   <h3 id="start-2">Step 2 &#xB7; Make the accelerator available</h3>
-  <p>A test project depends on two artifacts: the accelerator jar and the project template (a Maven archetype). If your team publishes them to its Maven repository, there is nothing to do. Otherwise install both from the accelerator's source into your local Maven repository, once:</p>
+  <p>A test project depends on the accelerator, a set of Maven modules that share one version (<a href="#setup">which one to use</a>), and is created from the project template (a Maven archetype). If your team publishes them to its Maven repository, there is nothing to do. Otherwise install both from the accelerator's source into your local Maven repository, once:</p>
 <pre><code>cd D:\code\selenium-accelerator
 mvn install -DskipTests
 mvn -f archetype\pom.xml install</code></pre>
-  <p>Repeat this when you take a newer version of the accelerator. Don't do it while a generator or a test run is using the jar: the running program can't load classes from a jar replaced under it.</p>
+  <p>Repeat this when you take a newer version of the accelerator. Don't do it while a generator or a test run is using the jars: the running program can't load classes from a jar replaced under it.</p>
 
   <h3 id="start-3">Step 3 &#xB7; Create the project from the template</h3>
   <p>In the folder where the project should go:</p>
@@ -344,9 +346,9 @@ mvn -f archetype\pom.xml install</code></pre>
   </table></div>
   <p><code>-B</code> creates it without asking; leave it out to be asked for each value. You get:</p>
 <pre class="tree"><code><span class="d">acme-ui-tests/</span>
-&#x251C;&#x2500; pom.xml                     <span class="note">accelerator dependency; mvn test = features, -Ptestng = page objects</span>
+&#x251C;&#x2500; pom.xml                     <span class="note">accelerator-bdd and accelerator-cli; mvn test = features, -Ptestng = page objects</span>
 &#x251C;&#x2500; testng.xml, testng-pages.xml <span class="note">the two suites</span>
-&#x251C;&#x2500; generate-page.ps1, .bat, .sh <span class="note">the page generator</span>
+&#x251C;&#x2500; generate-page.ps1, .bat, .sh <span class="note">the accelerator's command line: scan, crawl, watch, heal ...</span>
 &#x251C;&#x2500; schemas/page.schema.json     <span class="note">autocomplete and checks for page files</span>
 &#x251C;&#x2500; .github/workflows/ui-tests.yml, .gitignore, README.md
 &#x2514;&#x2500; src/test/
@@ -400,6 +402,7 @@ base.url=https://qa.acme.example
   <h3 id="start-7">Step 7 &#xB7; Review the page files</h3>
   <p>The names are what your tests will use, so spend a few minutes on each file. A generated file looks like this:</p>
 <pre><code><span class="c"># src/test/resources/pages/trips.yaml</span>
+<span class="k">schemaVersion:</span> 2
 <span class="k">url:</span> /trips
 <span class="k">elements:</span>
   My trips heading:
@@ -413,6 +416,7 @@ base.url=https://qa.acme.example
     - css=input[placeholder='Search trips']
   Trips table: css=table.trips
   Record link: "xpath=//a[contains(normalize-space(), '${record}')]"   <span class="c"># ${record}: e.g. TR-2026-50058</span></code></pre>
+  <p>A field whose page declares rules (required, a length, a pattern, a list of options) is written in the long form, with its <code>kind:</code>, <code>locators:</code> and <code>rules:</code>; the rules later give you test data (<a href="#rules-data">Test data from page rules</a>). A record's page, such as <code>/trips/17</code>, gets a url pattern: <code>url: /trips/{id}</code>. <a href="#pages">Page YAML files</a> has the whole format.</p>
   <ol class="steps">
     <li><div><b>Rename for the reader</b>: <code>Record link</code> could be <code>Trip link</code>. Tests only use the names, and later scans keep your renames.</div></li>
     <li><div><b>Fix lines marked <code># REVIEW</code></b>: they only have a position-based locator. Use a better one, or ask the developers for a <code>data-testid</code>.</div></li>
@@ -438,7 +442,7 @@ auth.signed.in=Sign out button</code></pre>
   <p>In IntelliJ, set it once for all test runs: <b>Run &#x2192; Edit Configurations &#x2192; Edit configuration templates &#x2192; TestNG &#x2192; Environment variables</b>. In CI it comes from a secret (step 12). It is masked as <code>*****</code> in logs and reports.</p>
 
   <h3 id="start-9">Step 9 &#xB7; Generate the page objects and a test</h3>
-<pre><code>.\generate-page.ps1 --code src\test\resources\pages --package com.acme.ui.pages --test</code></pre>
+<pre><code>.\generate-page.ps1 codegen src\test\resources\pages --package com.acme.ui.pages --test</code></pre>
 <pre><code>  written  src\test\java\com\acme\ui\pages\TripsPageBase.java
   written  src\test\java\com\acme\ui\pages\TripsPage.java
   written  src\test\java\com\acme\ui\tests\TripsTest.java</code></pre>
@@ -595,7 +599,7 @@ public class TripsTest extends BaseTest {
     </tbody>
   </table></div>
   <p><b>On the page itself</b>, a status pill next to the Capture button (bottom right) says what is happening: "scanning this page&#x2026;", "Saved 8 element(s) in claims-details.yaml", "new fields found, adding them&#x2026;", "added 13 element(s) from the new fields to claims-details.yaml", or "nothing new". It turns green when something was written and fades after a few seconds; the console shows the same. While it says it is scanning or adding (the spinning dot), the page takes no clicks or typing, so nothing changes in the middle of a scan; it is free again as soon as the step ends, at most after 30 seconds.</p>
-  <p>At the end you get the same <code>target/crawl-report.md</code> and <code>target/crawl-urls.txt</code> as a crawl (<a href="#crawl">The crawl report</a>), with "start" or "you opened it" as how each page was found, and every capture ("Capture" or "New fields") listed under "Tabs, dialogs and sections found by clicking". Ctrl+C also writes the report.</p>
+  <p>At the end you get the same <code>target/crawl-report.md</code>, <code>crawl-report.html</code> and <code>crawl-urls.txt</code> as a crawl (<a href="#crawl">The crawl report</a>, <a href="#insight">What a crawl tells you</a>); the pages you went between are in <code>crawl-graph.json</code>, for <code>flows</code>, with "start" or "you opened it" as how each page was found, and every capture ("Capture" or "New fields") listed under "Tabs, dialogs and sections found by clicking". Ctrl+C also writes the report.</p>
   <ul>
     <li><b>Nothing is clicked for you.</b> Submitting, approving or deleting happens only if you do it, so you can reach screens that <code>--explore</code> never would. Use a test environment all the same: what you do is real.</li>
     <li><b>You see what your user sees.</b> Screens for other roles or other data need a second watch (or <code>--merge</code> runs) signed in as someone else.</li>
@@ -613,6 +617,7 @@ public class TripsTest extends BaseTest {
       <tr><td>The header and menu once, for every page</td><td><a href="#gen-common">common.yaml</a></td></tr>
       <tr><td>A whole section of the site, through its links</td><td><a href="#crawl">--crawl</a>, <code>--explore</code>, <code>--urls</code>, <code>--sitemap</code></td></tr>
       <tr><td>A scenario as you click through it, with its steps written for you</td><td><a href="#record">--record</a></td></tr>
+      <tr><td>To know what changed in the application since the page files were written</td><td><a href="#insight">diff</a></td></tr>
     </tbody>
   </table></div>
 </section>
@@ -772,7 +777,7 @@ And I select "Pro" from "Plan dropdown"</code></pre>
     <div class="ar" aria-hidden="true">&#x2192;</div>
     <div class="st"><b>4 &#xB7; Next page</b><span>oldest link first (breadth-first), until <code>--max-pages</code> or no links are left</span></div>
   </div>
-  <p>The browser stays open for the whole crawl, so a sign-in at the start lasts for every page. Each page gets the same settling, scanning, locator checks and fingerprints as a single-page run.</p>
+  <p>The browser stays open for the whole crawl, so a sign-in at the start lasts for every page. Each page gets the same settling, scanning, locator checks and fingerprints as a single-page run. With <code>--workers</code>, several browsers share the work (<a href="#workers">below</a>).</p>
 
   <h4>Which links are followed</h4>
   <div class="tbl"><table>
@@ -792,7 +797,7 @@ And I select "Pro" from "Plan dropdown"</code></pre>
       <tr><td>first page</td><td>the <code>--name</code> you gave</td><td>from the name</td></tr>
       <tr><td><code>/</code></td><td>Home</td><td><code>home.yaml</code></td></tr>
       <tr><td><code>/trips/new</code></td><td>Trips New</td><td><code>trips-new.yaml</code></td></tr>
-      <tr><td><code>/orders/17</code></td><td>Orders Details</td><td><code>orders-details.yaml</code></td></tr>
+      <tr><td><code>/orders/17</code></td><td>Orders Details</td><td><code>orders-details.yaml</code>, with <code>url: /orders/{id}</code></td></tr>
       <tr><td><code>/my_profile.html</code></td><td>My Profile</td><td><code>my-profile.yaml</code></td></tr>
     </tbody>
   </table></div>
@@ -816,8 +821,35 @@ Crawled 15 page(s), wrote 13 page file(s): [Home, Trips, ...]
   <ul>
     <li><b>Existing page files are never touched</b> unless you add <code>--merge</code> (append only the new elements, keeping your renames) or <code>--force</code> (overwrite). Re-crawling with <code>--merge</code> after a release picks up new fields on every page.</li>
     <li><code>--scope</code>, <code>--include</code>, <code>--max</code>, <code>--out</code>, <code>--print</code> and <code>-D</code> settings work as for one page and apply to every page. A page without the <code>--scope</code> element is skipped with a message, and its links are still followed.</li>
-    <li><code>--click</code> and <code>--select</code> run once, on the first page only. Tabs, wizard steps and dialogs inside a page are not opened by a crawl: add them afterwards with a single-page run, <code>--click ... --merge</code>.</li>
+    <li><code>--click</code> and <code>--select</code> run once, on the first page only. Tabs, wizard steps and dialogs inside a page are not opened by a crawl: add them afterwards with a single-page run, <code>--click ... --merge</code>, or let <code>--explore</code> click them.</li>
+    <li>Forms inside iframes are scanned too (one level deep), and elements inside web components get <code>shadow=</code> locators. <code>--no-frames</code> and <code>--no-shadow</code> leave them out.</li>
   </ul>
+
+  <h4 id="workers">Several browsers at once: <code>--workers</code></h4>
+<pre><code>.\generate-page.ps1 crawl --url / --max-pages 60 --workers 3</code></pre>
+  <p>Three browsers visit pages at the same time, from one shared list of links. The first opens the start page and runs the sign-in actions (<code>--select</code>, <code>--click</code>, <code>--interactive</code>); the others start with its cookies, localStorage and sessionStorage, so they are signed in too. Each page line says which browser visited it, <code>[7/60, browser 2] https://qa.acme.example/orders -&gt; Orders</code>, and its output is printed in one piece. Two pages with the same name are written one after the other, never at the same time.</p>
+  <ul>
+    <li>For <code>crawl</code>, <code>--urls</code>, <code>--sitemap</code> and <code>diff</code>. Not with <code>--explore</code>, <code>--watch</code> or <code>--interactive</code>, which work through one browser.</li>
+    <li>Each worker is a real browser: three workers need about three times the memory, and put three users' load on a shared environment. Add <code>--delay</code> to be gentle.</li>
+  </ul>
+
+  <h4 id="crawl-yaml">A crawl you run again: <code>crawl.yaml</code></h4>
+  <p>A crawl you repeat, nightly or before a release, belongs in a file the team can review. <code>crawl</code>, <code>explore</code>, <code>--urls</code> and <code>--sitemap</code> runs read <code>crawl.yaml</code> from the project folder when it is there, or the file <code>--config &lt;file&gt;</code> names. Options on the command line win over the file, and an unknown key is an error.</p>
+<pre><code><span class="c"># crawl.yaml</span>
+<span class="k">start:</span> [/home, /orders]           <span class="c"># pages to start from, in order</span>
+<span class="k">maxPages:</span> 50
+<span class="k">maxDepth:</span> 3                       <span class="c"># links away from a start page (1 = the pages it links to)</span>
+<span class="k">maxMinutes:</span> 20                    <span class="c"># stop after this long; the report is still written</span>
+<span class="k">delayMs:</span> 500                      <span class="c"># pause before each page, to be gentle with a shared environment</span>
+<span class="k">workers:</span> 3                        <span class="c"># browsers visiting pages at once</span>
+<span class="k">allow:</span> ["^/app/"]                 <span class="c"># only urls (after base.url) matching one of these regular expressions</span>
+<span class="k">block:</span> ["/admin/", "[?]print="]   <span class="c"># never these, on top of sign-out, delete and download urls</span>
+<span class="k">risky:</span> [publish, book]            <span class="c"># never clicked by explore, on top of the built-in list</span>
+<span class="k">follow:</span> nav                       <span class="c"># where links are collected</span>
+<span class="k">scope:</span> main                       <span class="c"># what is scanned on each page</span>
+<span class="k">explore:</span> true
+<span class="k">exploreClicks:</span> 25</code></pre>
+  <p>The same limits exist as options: <code>--max-depth</code>, <code>--max-minutes</code>, <code>--delay</code>, <code>--allow</code>, <code>--workers</code>. Pages left out by <code>block</code>, <code>allow</code> or the depth limit are listed in the crawl report with the reason.</p>
 
   <h4>Pages that no link leads to: <code>--urls</code> and <code>--sitemap</code></h4>
   <p>A crawl only finds pages reachable through <code>&lt;a href&gt;</code> links. When navigation uses buttons or client-side routing, give the generator the list of pages instead, and it scans each one with the same sign-in, settling and checks:</p>
@@ -876,6 +908,7 @@ Explored: 9 click(s), 3 new page(s) found by clicking, 5 element(s) added from t
       <tr><td><code>--follow &lt;css&gt;</code></td><td>Limits the elements clicked as well as the links followed, e.g. <code>"nav"</code> to click only the menu.</td></tr>
       <tr><td>Never clicked</td><td>Disabled elements, buttons that would submit a form, text fields, and anything matching the words above. Explore doesn't type, so wizards that need input don't move forward: use <code>--click ... --merge</code> or the recorder for those.</td></tr>
       <tr><td>Hash routes</td><td><code>#/orders</code> and <code>#!/orders</code> count as pages (for crawling too); other fragments, such as <code>#top</code>, don't.</td></tr>
+      <tr><td>A new view at the same address</td><td>When a click replaces the page's heading and most of its fields without changing the address (a wizard step, another view of a single-page app), that state gets a page file of its own, named after the page and the new heading: "Checkout" &#x2192; "Checkout Payment". A dialog or a tab is still merged into the page's file.</td></tr>
     </tbody>
   </table></div>
   <div class="callout warn">Explore clicks things. The built-in list keeps it away from actions that change data, but an application can name a risky button anything ("OK", "Go"): run it against a test environment with test data, and add your application's words with <code>--explore-skip</code>.</div>
@@ -906,15 +939,16 @@ Explored: 9 click(s), 3 new page(s) found by clicking, 5 element(s) added from t
 
 ## Not clicked by --explore (could change data or sign out)
 - 'Delete account' on https://qa.acme.example/</code></pre>
-  <p>Edit the saved list to choose which pages to keep scanning: delete lines, or remove the <code>#</code> from a leftover page to include it. The report folder follows <code>summary.dir</code> (default <code>target</code>), like the run summary.</p>
+  <p>Edit the saved list to choose which pages to keep scanning: delete lines, or remove the <code>#</code> from a leftover page to include it. The report folder follows <code>summary.dir</code> (default <code>target</code>), like the run summary. The same run also writes <code>crawl-report.html</code>, with a screenshot of every page, and <code>crawl-graph.json</code>: see <a href="#insight">What a crawl tells you</a>.</p>
 
   <h4>After a crawl</h4>
   <ol class="steps">
     <li><div><b>Delete the pages no test needs</b>, such as about or help pages.</div></li>
     <li><div><b>Move the menu and header to <code>common.yaml</code></b>, or crawl with <code>--scope main</code> from the start so they aren't repeated in every page file.</div></li>
-    <li><div><b>Check the urls of detail pages.</b> A page reached through <code>/orders/17</code> gets <code>url: /orders/17</code>, one specific record: remove the url, or open the page from its list in the tests.</div></li>
+    <li><div><b>Check the urls of detail pages.</b> A page reached through <code>/orders/17</code> gets <code>url: /orders/{id}</code>, a pattern for every order. A test opens it with a stored <code>id</code> (<code>I store the text of "Order number" as "id"</code>, then <code>I am on the "Orders Details" page</code>), or from its list.</div></li>
     <li><div><b>Review names and <code># REVIEW</code> lines</b>, as for any generated file (<a href="#gen-review">After generating</a>), then <code>--validate</code>.</div></li>
-    <li><div><b>Generate page objects and feature skeletons</b> for the new pages: <code>.\generate-page.ps1 --code src\test\resources\pages --package com.acme.pages --feature</code>.</div></li>
+    <li><div><b>Generate page objects and feature skeletons</b> for the new pages: <code>.\generate-page.ps1 codegen src\test\resources\pages --package com.acme.pages --feature</code>.</div></li>
+    <li><div><b>Get a navigation test and a coverage list for free</b>: <code>flows</code> and <code>coverage</code> (<a href="#insight">What a crawl tells you</a>).</div></li>
   </ol>
 
   <h4>When a crawl stops early</h4>
@@ -928,6 +962,54 @@ Explored: 9 click(s), 3 new page(s) found by clicking, 5 element(s) added from t
       <tr><td><code>Skipped '...': it has no main (--scope)</code></td><td>That page has a different layout (sign-in, error page). Fine to skip; scan it alone if a test needs it.</td></tr>
     </tbody>
   </table></div>
+</section>
+
+<!-- ============================================================ INSIGHT -->
+<section id="insight">
+  <h2>What a crawl tells you</h2>
+  <p>A crawl is more than page files. Every <code>crawl</code>, <code>explore</code>, <code>watch</code>, <code>--urls</code> and <code>--sitemap</code> run also writes a picture of the application, and three commands build on it: what changed, how to get around, and what no test touches yet.</p>
+  <div class="tbl prose"><table>
+    <thead><tr><th>File in <code>target/</code></th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><td><code>crawl-report.html</code></td><td>A card per page: its screenshot (in <code>crawl-shots/</code>; <code>--no-shots</code> turns them off), how it was found, what was written, and the pages it leads to. The same as <code>crawl-report.md</code>, to look at instead of read.</td></tr>
+      <tr><td><code>crawl-graph.json</code></td><td>How the pages connect: links <code>crawl</code> followed, clicks <code>explore</code> made (to other pages and to page states such as a wizard step), and the pages you went between in <code>watch</code>.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="diff">What changed since the page files were written: <code>diff</code></h3>
+<pre><code><span class="c"># nightly, before the tests: fail fast when the UI changed under them</span>
+.\generate-page.ps1 diff --url / --crawl --max-pages 50
+
+<span class="c"># one page</span>
+.\generate-page.ps1 scan --url /checkout --name Checkout --diff</code></pre>
+  <p><code>diff</code> (or <code>--diff</code> on a scan or crawl) compares each page with its page file, found by url (a pattern such as <code>/orders/{id}</code> matches every record) or else by name. It writes no page file. For each page it reports:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Result</th><th>Means</th><th>Do</th></tr></thead>
+    <tbody>
+      <tr><td class="wrap"><b>missing</b></td><td class="wrap">No locator of the element finds it. It may also only show in a dialog or after an action.</td><td class="wrap">Fix or remove the entry; the tests that use it will fail.</td></tr>
+      <tr><td class="wrap"><b>found by a fallback</b></td><td class="wrap">The first locator broke; tests still pass, but slower, and on the last line of defence.</td><td class="wrap">Run <code>heal</code> after a test run, or fix the entry.</td></tr>
+      <tr><td class="wrap"><b>new</b></td><td class="wrap">On the page but not in its file.</td><td class="wrap">Scan again with <code>--merge</code> if a test needs it.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Results go to the console, <code>target/ui-diff.md</code> and the crawl reports. The exit code is 1 when an element is missing, so a pipeline can stop before a test run that is bound to fail. Elements in frames and elements with <code>${&#x2026;}</code> locators aren't checked. <code>--workers</code> works here too.</p>
+
+  <h3 id="flows">A navigation test from the graph: <code>flows</code></h3>
+<pre><code>.\generate-page.ps1 flows</code></pre>
+  <p>Writes <code>src/test/resources/features/navigation.feature</code>: for each page the crawl reached from its start page, a scenario that takes the shortest way there by links and clicks, and checks each page on the way.</p>
+<pre><code><span class="k">Scenario:</span> Reach Trips New from Home
+  <span class="k">Given</span> I am on the "Home" page
+  <span class="k">When</span> I click "Trips link"
+  <span class="k">Then</span> I should be on the "Trips" page
+  <span class="k">When</span> I click "New trip link"
+  <span class="k">Then</span> I should be on the "Trips New" page</code></pre>
+  <ul>
+    <li>A click uses the page file's element when its name or a <code>link=</code>/<code>text=</code> locator matches the link's text, and an inline locator (<code>link=Trips</code>) otherwise.</li>
+    <li>Pages without a page file, and <code>watch</code> visits (nothing was clicked), aren't used. An existing feature is kept unless <code>--force</code>; <code>--graph</code> reads another graph file.</li>
+  </ul>
+
+  <h3 id="coverage">What no test touches yet: <code>coverage</code></h3>
+<pre><code>.\generate-page.ps1 coverage</code></pre>
+  <p>Writes <code>target/coverage.md</code>: for each page file, the features that name it (<code>I am on</code>, <code>should be on</code>, <code>working on the "&#x2026;" page</code>) and the page objects that use it (<code>pageFile()</code>, <code>ObjectRepository.element/page</code>); the elements no feature or Java source names as a quoted string; and the pages the last crawl found that have no page file. <code>--features</code>, <code>--java</code> and <code>--pages</code> point it at other folders.</p>
 </section>
 
 <!-- ============================================================ GENERATOR REVIEW -->
@@ -972,8 +1054,9 @@ SmartElement billingTab = element("Billing tab");</code></pre>
     <thead><tr><th>Change in the app</th><th>What to do</th></tr></thead>
     <tbody>
       <tr><td>New fields or buttons</td><td>Run again with <code>--merge</code>. Only new elements are appended.</td></tr>
-      <tr><td>A locator broke (a <code>SELF-HEAL</code> warning, or a failure)</td><td>Edit that entry by hand. <code>--merge</code> does not update existing entries. Running with <code>--print</code> shows the locators the generator would choose now.</td></tr>
-      <tr><td>Elements were removed</td><td>Delete their entries. <code>--merge</code> never removes anything.</td></tr>
+      <tr><td>Something changed, but you don't know what</td><td><a href="#diff"><code>diff</code></a> lists, page by page, the elements that are missing, found only by a fallback, or new.</td></tr>
+      <tr><td>A locator broke (a <code>SELF-HEAL</code> warning, or a failure)</td><td>After a test run, <code>heal</code> makes the locator that worked the primary (<a href="#healing">Self-healing</a>). Or edit the entry by hand: <code>--merge</code> does not update existing entries, and <code>--print</code> shows the locators the generator would choose now.</td></tr>
+      <tr><td>Elements were removed</td><td>Delete their entries (<code>diff</code> lists them as missing). <code>--merge</code> never removes anything.</td></tr>
       <tr><td>The page was redesigned</td><td><code>--force</code> rewrites the file. Your renames are lost, so compare it with the old file in version control.</td></tr>
     </tbody>
   </table></div>
@@ -987,6 +1070,11 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td><code>--crawl</code></td><td>Follow links from the first page and write a page file per page. See <a href="#crawl">A whole section of the site</a>.</td></tr>
       <tr><td><code>--max-pages &lt;n&gt;</code></td><td>With <code>--crawl</code>: stop after n pages; default 10.</td></tr>
       <tr><td><code>--follow &lt;css&gt;</code></td><td>With <code>--crawl</code>: only follow links inside this container, e.g. <code>"aside nav"</code>. Default: links anywhere on the page.</td></tr>
+      <tr><td><code>--workers &lt;n&gt;</code></td><td>Visit pages with n browsers at once, signed in as the first (<code>--crawl</code>, <code>--urls</code>, <code>--sitemap</code>, <code>diff</code>). See <a href="#workers">Several browsers at once</a>.</td></tr>
+      <tr><td><code>--max-depth &lt;n&gt;</code> &#xB7; <code>--max-minutes &lt;n&gt;</code> &#xB7; <code>--delay &lt;ms&gt;</code> &#xB7; <code>--allow &lt;regex&gt;</code></td><td>Links away from a start page &#xB7; stop after this long &#xB7; pause before each page &#xB7; only urls matching it.</td></tr>
+      <tr><td><code>--config &lt;file&gt;</code></td><td>Crawl settings from this file instead of <code>crawl.yaml</code>. See <a href="#crawl-yaml">A crawl you run again</a>.</td></tr>
+      <tr><td><code>--no-shots</code></td><td>No page screenshots in <code>crawl-report.html</code>.</td></tr>
+      <tr><td><code>--diff</code></td><td>Compare with the page files instead of writing them. See <a href="#diff">diff</a>.</td></tr>
       <tr><td><code>--explore</code></td><td>Click buttons, menu items, tabs and router links on each page: new addresses become pages, dialogs and tabs are merged into the page file; risky elements are never clicked. See <a href="#crawl">Navigation that isn't a link</a>.</td></tr>
       <tr><td><code>--explore-clicks &lt;n&gt;</code> &#xB7; <code>--explore-skip &lt;regex&gt;</code></td><td>Most clicks per page (default 25) &#xB7; more words never to click.</td></tr>
       <tr><td><code>--urls &lt;file&gt;</code></td><td>Scan the pages listed in a file (one url or path per line). <code>--url</code> becomes optional. See <a href="#crawl">Pages that no link leads to</a>.</td></tr>
@@ -999,6 +1087,7 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td><code>--wait-for &lt;css&gt;</code></td><td>Wait until this element is visible before scanning.</td></tr>
       <tr><td><code>--scope &lt;css&gt;</code></td><td>Scan only inside this container.</td></tr>
       <tr><td><code>--include &lt;kinds&gt;</code></td><td>Comma list of <code>fields</code>, <code>buttons</code>, <code>links</code>, <code>tables</code>, <code>headings</code>, <code>messages</code>. Default: all.</td></tr>
+      <tr><td><code>--no-frames</code> &#xB7; <code>--no-shadow</code></td><td>Leave the content of iframes, or of web components, out of the scan.</td></tr>
       <tr><td><code>--max &lt;n&gt;</code></td><td>Maximum number of elements; default 150.</td></tr>
       <tr><td><code>--out &lt;dir&gt;</code></td><td>Output folder; default <code>src/test/resources/pages</code>.</td></tr>
       <tr><td><code>--merge</code></td><td>Keep the existing file and append only new elements.</td></tr>
@@ -1006,7 +1095,7 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td><code>--print</code></td><td>Print the YAML instead of writing a file.</td></tr>
       <tr><td><code>-Dkey=value</code></td><td>Any setting, for example <code>-Denv=qa -Dbrowser=edge -Dheadless=false</code>.</td></tr>
       <tr><td><code>--help</code></td><td>Print the option list.</td></tr>
-      <tr><td><code>--record</code>, <code>--code</code>, <code>--validate</code>, <code>--heal</code></td><td>Other commands of the same script: <a href="#record">record a scenario</a>, <a href="#generator2">page objects and features</a>, <a href="#generator2">check page files</a>, <a href="#healing">apply a healing report</a>.</td></tr>
+      <tr><td><code>--record</code>, <code>--code</code>, <code>--validate</code>, <code>--heal</code></td><td>Other commands of the same script: <a href="#record">record a scenario</a>, <a href="#generator2">page objects and features</a>, <a href="#generator2">check page files</a>, <a href="#healing">apply a healing report</a>. Every command is listed in <a href="#cli">The command line</a>.</td></tr>
     </tbody>
   </table></div>
 
@@ -1382,13 +1471,49 @@ public void requestFromDataIsSaved(Map&lt;String, Object&gt; row) {
       <tr><td>button, link, tab, heading, message</td><td></td><td>Never filled, even if a column has the same name.</td></tr>
     </tbody>
   </table></div>
-  <p>Fields are filled in the order of the row, so put a field that reveals others first (the Hotel checkbox, then the hotel fields). To fill only some fields with values the test computes, the explicit methods of the page object are still clearer: <code>fillFrom</code> is for rows.</p>
+  <p>A column also matches an element whose <code>data:</code> has the column's name, and an element in an iframe (<code>frame:</code>) is filled inside its frame. Fields are filled in the order of the row, so put a field that reveals others first (the Hotel checkbox, then the hotel fields). To fill only some fields with values the test computes, the explicit methods of the page object are still clearer: <code>fillFrom</code> is for rows.</p>
 
   <p><b>Cucumber.</b> One step fills the current page from a row:</p>
 <pre><code><span class="k">Given</span> I am on the "Booking" page
 <span class="k">When</span> I fill in the form with the test data "day-trip" from "testdata/bookings.yaml"
 <span class="k">And</span> I click "Save button"
 <span class="k">Then</span> "Message" should contain the text "${expected}"   <span class="c"># columns are variables too</span></code></pre>
+
+  <h3 id="rules-data">Test data from page rules</h3>
+  <p>A page file's <code>rules:</code>, written by the generator from what each field declares or by hand, are enough to make test data. One command writes <code>src/test/resources/testdata/&lt;page&gt;.csv</code> for every page with fields:</p>
+<pre><code>.\generate-page.ps1 data                  <span class="c"># every page file</span>
+.\generate-page.ps1 data --page "Sign Up"  <span class="c"># one page</span></code></pre>
+<pre><code><span class="c">testdata/sign-up.csv</span>
+key,expect,rule,email,Username,Zip,Terms
+valid,valid,,ann.lee.2612061958-ofuv.1@example.com,ann.lee,655198,true
+email empty,invalid,email: required,,ann.lee,655198,true
+Username too short,invalid,Username: minLength 3,ann.lee.2612061958-ofuv.1@example.com,an,655198,true
+Zip wrong format,invalid,Zip: pattern [0-9]{6},ann.lee.2612061958-ofuv.1@example.com,ann.lee,x,true
+Terms not ticked,invalid,Terms: required,ann.lee.2612061958-ofuv.1@example.com,ann.lee,655198,false</code></pre>
+  <div class="tbl prose"><table>
+    <thead><tr><th></th><th>How it is made</th></tr></thead>
+    <tbody>
+      <tr><td><b>Fields</b></td><td>The page's own elements whose <code>kind</code> takes a value (field, dropdown, checkbox, radio), and elements with <code>rules:</code> but no kind. Read-only fields and file inputs are left out.</td></tr>
+      <tr><td><b>Columns</b></td><td>Named by an element's <code>data:</code>, or else its name. Filling a form from a row matches a column to an element by either.</td></tr>
+      <tr><td><b>The valid row</b></td><td>Each value is guessed from the name (an e-mail address for "Email") and made to fit <code>required</code>, <code>minLength</code>, <code>maxLength</code>, <code>pattern</code>, <code>min</code>/<code>max</code> (numbers and dates) and <code>options</code>. A pattern it can't fill is left empty, with a note.</td></tr>
+      <tr><td><b>The other rows</b></td><td>Each breaks one rule of one field and keeps the rest valid: empty (required), too short, too long, wrong format, below min, above max, not ticked.</td></tr>
+      <tr><td><b>Your edits</b></td><td>Edit the file freely: <code>data</code> doesn't write it again unless <code>--force</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Use the rows like any test data: <code>I fill in the form with the test data "Zip wrong format" from "testdata/sign-up.csv"</code>, or <code>fillFrom(row)</code> in a data provider with <code>where = "expect=invalid"</code>. Two more uses need no file at all:</p>
+  <div class="tbl prose"><table>
+    <thead><tr><th>Cucumber</th><th>Page object</th><th>Does</th></tr></thead>
+    <tbody>
+      <tr><td><code>When I fill in the form with valid data</code></td><td><code>page.fillWithValidData()</code></td><td>Fills every field with the valid row's values, and stores them as variables named like the elements.</td></tr>
+      <tr><td><code>Then the form should enforce its rules</code> &#xB7; <code>Then "Zip" should enforce its rules</code></td><td><code>page.assertRulesEnforced()</code></td><td>Puts each breaking value into its field and expects the field to be invalid (the browser's validation, or <code>aria-invalid="true"</code>); a <code>maxLength</code> field may also cut the text. The valid values must be accepted. The form is not sent, and ends with valid values. Fails listing every rule not enforced, e.g. <code>'Nickname' accepts '-' (Nickname: pattern [a-z]+)</code>.</td></tr>
+    </tbody>
+  </table></div>
+<pre><code><span class="k">Scenario:</span> Sign-up checks its fields
+  <span class="k">Given</span> I am on the "Sign Up" page
+  <span class="k">Then</span> the form should enforce its rules
+  <span class="k">When</span> I fill in the form with valid data
+  <span class="k">And</span> I click "Create account button"
+  <span class="k">Then</span> the message "Welcome, ${Username}" should appear</code></pre>
 
   <h3>File formats</h3>
   <div class="tbl"><table>
@@ -1457,7 +1582,7 @@ public void requestFromDataIsSaved(Map&lt;String, Object&gt; row) {
   <span class="c"># Then "&lt;element&gt;" should contain the text "&lt;expected&gt;"</span></code></pre>
   <ul>
     <li>Elements already in a page file (same locator) keep their names; a page is matched to its page file by <code>url:</code>. New elements are named and ranked like the generator's and appended under a dated comment.</li>
-    <li>Typing is recorded once per field (the final text); passwords are never written.</li>
+    <li>Typing is recorded once per field (the final text); passwords are never written. The values you typed and chose are also written to <code>testdata/raise-a-request.csv</code>, row <code>recorded</code>, so the scenario can become data-driven.</li>
     <li>Add the checks yourself: the recorder can't know what matters.</li>
   </ul>
 
@@ -1466,11 +1591,12 @@ public void requestFromDataIsSaved(Map&lt;String, Object&gt; row) {
     <thead><tr><th>Command</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td><code>--url / --crawl --max-pages 10</code></td><td>Scans the first page, follows its links on the same site and writes a page file for each page, named from its path. Pages that differ only by an id count once; sign-out, delete and download links are not followed. See <a href="#crawl">A whole section of the site: --crawl</a> for how it works and its options.</td></tr>
-      <tr><td><code>--code pages\login.yaml --package com.acme.pages</code></td><td>Two classes per page. <code>LoginPageBase</code> has a field per element and, by the element's kind, <code>enterX</code> and <code>xValue()</code>, <code>selectX</code> and <code>xValue()</code> (the selected option's text), <code>setX(boolean)</code> and <code>isX()</code>, <code>clickX</code>, or <code>xText()</code>. <code>isLoaded()</code> and <code>waitUntilLoaded()</code> (run by <code>open()</code>) wait for the first element in the page file with a stable locator, usually the page's own heading; elements merged later from dialogs come further down, so they are not chosen. When the page file's url names one record (<code>/orders/17</code>, a UUID, or <code>/trips/${tripNo}</code>) there is also <code>open(String id)</code>. Elements with <code>${...}</code> become methods that take the value. The base is rewritten on every run, so it follows the page file; <code>LoginPage extends LoginPageBase</code> is written once, for your own methods.</td></tr>
+      <tr><td><code>codegen pages\login.yaml --package com.acme.pages</code> (or <code>--code</code>)</td><td>Two classes per page. <code>LoginPageBase</code> has a field per element and, by the element's kind, <code>enterX</code> and <code>xValue()</code>, <code>selectX</code> and <code>xValue()</code> (the selected option's text), <code>setX(boolean)</code> and <code>isX()</code>, <code>clickX</code>, or <code>xText()</code>. <code>isLoaded()</code> and <code>waitUntilLoaded()</code> (run by <code>open()</code>) wait for the first element in the page file with a stable locator, usually the page's own heading; elements merged later from dialogs come further down, so they are not chosen. When the page file's url names one record (<code>/orders/17</code>, a UUID, or <code>/trips/${tripNo}</code>) there is also <code>open(String id)</code>. Elements with <code>${...}</code> become methods that take the value. The base is rewritten on every run, so it follows the page file; <code>LoginPage extends LoginPageBase</code> is written once, for your own methods.</td></tr>
       <tr><td><code>--code src\test\resources\pages --feature</code></td><td>Every page file, plus a feature skeleton per page with the steps filled in and <code>&lt;values&gt;</code> to replace. Your own classes and features are kept unless <code>--force</code>; <code>--single-file</code> writes one class per page as before. The feature has two scenarios: the page shows its headings, and its form is filled in (every field, dropdown, checkbox, a radio, dates with <code>I set the value</code>) and sent with its Save, Submit or similar button.</td></tr>
       <tr><td><code>--code src\test\resources\pages --test</code></td><td>Also a TestNG class per page, <code>&lt;Page&gt;Test</code> in the <code>.tests</code> package next to <code>.pages</code> (<code>--test-package</code> to choose), written once: it opens the page, checks it loaded and that its headings say what they said when the page was scanned, and shows how to fill in the form.</td></tr>
       <tr><td>What else <code>--code</code> writes</td><td>A link returns the page it opens (<code>clickBackToHrmProfiles()</code> returns <code>AdminPeoplePage</code>, which waits until it has loaded), worked out from the link's address in the fingerprints and the other page files' urls. <code>pages/common.yaml</code> becomes <code>CommonPage</code>, and every page gets <code>common()</code> for the header and menu. Elements with <code>${...}</code> get their action too: <code>clickRemoveItem(String item)</code>. Date inputs take a <code>LocalDate</code> (or <code>"2026-12-31"</code>), file inputs <code>uploadX(Path)</code>, tables <code>xTable()</code> (a <code>WebTable</code>: rows and cells by column header) and messages <code>isXDisplayed()</code>.</td></tr>
-      <tr><td><code>--validate</code></td><td>Checks every page file: YAML errors, duplicate names, misspelled prefixes (<code>ccs=</code>), invalid XPath, unclosed <code>${</code>, two names for one locator, clashes with common.yaml, and (as a warning) text locators with a record number in them, such as <code>text=ClientVisit EC-2026-00002</code>, which only find that one record. Also warned: an element found on every page (<code>tag=body</code>), a control caught mid-action (<code>Signing in&#x2026; button</code>), and a password field in a page file other than <code>login.yaml</code> or <code>auth.page</code>. Exit code 1 on errors. In a test: <code>PageFileValidator.assertValid(Path.of("src/test/resources/pages"))</code>.</td></tr>
+      <tr><td><code>--validate</code></td><td>Checks every page file: YAML errors, duplicate names, misspelled prefixes (<code>ccs=</code>), invalid XPath, unclosed <code>${</code>, two names for one locator, clashes with common.yaml, and (as a warning) text locators with a record number in them, such as <code>text=ClientVisit EC-2026-00002</code>, which only find that one record. Also warned: an element found on every page (<code>tag=body</code>), a control caught mid-action (<code>Signing in&#x2026; button</code>), and a password field in a page file other than <code>login.yaml</code> or <code>auth.page</code>. Exit code 1 on errors. In a test: <code>com.accelerator.model.PageFileValidator.assertValid(Path.of("src/test/resources/pages"))</code>.</td></tr>
+      <tr><td><code>migrate</code></td><td>Adds <code>schemaVersion: 2</code> to page files written for an earlier version. Nothing else in them changes, and files that already have it are left alone.</td></tr>
     </tbody>
   </table></div>
   <p>Generated page files start with <code># yaml-language-server: $schema=...</code>, which VS Code's YAML extension reads: you get autocomplete, descriptions of the locator formats and checks while editing. In IntelliJ, map the schema once if the status bar of a page file says <b>No JSON schema</b> (<b>Settings &#x2192; Languages &amp; Frameworks &#x2192; Schemas and DTDs &#x2192; JSON Schema Mappings &#x2192; +</b>: schema file <code>schemas/page.schema.json</code>, version 7, and <b>Add Directory</b> <code>src/test/resources/pages</code>). The schema checks the shape of the file (keys, locator lists, the url); <code>--validate</code> checks the rest.</p>
@@ -1615,6 +1741,37 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
 
 <div class="part" role="presentation"><span>Part 4</span> Reference</div>
 
+<!-- ============================================================ CLI -->
+<section id="cli">
+  <h2>The command line</h2>
+  <p><code>generate-page.ps1</code> (<code>.bat</code> for cmd, <code>.sh</code> for macOS and Linux) runs the accelerator's command line on your project's classpath. Every tool is a command, and <code>&lt;command&gt; --help</code> lists its options. The flag style used elsewhere in this guide (<code>--url / --crawl</code>, <code>--validate</code>, <code>--heal</code>) still works and means the same.</p>
+<pre><code>.\generate-page.ps1 scan --url /login --name Login
+.\generate-page.ps1 crawl --url / --max-pages 20 --workers 3
+.\generate-page.ps1 diff --url / --crawl
+.\generate-page.ps1 stability --min 60
+.\generate-page.ps1 crawl --help</code></pre>
+  <div class="tbl prose"><table>
+    <thead><tr><th>Command</th><th>Does</th><th>Read</th></tr></thead>
+    <tbody>
+      <tr><td><code>scan --url /login --name Login</code></td><td>One page into its page file</td><td><a href="#gen-one">One page</a></td></tr>
+      <tr><td><code>crawl --url / --max-pages 10</code></td><td>Follows links; a page file per page</td><td><a href="#crawl">A whole section</a></td></tr>
+      <tr><td><code>explore --url /</code></td><td>Crawls and also clicks menus, tabs and dialogs</td><td><a href="#crawl">Navigation that isn't a link</a></td></tr>
+      <tr><td><code>watch --url /</code></td><td>You use the app; every page you open gets a page file</td><td><a href="#generator">Capturing pages</a></td></tr>
+      <tr><td><code>record --url /login --name "Sign in"</code></td><td>Records a feature as you click</td><td><a href="#record">Record a scenario</a></td></tr>
+      <tr><td><code>diff --url / --crawl</code></td><td>What changed since the page files were written; writes no page file; exit code 1 if an element is missing</td><td><a href="#insight">What a crawl tells you</a></td></tr>
+      <tr><td><code>flows</code></td><td>A navigation feature from the last crawl's graph</td><td><a href="#insight">What a crawl tells you</a></td></tr>
+      <tr><td><code>coverage</code></td><td>Which page files and elements no feature or page object uses</td><td><a href="#insight">What a crawl tells you</a></td></tr>
+      <tr><td><code>validate [dir]</code></td><td>Checks the page files; exit code 1 on errors</td><td><a href="#generator2">Check page files</a></td></tr>
+      <tr><td><code>migrate [dir]</code></td><td>Brings page files to format version 2</td><td><a href="#pages">Page YAML files</a></td></tr>
+      <tr><td><code>data [dir] [--page Checkout]</code></td><td>Test data from the page files' <code>rules:</code>, one CSV per page</td><td><a href="#rules-data">Test data from page rules</a></td></tr>
+      <tr><td><code>heal</code></td><td>Applies the last run's healing report to the page files; <code>--pr</code> does it on a new branch, as a pull request</td><td><a href="#healing">Self-healing</a></td></tr>
+      <tr><td><code>stability</code></td><td>Scores how likely each primary locator is to break, weakest first; <code>--min 60</code> fails a pipeline below it</td><td><a href="#healing">Self-healing</a></td></tr>
+      <tr><td><code>codegen &lt;dir&gt; --package com.acme.pages</code></td><td>Page objects (and <code>--feature</code>, <code>--test</code>) from page files</td><td><a href="#generator2">Page objects and features</a></td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Without Maven.</b> <code>java -jar accelerator-cli-&lt;version&gt;-all.jar &lt;command&gt; ...</code>, run from a test project's folder, does the same: it reads <code>config/</code>, <code>pages/</code> and test data from <code>src/test/resources</code> and your compiled classes from <code>target/</code>. Add more jars or folders (a custom sign-in strategy, say) with <code>-Daccelerator.classpath=...</code> before <code>-jar</code>. This suits a CI job that only crawls or diffs.</p>
+</section>
+
 <!-- ============================================================ CONFIG -->
 <section id="config">
   <h2>Configuration</h2>
@@ -1625,7 +1782,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
     <div class="layer" role="listitem"><span class="n">4</span><span class="what">Environment variable<small>the key in capitals, dots as underscores, prefixed UI_; handy for CI secrets</small></span><code>UI_APP_PASSWORD</code></div>
     <div class="layer" role="listitem"><span class="n">3</span><span class="what">Environment file<small>loaded when <code>-Denv=qa</code> (or <code>UI_ENV=qa</code>) is set</small></span><code>config/qa.properties</code></div>
     <div class="layer" role="listitem"><span class="n">2</span><span class="what">Project defaults<small>your test project</small></span><code>config/default.properties</code></div>
-    <div class="layer" role="listitem"><span class="n">1</span><span class="what">Framework defaults<small>shipped inside the accelerator jar</small></span><code>accelerator-defaults.properties</code></div>
+    <div class="layer" role="listitem"><span class="n">1</span><span class="what">Framework defaults<small>shipped inside accelerator-core</small></span><code>accelerator-defaults.properties</code></div>
   </div>
   <div class="stack-note"><span>&#x2191; higher layers override lower ones</span></div>
 
@@ -1657,6 +1814,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>browser.version</code></td><td>empty</td><td>Exact browser version to ask the Grid for.</td></tr>
       <tr><td><code>grid.skip.status.check</code></td><td>false</td><td>For cloud hubs that don't answer <code>/status</code> like a Grid.</td></tr>
       <tr><td><code>cap.*</code></td><td>&#x2014;</td><td>Any capability, e.g. <code>cap.bstack:options.os=Windows</code>.</td></tr>
+      <tr><td><code>browser.bidi</code></td><td><code>true</code></td><td>Use WebDriver BiDi on Chrome, Edge and Firefox (<a href="#bidi">WebDriver BiDi</a>); <code>false</code>: the DevTools Protocol and polling.</td></tr>
       <tr><td><code>mobile.emulation</code></td><td>empty</td><td>Chrome/Edge device: <code>Pixel 7</code> or <code>390x844@3</code>.</td></tr>
       <tr><td><code>mobile.user.agent</code></td><td>empty</td><td>User agent to send while emulating a device.</td></tr>
       <tr><td><code>downloads.dir</code></td><td><code>target/downloads</code></td><td>One folder per browser under it.</td></tr>
@@ -1682,6 +1840,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>healing.store.update</code></td><td><code>true</code></td><td>Write new fingerprints after a run; <code>false</code> in CI.</td></tr>
       <tr><td><code>healing.threshold</code></td><td><code>0.6</code></td><td>Lowest match score accepted.</td></tr>
       <tr><td><code>healing.margin</code></td><td><code>0.1</code></td><td>Lead needed over the runner-up.</td></tr>
+      <tr><td><code>healing.learn</code></td><td><code>true</code></td><td>Weigh fingerprint parts by what this project's heals showed (<code>healing-history.json</code>); <code>false</code>: the built-in weights.</td></tr>
       <tr class="grp"><td colspan="3">Secrets</td></tr>
       <tr><td><code>secrets.providers</code></td><td><code>config,file</code></td><td>Where <code>${secret:...}</code> looks, in order; add <code>vault</code>.</td></tr>
       <tr><td><code>secrets.dir</code></td><td>empty</td><td>One file per secret (Docker or Kubernetes mount).</td></tr>
@@ -1737,6 +1896,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
   <p>The object repository is one YAML file per page in <code>src/test/resources/pages/</code>. Tests refer to elements by name only, so when the UI changes you fix one line in one file. The file name is the page name in lower case with dashes: <code>"Secure Area"</code> &#x2192; <code>secure-area.yaml</code>.</p>
 
 <pre><code><span class="c"># pages/login.yaml</span>
+<span class="k">schemaVersion:</span> 2
 <span class="k">url:</span> /login                     <span class="c"># optional; used by "I am on the ... page" and page.open()</span>
 <span class="k">elements:</span>
   Username: id=username
@@ -1748,6 +1908,48 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
   Order row:                    <span class="c"># ${...} is filled in when the element is used</span>
     - "xpath=//tr[td[normalize-space()='${orderId}']]"</code></pre>
 
+  <h3 id="format2">Everything a page file can say (version 2)</h3>
+  <p>Every page file starts with <code>schemaVersion: 2</code>. A file without it is read as version 1, which is <code>url</code> and <code>elements</code> only, a subset of version 2; <code>.\generate-page.ps1 migrate</code> adds the line to every file. Besides <code>url</code> and <code>elements</code>, a page can say:</p>
+<pre><code><span class="k">schemaVersion:</span> 2
+<span class="k">url:</span> /checkout                    <span class="c"># a path, a full url, or a pattern such as /orders/{id}</span>
+<span class="k">extends:</span> [Layout]                 <span class="c"># pages whose elements this page also has: after its own, before common.yaml</span>
+<span class="k">frames:</span>                           <span class="c"># named iframes, for an element's frame:</span>
+  payment: css=iframe#stripe
+<span class="k">ready:</span>                            <span class="c"># when the page is ready, beyond the general waits</span>
+  visible: [Pay button]
+  gone: [css=.spinner]
+<span class="k">elements:</span>
+  Pay button: [text=Pay, css=button.pay]      <span class="c"># short form: a locator or a list</span>
+  Email field:                                <span class="c"># long form</span>
+    kind: field
+    locators: [id=email, "role=textbox[name='Email']"]
+    rules: {required: true, maxLength: 50, pattern: "^.+@.+$"}
+    data: email                               <span class="c"># the test data column that fills it</span>
+  Card number: {kind: field, frame: payment, locators: name=cardnumber}
+  Save button: {kind: button, locators: text=Save, waitFor: api POST /api/orders}</code></pre>
+  <div class="tbl prose"><table>
+    <thead><tr><th>Key</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>url</code> with <code>{id}</code></td><td>A pattern stands for every record's page. <code>Given I am on the "Order" page</code> fills <code>{id}</code> from a variable stored earlier (<code>I store the text of "Order number" as "id"</code>); <code>page.open()</code> does the same, and generated page objects also get <code>open(String id)</code>. <code>Then I should be on the "Order" page</code> accepts any value where <code>{id}</code> is. The generator writes record pages this way: <code>/orders/17</code> becomes <code>/orders/{id}</code>.</td></tr>
+      <tr><td><code>extends</code></td><td>Other page files whose elements this page also has, such as a shared layout. They are looked up after the page's own elements and before <code>common.yaml</code>.</td></tr>
+      <tr><td><code>frames</code> and <code>frame:</code></td><td>An element with <code>frame:</code> is found inside that iframe. Steps, page objects and <code>fillFrom</code> switch into the frame for each action and back afterwards, so nothing in a test mentions frames. The generator writes both for forms in iframes.</td></tr>
+      <tr><td><code>ready</code></td><td><code>I am on the "&#x2026;" page</code>, <code>I should be on the "&#x2026;" page</code>, <code>page.open()</code> and <code>whenLoaded()</code> wait, after the general page waits, until every <code>visible</code> entry is visible and every <code>gone</code> entry is gone. Entries are element names or locators.</td></tr>
+      <tr><td><code>kind</code></td><td>field, button, link, dropdown, checkbox, radio, tab, menu, table, heading, message, file. <code>I set "&#x2026;" to "&#x2026;"</code>, <code>I fill in the following:</code> and <code>fillFrom</code> set a value the way the kind says: a field is typed into, a dropdown picks the option (a <code>&lt;select&gt;</code> or a custom list that opens on a click), a checkbox is ticked for <code>true</code>, a radio is clicked for <code>true</code>, a file input uploads the path. A kind that takes no value (a button) is an error that suggests <code>I click</code>. Without a kind, the element is set by what the page shows it to be.</td></tr>
+      <tr><td><code>waitFor</code></td><td>After each action on the element (click, typing, selecting), the run waits for it, and fails naming the element and the wait if it doesn't happen within <code>timeout.explicit</code>. See the table below.</td></tr>
+      <tr><td><code>rules</code> and <code>data</code></td><td><code>required</code>, <code>minLength</code>, <code>maxLength</code>, <code>pattern</code>, <code>min</code>, <code>max</code>, <code>options</code>, <code>readonly</code>; <code>data</code> names the test data column for the element. Both make test data and rule checks: <a href="#rules-data">Test data from page rules</a>.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tbl"><table>
+    <thead><tr><th><code>waitFor:</code></th><th>Waits until</th></tr></thead>
+    <tbody>
+      <tr><td><code>api /api/orders</code> &#xB7; <code>api POST /api/orders</code></td><td>A request whose url contains the text (and with that method), started by the action, has finished.</td></tr>
+      <tr><td><code>visible Saved message</code> (or just <code>Saved message</code>)</td><td>The element (a name on the page, or a locator) is visible.</td></tr>
+      <tr><td><code>gone css=.spinner</code></td><td>The element is gone.</td></tr>
+      <tr><td><code>url /orders/{id}</code></td><td>The browser is on the url; a pattern takes any value at <code>{id}</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <p>In a flow mapping (<code>{kind: ..., waitFor: ...}</code>) quote a value with braces: <code>waitFor: "url /orders/{id}"</code>. Mistakes are errors, not silently ignored: an unknown key, kind or rule, a frame that isn't declared, a <code>ready</code> entry that is neither an element nor a locator, a locator that doesn't compile.</p>
+
   <h3>Locator formats</h3>
   <div class="tbl"><table>
     <thead><tr><th>Format</th><th>Example</th><th>Finds</th></tr></thead>
@@ -1756,11 +1958,13 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>css=</code> <code>xpath=</code></td><td><code>css=.btn-primary</code></td><td>CSS or XPath.</td></tr>
       <tr><td><code>link=</code> <code>partialLink=</code></td><td><code>link=Sign out</code></td><td>Links by their text.</td></tr>
       <tr><td><code>text=</code> <code>contains=</code></td><td><code>text=Login</code></td><td>The deepest element with exactly, or containing, that visible text.</td></tr>
+      <tr><td><code>role=</code></td><td><code>role=button[name='Pay']</code></td><td>An ARIA role, set with <code>role="&#x2026;"</code> or implied by the HTML element (<code>&lt;button&gt;</code>), optionally with its accessible name.</td></tr>
       <tr><td><code>shadow=</code></td><td><code>shadow=app-shell &gt;&gt; user-menu &gt;&gt; button</code></td><td>Inside shadow DOM: each part is CSS, every part but the last a shadow host.</td></tr>
       <tr><td><code>${name}</code> in any format</td><td><code>text=${record}</code></td><td>Filled in when the element is used: a scenario variable, or <code>element("Name", "record", value)</code>.</td></tr>
       <tr><td>bare value</td><td><code>//button[1]</code> &#xB7; <code>#main</code></td><td>Starts with <code>/</code> &#x2192; XPath, otherwise CSS.</td></tr>
     </tbody>
   </table></div>
+  <p>Every format compiles to plain CSS or XPath (<code>role=</code> too), so a locator finds the same elements in every browser. Logs and reports print a locator as it is written in the page file (<code>id=username</code>).</p>
 
   <h3 id="names">How tests use the names</h3>
   <p>Feature files and Java page objects read the same YAML files, through the same class, <code>ObjectRepository</code>. Neither contains a locator: each refers to an element by its name, and the name is turned into a <code>SmartElement</code> (primary locator plus fallbacks) when the test needs it.</p>
@@ -1941,6 +2145,9 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
     <li><b>Known values</b>: people, customers or products from your seed data are listed in <code>generator.data.values</code> (config, separated by <code>;</code> or <code>,</code>) or in <code>src/test/resources/generator/data-values.txt</code> (one per line, <code>#</code> for comments; <code>generator.data.file</code> names another file). The generator never names an element after them.</li>
     <li><b>Two records tell data apart.</b> In <code>--watch</code> and <code>--crawl</code>, the second record of a page (<code>/people/2</code> after <code>/people/1</code>) is compared with the page file: an element found by its place but showing other text (the person's name in the heading) is renamed (<code>Page heading</code>, or <code>Record</code> in place of the value), its text locators are dropped, and both texts count as known values for the rest of the run. The crawl report lists these, and names still holding data, under <b>Looks like data</b>.</li>
     <li><b>Controls in the middle of an action are skipped</b>: a button showing <code>Signing in&#x2026;</code> or <code>Saving...</code> while disabled, or inside <code>aria-busy</code>, changes back in a moment.</li>
+    <li><b>Field rules come along.</b> What a field declares (<code>required</code>, <code>minlength</code>/<code>maxlength</code>, <code>pattern</code>, <code>min</code>/<code>max</code>, a dropdown's options without its "Choose &#x2026;" prompt, <code>readonly</code>) is written with the field, in the long form (<code>kind:</code>, <code>locators:</code>, <code>rules:</code>). Fields without rules keep the short form.</li>
+    <li><b>Iframes and web components.</b> Visible iframes big enough to hold a form are scanned, one level deep: the page file gets a <code>frames:</code> section and each element in a frame a <code>frame:</code> entry (<code>--merge</code> adds frames the file doesn't have yet). Elements inside open shadow roots get <code>shadow=&lt;host&gt; &gt;&gt; &lt;element&gt;</code> locators, each part unique inside its own root.</li>
+    <li><b>Record pages get a url pattern.</b> <code>/orders/17</code> is written as <code>url: /orders/{id}</code>, so the page file stands for every order.</li>
     <li><b>Sample files are replaced.</b> A page file with a <code># placeholder:</code> line, such as the project template's <code>home.yaml</code>, is replaced by the first scan of its page instead of being merged into.</li>
     <li>At most 150 elements are written (<code>--max</code> changes it).</li>
   </ul>
@@ -2069,7 +2276,7 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
       <tr><td class="wrap"><code>Then the url should contain "&#x2026;"</code></td><td></td></tr>
       <tr class="grp"><td colspan="2">Windows, frames, alerts</td></tr>
       <tr><td class="wrap"><code>When I switch to the new window</code> &#xB7; <code>When I close the window and switch back</code></td><td></td></tr>
-      <tr><td class="wrap"><code>When I switch to the frame "Editor frame"</code> &#xB7; <code>When I switch to the main content</code></td><td></td></tr>
+      <tr><td class="wrap"><code>When I switch to the frame "Editor frame"</code> &#xB7; <code>When I switch to the main content</code></td><td>Rarely needed: elements with <code>frame:</code> in the page file switch by themselves.</td></tr>
       <tr><td class="wrap"><code>When I accept the alert</code> &#xB7; <code>When I dismiss the alert</code></td><td></td></tr>
       <tr><td class="wrap"><code>When I type "text" into the prompt and accept it</code> &#xB7; <code>Then the alert should say "&#x2026;"</code></td><td></td></tr>
       <tr class="grp"><td colspan="2">Actions</td></tr>
@@ -2079,7 +2286,8 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
       <tr><td class="wrap"><code>When I enter "tomsmith" into "Username"</code></td><td>Clears the field first.</td></tr>
       <tr><td class="wrap"><code>When I enter the secret "${env:APP_PASSWORD}" into "Password"</code></td><td>Masked in logs and the report.</td></tr>
       <tr><td class="wrap"><code>When I append "&#x2026;" to "&#x2026;"</code> &#xB7; <code>When I clear "&#x2026;"</code></td><td></td></tr>
-      <tr><td class="wrap"><code>When I fill in the following:</code> + two-column table</td><td>Types, selects (waiting for options that load later), ticks with <code>true</code>/<code>false</code>, or sets date and time inputs directly, depending on the field.</td></tr>
+      <tr><td class="wrap"><code>When I set "Country" to "India"</code></td><td>Sets a value by the element's <code>kind</code>: a field is typed into, a dropdown picks the option (native or custom), a checkbox takes <code>true</code>/<code>false</code>, a radio is clicked for <code>true</code>, a file input uploads the path. A button or link is an error that suggests <code>I click</code>.</td></tr>
+      <tr><td class="wrap"><code>When I fill in the following:</code> + two-column table</td><td>Types, selects (waiting for options that load later), ticks with <code>true</code>/<code>false</code>, or sets date and time inputs directly, depending on the field and its <code>kind</code>.</td></tr>
       <tr><td class="wrap"><code>When I press "Enter"</code> &#xB7; <code>When I press "Tab" in "Search"</code></td><td>Enter, Tab, Escape, Arrow_Down, Page_Up, &#x2026;</td></tr>
       <tr><td class="wrap"><code>When I select "Option 2" from "Dropdown"</code></td><td>Native or custom dropdowns.</td></tr>
       <tr><td class="wrap"><code>When I select the option containing "PRJ-ORBIT" from "Project"</code></td><td>Waits for options loaded from an API.</td></tr>
@@ -2115,6 +2323,8 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
       <tr><td class="wrap"><code>Given I use the test data "wrong-user" from "testdata/logins.csv"</code></td><td>Row whose first column is <code>wrong-user</code>; columns become variables.</td></tr>
       <tr><td class="wrap"><code>Given I use the test data "flight" from "testdata/bookings.xlsx#Desk" as "flight"</code></td><td>Stored as <code>${flight.vendor}</code>, &#x2026;</td></tr>
       <tr><td class="wrap"><code>When I fill in the form with the test data "day-trip" from "testdata/bookings.yaml"</code></td><td>Fills every field on the current page whose name matches a column; empty cells are skipped, other columns ignored. Columns also become variables. See <a href="#forms">Forms with many fields</a>.</td></tr>
+      <tr><td class="wrap"><code>When I fill in the form with valid data</code></td><td>Values made from the page file's <code>rules:</code>; stored as variables named like the elements. See <a href="#rules-data">Test data from page rules</a>.</td></tr>
+      <tr><td class="wrap"><code>Then the form should enforce its rules</code> &#xB7; <code>Then "Zip" should enforce its rules</code></td><td>Each value that breaks a rule must leave its field invalid; the valid values must be accepted. The form is not sent.</td></tr>
       <tr><td class="wrap"><code>Given the database "main" has these rows in "customers":</code> + table</td><td>Inserted, then deleted after the scenario (by the first column).</td></tr>
       <tr><td class="wrap"><code>Then the database "main" should have 1 row in "orders" where "customer_id" is "9001"</code></td><td>Waits until the count matches.</td></tr>
       <tr><td class="wrap"><code>When I store the result of "select status from orders where id = 9" on the database "main" as "status"</code></td><td>First column of the first row.</td></tr>
@@ -2221,22 +2431,67 @@ Cleanup.register("Delete customer " + id, () -&gt; api.delete("/api/customers/" 
   </div>
   <p>A fingerprint is what identifies an element besides its locator: its text, label, test id, name, placeholder, classes, surroundings and position. The page generator records it for every element it writes, and test runs refresh it while the locators still work, in <code>src/test/resources/fingerprints/&lt;page&gt;.json</code>. Commit those files with the page files. When a redesign changes ids and classes but not what the user sees, the test continues and the step is marked as healed. Elements whose locators contain <code>${&#x2026;}</code> are never healed by fingerprint, because another row could match.</p>
   <p>Every heal is listed in <code>target/healing-report.md</code> and in the run summary. Apply them to the page files, then review the diff:</p>
-<pre><code>.\generate-page.ps1 --heal --print     <span class="c"># preview</span>
-.\generate-page.ps1 --heal             <span class="c"># the working locator becomes the primary; broken ones are removed</span></code></pre>
+<pre><code>.\generate-page.ps1 heal --print     <span class="c"># preview</span>
+.\generate-page.ps1 heal             <span class="c"># the working locator becomes the primary; broken ones are removed</span></code></pre>
 <pre><code>  <span class="c"># Healed 2026-12-01 (fingerprint, score 0.69): id=save-btn stopped matching</span>
   Save button: id=submit-profile</code></pre>
 
+  <h4>Heals as a pull request: <code>heal --pr</code></h4>
+<pre><code>.\generate-page.ps1 heal --pr                <span class="c"># branch heal/&lt;date&gt;-&lt;time&gt;</span>
+.\generate-page.ps1 heal --pr --branch heal/nightly --base main</code></pre>
+  <p>Instead of changing the files in your working copy, the heals go to a branch of their own, as one commit, for someone to review:</p>
+  <ol class="steps">
+    <li><div><b>Checks first</b>: the project must be a git repository, and the page files and healing history must have no uncommitted changes, so the commit holds the heals and nothing else. Your other uncommitted work is left alone.</div></li>
+    <li><div><b>Commits on a new branch</b> (<code>--branch</code>, default <code>heal/&lt;date&gt;-&lt;time&gt;</code>): the healed page files and <code>healing-history.json</code>, with a table of every change in the message.</div></li>
+    <li><div><b>Pushes and opens the pull request</b> when there is a remote <code>origin</code>, with GitHub's <code>gh</code> against <code>--base</code> (default: the branch you were on). Without <code>gh</code>, or for another host, the branch is pushed and you open the pull request.</div></li>
+    <li><div><b>Goes back</b> to the branch you were on. Its files are as they were; the heals are only on the new branch.</div></li>
+  </ol>
+  <p>A nightly pipeline can run the tests, then <code>heal --pr</code>, so broken locators turn into a reviewed change instead of a warning nobody reads.</p>
+
+  <h4>Healing learns from your application</h4>
+  <p>Every heal applied with <code>heal</code> is remembered in <code>healing-history.json</code>, next to the fingerprints (commit it with them): which parts of the fingerprint still matched when the locator broke, which kinds of locator broke, and which elements. Fingerprint healing then weighs each part by what it showed. In an application whose ids change with every release, ids soon count for less; where texts stay put, texts count for more. A part that always held counts up to twice as much, one that never held a quarter; one heal moves the weights a little, many heals a lot. Only heals a person applied count, not every test run's. <code>healing.learn=false</code> heals with the built-in weights.</p>
+
+  <h4>Which locators break next: <code>stability</code></h4>
+<pre><code>.\generate-page.ps1 stability            <span class="c"># target/locator-stability.md</span>
+.\generate-page.ps1 stability --min 60   <span class="c"># exit code 1 if an element scores below 60</span></code></pre>
+<pre><code>142 element(s): average 78, 88 stable, 41 fair, 13 fragile
+    0  checkout &gt; Menu  css=.css-1x2y3z9 &gt; ul &gt; li:nth-child(2) (css, looks generated, depends on position, long path, no fallback)
+   17  orders &gt; Row  xpath=/html/body/div[2]/table/tr[3] (xpath, depends on position, long path, no fallback)
+   ...
+Report: D:\code\acme-ui-tests\target\locator-stability.md</code></pre>
+  <p>Scores each element's primary locator from 0 (fragile) to 100 (stable), weakest first, from the page files and the healing history, without a browser:</p>
+  <ul>
+    <li><b>By kind</b>: a test id 100, an id 90, a name 80, a role 75, link text 65, text and CSS 60, shadow paths 55, a class or an XPath 45, a bare tag 35.</li>
+    <li><b>Less</b> when it looks generated (<code>css-1x2y3z</code>, <code>ember123</code>), depends on position (<code>:nth-child</code>, <code>[3]</code>, an absolute XPath) or is a long path, and when it has no fallback.</li>
+    <li><b>Less</b> for each time the element broke, and when its kind of locator often breaks in this project.</li>
+  </ul>
+  <p>Make a fragile one stable with a test id in the application (<code>data-testid</code>), or a fallback locator in the page file.</p>
+
   <h3 id="waits2">Waiting for the application, not the clock</h3>
   <p>A small script in every page tracks requests in flight and DOM changes. After navigation, <code>pageReady</code> waits until the document is loaded, no fetch/XHR request is running, jQuery and Angular are idle, and the DOM has been quiet for <code>wait.dom.quiet.ms</code> (300). Before every element action, the action waits while requests are running (up to <code>wait.app.idle.timeout</code>, then it goes ahead), so a click doesn't land on a page that is about to re-render and a read returns the final text instead of "Loading...". Requests that never finish, such as long polling or analytics, go in <code>wait.ignore.urls</code>.</p>
+  <p>Where the general waits aren't enough, the page file says what to wait for: <code>ready:</code> for when a page counts as loaded, and <code>waitFor:</code> on an element for what its action must lead to, such as <code>waitFor: api POST /api/orders</code> on a Save button (<a href="#format2">Everything a page file can say</a>). Tests then need no waits of their own.</p>
 
   <h3 id="jserrors">Browser errors</h3>
-  <p>Uncaught JavaScript errors, unhandled promise rejections, failed requests (status 500 and up, or <code>browser.errors.http.from</code>), <code>console.error</code> calls and resources that didn't load are collected for each test, also across pages of the same site, and attached as <b>Browser errors</b>. With <code>browser.errors.fail=true</code>, a test that passed fails on them (kinds in <code>browser.errors.fail.on</code>; texts in <code>browser.errors.ignore</code> are ignored).</p>
+  <p>Uncaught JavaScript errors, unhandled promise rejections, failed requests (status 500 and up, or <code>browser.errors.http.from</code>), <code>console.error</code> calls and resources that didn't load are collected for each test, also across pages of the same site, and attached as <b>Browser errors</b>. With <code>browser.errors.fail=true</code>, a test that passed fails on them (kinds in <code>browser.errors.fail.on</code>; texts in <code>browser.errors.ignore</code> are ignored). With WebDriver BiDi (below) the browser reports them itself, so errors during a page load, a form post or after leaving the site are caught as well.</p>
+
+  <h3 id="bidi">WebDriver BiDi</h3>
+  <p>On Chrome, Edge and Firefox, local or on a Grid, the accelerator talks to the browser over WebDriver BiDi, the standard two-way protocol, as well as classic WebDriver. Nothing in a test changes; what you notice is that more is caught and less is polled:</p>
+  <div class="tbl prose"><table>
+    <thead><tr><th>With BiDi</th><th>Without (Safari, or <code>browser.bidi=false</code>)</th></tr></thead>
+    <tbody>
+      <tr><td>The accelerator's page script is in every page before the page's own scripts, Firefox included.</td><td>The same on Chrome and Edge, through the DevTools Protocol; elsewhere added once the page has loaded.</td></tr>
+      <tr><td>The browser reports exceptions, console errors and failed requests itself: during page loads and form posts too, and across sites.</td><td>Collected by the page script, from the moment it is in the page.</td></tr>
+      <tr><td><code>waitFor: api</code> and the waits before each action watch the browser's network.</td><td>They watch the requests the page script sees.</td></tr>
+      <tr><td>The recorder and <code>--watch</code> get your clicks and page changes as they happen.</td><td>They poll the page several times a second.</td></tr>
+    </tbody>
+  </table></div>
+  <p>It is on by default (<code>browser.bidi=true</code>). Turn it off for one run with <code>-Dbrowser.bidi=false</code> if a Grid or a cloud provider doesn't support it; the capability it asks for is <code>webSocketUrl</code>.</p>
 
   <h3 id="replay">Replay of a failed test</h3>
   <p>A failed test gets a <b>Replay</b> attachment: a player with what the browser showed (a screencast on Chrome and Edge, a screenshot after each action elsewhere), the list of actions with their timing and url (click one to jump to that moment), the requests the page made, and its errors. <code>replay=always</code> attaches it to every test; <code>replay=off</code> turns recording off.</p>
 
   <h3 id="release">Versions, checks and upgrades</h3>
-  <p>Projects depend on a released version such as <code>1.0.0</code>, published to the team's Maven repository by pushing a <code>v1.0.0</code> tag (see <code>RELEASING.md</code>); <code>CHANGELOG.md</code> lists what changed and what a project must do to upgrade. Every change to the accelerator runs <code>mvn verify "-Pframework,quality" -Dheadless=true</code>: unit tests, browser tests against a local site, SpotBugs and coverage. Dependabot proposes dependency updates weekly, and an OWASP dependency check runs every week.</p>
+  <p>Projects depend on a released version such as <code>1.0.0</code> (every module has the same version), published to the team's Maven repository by pushing a <code>v1.0.0</code> tag (see <code>RELEASING.md</code>); <code>CHANGELOG.md</code> lists what changed and what a project must do to upgrade. Every change to the accelerator runs <code>mvn verify "-Pframework,quality" -Dheadless=true</code>: unit tests, browser tests against a local site, SpotBugs and coverage. Dependabot proposes dependency updates weekly, and an OWASP dependency check runs every week.</p>
 </section>
 
 <!-- ============================================================ SETUP -->
@@ -2248,12 +2503,28 @@ Cleanup.register("Delete customer " + id, () -&gt; api.delete("/api/customers/" 
     <li><div><b>Install the accelerator</b> into your local Maven repository, or publish it to your team's repository.
 <pre><code>cd selenium-accelerator
 mvn install -DskipTests</code></pre></div></li>
-    <li><div><b>Add the dependency</b>, plus exactly one Allure adapter: <code>allure-cucumber7-jvm</code> for Cucumber or <code>allure-testng</code> for TestNG. With two adapters active, every test would be reported twice. Use Maven profiles if the project runs both styles (TravelDesk does).
-<pre><code>&lt;dependency&gt;
+    <li><div><b>Add the dependencies</b>, plus exactly one Allure adapter: <code>allure-cucumber7-jvm</code> for Cucumber or <code>allure-testng</code> for TestNG. With two adapters active, every test would be reported twice. Use Maven profiles if the project runs both styles (TravelDesk does).
+<pre><code>&lt;dependency&gt;  <span class="c">&lt;!-- Cucumber + page objects; TestNG-only projects: accelerator-core --&gt;</span>
   &lt;groupId&gt;com.accelerator&lt;/groupId&gt;
-  &lt;artifactId&gt;selenium-accelerator&lt;/artifactId&gt;
+  &lt;artifactId&gt;accelerator-bdd&lt;/artifactId&gt;
   &lt;version&gt;1.0.0-SNAPSHOT&lt;/version&gt;
-&lt;/dependency&gt;</code></pre></div></li>
+&lt;/dependency&gt;
+&lt;dependency&gt;  <span class="c">&lt;!-- the command line that generate-page.ps1 runs --&gt;</span>
+  &lt;groupId&gt;com.accelerator&lt;/groupId&gt;
+  &lt;artifactId&gt;accelerator-cli&lt;/artifactId&gt;
+  &lt;version&gt;1.0.0-SNAPSHOT&lt;/version&gt;
+  &lt;scope&gt;test&lt;/scope&gt;
+&lt;/dependency&gt;</code></pre>
+      <div class="tbl prose"><table>
+        <thead><tr><th>Artifact</th><th>Use it for</th></tr></thead>
+        <tbody>
+          <tr><td><code>accelerator-model</code></td><td>Reading or checking page files from other tools; no Selenium</td></tr>
+          <tr><td><code>accelerator-core</code></td><td>TestNG page-object projects</td></tr>
+          <tr><td><code>accelerator-bdd</code></td><td>Cucumber projects (includes the core)</td></tr>
+          <tr><td><code>accelerator-discovery</code></td><td>Calling the page tools (scan, crawl, heal &#x2026;) from code</td></tr>
+          <tr><td><code>accelerator-cli</code></td><td>The command line; its <code>all</code> classifier is a self-contained jar</td></tr>
+        </tbody>
+      </table></div></div></li>
     <li><div><b>Copy the surefire configuration</b> (the AspectJ agent that Allure needs, the suite file and the thread settings) from <code>traveldesk-ui-tests/pom.xml</code>.</div></li>
     <li><div><b>Set <code>base.url</code></b> in <code>src/test/resources/config/default.properties</code>. It is the only required setting.</div></li>
     <li><div><b>Add a Cucumber runner</b> whose glue includes <code>com.accelerator.bdd</code> (the step library and browser hooks) and your own steps package. For TestNG, a <code>testng.xml</code> listing your test classes.</div></li>
@@ -2262,9 +2533,10 @@ mvn install -DskipTests</code></pre></div></li>
 
   <h3>Project layout</h3>
 <pre class="tree"><code><span class="d">my-app-ui-tests/</span>
-&#x251C;&#x2500; pom.xml                       <span class="note">accelerator dependency, Allure adapter, surefire</span>
+&#x251C;&#x2500; pom.xml                       <span class="note">accelerator-bdd, accelerator-cli, Allure adapter, surefire</span>
 &#x251C;&#x2500; testng.xml / testng-bdd.xml   <span class="note">suites, parallel thread counts</span>
-&#x251C;&#x2500; generate-page.ps1, .bat        <span class="note">writes pages/&lt;name&gt;.yaml from a live page</span>
+&#x251C;&#x2500; generate-page.ps1, .bat        <span class="note">the command line: scan, crawl, diff, heal ...</span>
+&#x251C;&#x2500; crawl.yaml                     <span class="note">optional: settings of a crawl you run again</span>
 &#x2514;&#x2500; src/test/
    &#x251C;&#x2500; <span class="d">java/com/myapp/</span>
    &#x2502;  &#x251C;&#x2500; pages/                  <span class="note">page objects (extend BasePage)</span>
@@ -2275,7 +2547,17 @@ mvn install -DskipTests</code></pre></div></li>
       &#x251C;&#x2500; config/default.properties, qa.properties
       &#x251C;&#x2500; features/*.feature
       &#x251C;&#x2500; pages/*.yaml, common.yaml   <span class="note">object repository, one file per page</span>
-      &#x2514;&#x2500; testdata/*.csv|xlsx|json|yaml</code></pre>
+      &#x251C;&#x2500; testdata/*.csv|xlsx|json|yaml
+      &#x2514;&#x2500; fingerprints/*.json, healing-history.json   <span class="note">self-healing; commit them</span></code></pre>
+
+  <h3>A project made for an earlier version</h3>
+  <p>The accelerator used to be one jar, <code>selenium-accelerator</code>. To move a project to the modules:</p>
+  <ol class="steps">
+    <li><div><b>Replace the dependency</b> with <code>accelerator-bdd</code> and <code>accelerator-cli</code> (above).</div></li>
+    <li><div><b>Copy the new <code>generate-page.ps1</code></b> (and <code>.bat</code>, <code>.sh</code>) from the template.</div></li>
+    <li><div><b>Change imports</b> of <code>com.accelerator.bdd.repository.*</code> to <code>com.accelerator.repository.ObjectRepository</code> and <code>com.accelerator.model.PageFileValidator</code>.</div></li>
+    <li><div><b>Run <code>.\generate-page.ps1 migrate</code> once</b>: every page file gets <code>schemaVersion: 2</code>. Nothing else in them changes.</div></li>
+  </ol>
 </section>
 
 <!-- ============================================================ FAQ -->
@@ -2284,7 +2566,7 @@ mvn install -DskipTests</code></pre></div></li>
   <details><summary>An element name is not found</summary>
     <p>The name isn't in the current page's file or in <code>common.yaml</code>. The error lists the names that exist. Check the spelling, or add a <code>Then I should be on the "&#x2026;" page</code> step after a click that navigates, so the steps look in the right file.</p></details>
   <details><summary>A SELF-HEAL warning appears in the log</summary>
-    <p>The primary locator no longer matches and a fallback was used. Update the first locator in the YAML file, or rerun the generator with <code>--merge</code>.</p></details>
+    <p>The primary locator no longer matches and a fallback was used. Run <code>.\generate-page.ps1 heal</code> after the test run to make the working locator the primary (<code>heal --pr</code> for a pull request), or update the first locator in the YAML file by hand. <code>diff</code> finds every such element without running the tests.</p></details>
   <details><summary>Every test is reported twice in Allure</summary>
     <p>Two Allure adapters are on the classpath. Keep one per run: <code>allure-testng</code> or <code>allure-cucumber7-jvm</code>, chosen through Maven profiles.</p></details>
   <details><summary>Typing a date gives the wrong value</summary>
@@ -2301,6 +2583,8 @@ mvn install -DskipTests</code></pre></div></li>
     <p>The scanner runs inside the application's page, and something on that page stopped it, usually one of the page's own scripts. <code>--watch</code> tries the page 3 times, then goes on with the other pages; <code>--crawl</code> skips it and still follows its links. The crawl report lists the page as failed with the reason. Add <code>-Dgenerator.debug=true</code> to see the full error, and include it when you report the problem. Pages that replace <code>Array.from</code> (Joomla sites with MooTools, Prototype.js) are handled.</p></details>
   <details><summary>generate-page.ps1 "cannot be loaded because running scripts is disabled"</summary>
     <p>PowerShell's execution policy blocks scripts on this machine. Run <code>generate-page.bat</code> with the same arguments instead (from cmd or PowerShell), or allow local scripts for your user: <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code>, if your organisation permits it.</p></details>
+  <details><summary>A page file fails to load with "unknown key", "unknown kind" or "frame ... is not declared"</summary>
+    <p>Version 2 page files are checked strictly, so a misspelt key is an error instead of being ignored. The message names the file and the key. Fix the spelling, or declare the frame under <code>frames:</code>. <code>.\generate-page.ps1 validate</code> lists every problem in every file at once.</p></details>
   <details><summary>A test data file or sheet is not found</summary>
     <p>Paths are looked up on the classpath first (<code>testdata/x.csv</code> means <code>src/test/resources/testdata/x.csv</code>), then relative to the project folder. For Excel, check the sheet name after <code>#</code>.</p></details>
 </section>
