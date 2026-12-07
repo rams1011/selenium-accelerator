@@ -45,6 +45,7 @@ final class Cli {
               --max <n>            Maximum number of elements (default 150).
               --no-frames          Leave out the content of iframes. By default each visible iframe is scanned
                                    too: its elements get "frame: <name>" and the page file a "frames:" section.
+              --no-shots           No screenshot of each page for target/crawl-report.html.
               --no-shadow          Leave out the content of web components. By default open shadow roots are
                                    scanned and their elements get shadow=<host> >> ... >> <element> locators.
               --out <dir>          Output folder (default src/test/resources/pages).
@@ -99,6 +100,17 @@ final class Cli {
                                    A list is scanned in full unless --max-pages; add --crawl to also follow
                                    links from the listed pages. Urls on other sites, sign-out and download urls,
                                    and second urls for the same page (another id) are left out.
+
+            What changed (writes nothing):
+              --diff               Compare each page with its page file (found by url, else by name) and report
+                                   elements missing (no locator finds them), found only by a fallback locator,
+                                   and new on the page: console, target/ui-diff.md and the crawl report. Works
+                                   with --url (one page), --crawl, --urls and --sitemap. Exit code 1 if an
+                                   element is missing. Same as the 'diff' command.
+
+            Every multi-page run also writes target/crawl-graph.json (pages and the links, clicks and visits between
+            them; input for the 'flows' and 'coverage' commands) and target/crawl-report.html (a card per page with
+            its screenshot and where it leads).
 
             You navigate, the generator writes:
               --watch              Open a visible browser at --url and write a page file for every page you open
@@ -244,7 +256,12 @@ final class Cli {
             o.startUrls.forEach(u -> sources.putIfAbsent(Urls.absolute(u), "start in " + o.config.getFileName()));
         }
         List<String> listed = new ArrayList<>(sources.keySet());
-        boolean multiPage = o.crawl || o.explore || o.urlsFile != null || o.sitemap != null || !o.startUrls.isEmpty();
+        if (o.diff && (o.explore || o.watch || o.merge || o.force)) {
+            throw new IllegalArgumentException("--diff compares and writes nothing: use it with --url, --crawl, --urls or "
+                    + "--sitemap, not with --explore, --watch, --merge or --force");
+        }
+        // --diff on one page runs as a crawl of one page, for its report
+        boolean multiPage = o.diff || o.crawl || o.explore || o.urlsFile != null || o.sitemap != null || !o.startUrls.isEmpty();
         if ((o.urlsFile != null || o.sitemap != null) && listed.isEmpty() && o.url == null) {
             throw new IllegalArgumentException("No urls to scan in " + (o.urlsFile != null ? o.urlsFile : "the sitemap"));
         }
@@ -267,8 +284,7 @@ final class Cli {
             }
             if (multiPage) {
                 // --url (or the first listed page, already open) is scanned first, then the list
-                Crawler.crawl(driver, o, sources, true);
-                return 0;
+                return Crawler.crawl(driver, o, sources, true);
             }
             SinglePage.write(driver, o, o.name, file);
             return 0;

@@ -55,7 +55,8 @@ public class FormDataBrowserTest extends BaseTest {
         FormRules.assertEnforced(ObjectRepository.page("Local Signup"), "Username", FormDataBrowserTest::el);
     }
 
-    @DataProvider(parallel = true)
+    /** One row after another: the suite already runs three browsers in parallel. */
+    @DataProvider
     public Object[][] invalidRows() {
         return DataSource.rows("testdata/local-signup.csv").stream()
                 .filter(r -> "invalid".equals(r.get("expect")) && !String.valueOf(r.get("rule")).startsWith("Nickname"))

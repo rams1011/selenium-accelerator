@@ -1,5 +1,7 @@
 package com.accelerator.cli;
 
+import com.accelerator.generator.Coverage;
+import com.accelerator.generator.Flows;
 import com.accelerator.generator.PageGenerator;
 import com.accelerator.data.FormData;
 import com.accelerator.model.PageFileMigrator;
@@ -36,10 +38,13 @@ public final class Main {
         COMMANDS.put("crawl", "Follow links from --url and write a page file for each page (--max-pages, --urls, --sitemap)");
         COMMANDS.put("explore", "Crawl and also click menus, tabs and dialogs (risky actions are never clicked)");
         COMMANDS.put("watch", "You use the app in a browser; every page you open gets a page file");
+        COMMANDS.put("diff", "Compare pages with their page files: missing, fallback-only and new elements (--url, --crawl); exit 1 if missing");
         COMMANDS.put("record", "Record what you do in the browser as a feature (--url, --name)");
         COMMANDS.put("validate", "Check the page files [dir]; exit code 1 on errors");
         COMMANDS.put("migrate", "Bring page files [dir] to format version " + PageModel.CURRENT_VERSION);
         COMMANDS.put("data", "Test data from the page files' rules: testdata/<page>.csv with a valid row and one per rule (--page, --out, --force)");
+        COMMANDS.put("flows", "A navigation feature from target/crawl-graph.json: the shortest way to each page crawled");
+        COMMANDS.put("coverage", "Which page files and elements no feature or page object uses (target/coverage.md)");
         COMMANDS.put("heal", "Apply target/healing-report.json to the page files");
         COMMANDS.put("codegen", "Page objects (and --feature files) from page files: codegen <dir> --package com.acme.pages");
         COMMANDS.put("version", "Print the accelerator version");
@@ -69,6 +74,9 @@ public final class Main {
                 case "explore" -> PageGenerator.execute(with("--explore", rest));
                 case "watch" -> PageGenerator.execute(with("--watch", rest));
                 case "record" -> PageGenerator.execute(with("--record", rest));
+                case "diff" -> PageGenerator.execute(with("--diff", rest));
+                case "flows" -> Flows.run(rest, out);
+                case "coverage" -> Coverage.run(rest, out);
                 case "heal" -> PageGenerator.execute(with("--heal", rest));
                 case "validate" -> PageGenerator.execute(with("--validate", rest));
                 case "codegen" -> PageGenerator.execute(with("--code", rest));
@@ -236,6 +244,8 @@ public final class Main {
                   accelerator watch --url / --scope main
                   accelerator validate src/test/resources/pages
                   accelerator data --page Checkout
+                  accelerator diff --url / --crawl
+                  accelerator flows && accelerator coverage
                 """);
         return sb.toString();
     }

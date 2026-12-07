@@ -240,6 +240,9 @@ Rename elements freely after generating. Steps only use the names.
 | `explore --url /` | Crawls and clicks menus, tabs and dialogs too |
 | `watch --url /` | You use the app; every page you open gets a page file |
 | `record --url /login --name "Sign in"` | Records a feature |
+| `diff --url / --crawl` | What changed since the page files were written; writes nothing (see *What a crawl tells you*); exit code 1 if an element is missing |
+| `flows` | A navigation feature from the last crawl's graph |
+| `coverage` | Which page files and elements no feature or page object uses |
 | `validate [dir]` | Checks the page files; exit code 1 on errors |
 | `migrate [dir]` | Brings page files to format version 2 |
 | `data [dir] [--page Checkout]` | Test data from the page files' `rules:`: `testdata/<page>.csv` with a valid row and one row per rule (see *Test data from page rules*); an existing file is kept without `--force` |
@@ -267,9 +270,24 @@ explore: true
 exploreClicks: 25
 ```
 
-The same limits exist as options: `--max-depth`, `--max-minutes`, `--delay`, `--allow`. Pages left out by `block`, `allow` or the depth limit are listed in `target/crawl-report.md` with the reason.
+The same limits exist as options: `--max-depth`, `--max-minutes`, `--delay`, `--allow`. Pages left out by `block`, `allow` or the depth limit are listed in `target/crawl-report.md` (and `crawl-report.html`) with the reason.
 
 When `explore` clicks something that replaces the page's heading and most of its fields at the same address (a wizard step, another view of a single-page app), that state gets a page file of its own, named after the page and the new heading ("Checkout" -> "Checkout Payment"), instead of being merged into the page's file.
+
+### What a crawl tells you
+
+Every `crawl`, `explore`, `watch`, `--urls` and `--sitemap` run writes these to `target/`, next to `crawl-report.md`:
+
+| File | What it is |
+|---|---|
+| `crawl-report.html` | A card per page: its screenshot (`crawl-shots/`, off with `--no-shots`), how it was found, what was written, and the pages it leads to |
+| `crawl-graph.json` | How the pages connect: links `crawl` followed, clicks `explore` made (to other pages and to page states such as a wizard step), and the pages you went between in `watch` |
+
+Three commands build on them:
+
+- **`diff`** (or `--diff` on a scan or crawl) compares each page with its page file, found by url (a pattern such as `/orders/{id}` matches every record) or else by name, and writes nothing. It reports elements **missing** (no locator finds them; they may also only show in a dialog or after an action), **found by a fallback** (the first locator broke; tests still pass but slower, so run `heal` after a test run or fix the file), and **new** on the page. Results go to the console, `target/ui-diff.md` and the crawl reports. The exit code is 1 when an element is missing, so a nightly `.\generate-page.ps1 diff --url / --crawl --max-pages 50` can fail a pipeline when the UI changes under the tests. Elements in frames and elements with `${...}` locators aren't checked.
+- **`flows`** writes `src/test/resources/features/navigation.feature`: for each page the crawl reached from its start page, a scenario that takes the shortest way there by links and clicks, and checks each page on the way. Clicks use the page file's element when its name or a `link=`/`text=` locator matches the link's text, and an inline locator (`link=Trips`) otherwise. Pages without a page file and `watch` visits (nothing clicked) aren't used. An existing feature is kept unless `--force`.
+- **`coverage`** writes `target/coverage.md`: for each page file, the features that name it (`I am on`/`should be on`/`working on the "..." page`) and the page objects that use it (`pageFile()`, `ObjectRepository.element/page`); the elements no feature or Java source names as a quoted string; and the pages the last crawl found that have no page file.
 
 ## Code: page object + TestNG
 

@@ -28,6 +28,10 @@ final class Options {
     boolean noFrames;
     /** --no-shadow: leave the content of shadow roots (web components) out of the scan. */
     boolean noShadow;
+    /** --diff: compare each page with its page file and report what changed; nothing is written. */
+    boolean diff;
+    /** --no-shots: no screenshot of each page for the HTML crawl report. */
+    boolean noShots;
     /** --explore: click navigation that isn't a link, and merge tabs and dialogs into the page files. */
     boolean explore;
     int exploreClicks = 25;
@@ -91,6 +95,8 @@ final class Options {
                 case "--no-auto-capture" -> o.noAutoCapture = true;
                 case "--no-frames" -> o.noFrames = true;
                 case "--no-shadow" -> o.noShadow = true;
+                case "--diff" -> o.diff = true;
+                case "--no-shots" -> o.noShots = true;
                 case "--max-pages" -> {
                     o.maxPages = Integer.parseInt(value(args, ++i, a));
                     o.maxPagesSet = true;

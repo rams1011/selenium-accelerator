@@ -6,6 +6,21 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (roadmap phase 6 of the AutoCrawl merge: insight)
+- **Navigation graph.** Every multi-page run (crawl, explore, watch, --urls, --sitemap) writes
+  `target/crawl-graph.json`: the pages and the links followed, clicks made (to pages and to page states such as a
+  wizard step) and visits between them. New `com.accelerator.generator.NavGraph`.
+- **HTML crawl report.** `target/crawl-report.html`: a card per page with its screenshot (`target/crawl-shots/`;
+  `--no-shots` turns them off), how it was found, the outcome and the pages it leads to; left-out urls and what
+  explore didn't click.
+- **`diff`** (and `--diff`): compares pages with their page files (found by url, patterns included, else by name)
+  and writes nothing: elements missing, found only by a fallback locator, and new; console, `target/ui-diff.md`
+  and the crawl reports. Exit code 1 when an element is missing. Not with --explore, --watch, --merge or --force.
+- **`flows`**: `navigation.feature` from the graph, a scenario per page reached with the shortest way there by
+  links and clicks; clicks use the page file's elements where the text matches, else inline locators.
+- **`coverage`**: `target/coverage.md`, the page files and elements no feature or page object uses, and pages the
+  last crawl found without a page file.
+
 ### Added (roadmap phase 5 of the AutoCrawl merge: data)
 - **`accelerator data`** writes `testdata/<page>.csv` from a page file's `rules:`: a `valid` row, then one row per
   rule that breaks only that rule (empty, too short, too long, wrong format, below min, above max, not ticked), with

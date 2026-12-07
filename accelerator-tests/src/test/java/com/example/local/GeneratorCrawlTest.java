@@ -604,6 +604,78 @@ public class GeneratorCrawlTest {
         Assert.assertEquals(delivery.url(), "/wizard.html", "the same url as step 1");
         String report = Files.readString(reports.resolve("crawl-report.md"));
         Assert.assertTrue(report.contains("another state of the page (\"Delivery\")"), report);
+
+        com.accelerator.generator.NavGraph graph = com.accelerator.generator.NavGraph.read(reports.resolve("crawl-graph.json"));
+        Assert.assertTrue(graph.links().stream().anyMatch(l -> l.from().equals("Wizard") && l.to().equals("Wizard Delivery")
+                && l.how().equals("click")), "the click that shows step 2: " + graph.links());
+    }
+
+    @Test
+    public void aCrawlWritesTheGraphAnHtmlReportFlowsAndCoverage() throws Exception {
+        Path out = Files.createTempDirectory("graph");
+        Path reports = Files.createTempDirectory("graph-reports");
+        Assert.assertEquals(invoke("--url", "/home.html", "--name", "Home", "--crawl", "--max-pages", "2",
+                "--out", out.toString(), "-Dhealing.store.update=false", "-Dsummary.dir=" + reports), 0);
+
+        com.accelerator.generator.NavGraph graph = com.accelerator.generator.NavGraph.read(reports.resolve("crawl-graph.json"));
+        Assert.assertEquals(graph.pages().stream().map(com.accelerator.generator.NavGraph.Node::name).toList(), List.of("Home", "Items"));
+        Assert.assertEquals(graph.pages().get(0).file(), "home.yaml");
+        Assert.assertEquals(graph.pages().get(0).screenshot(), "crawl-shots/home.png");
+        Assert.assertTrue(Files.size(reports.resolve("crawl-shots/home.png")) > 1000, "a real screenshot");
+        Assert.assertTrue(graph.links().contains(new com.accelerator.generator.NavGraph.Link("Home", "Items", "Items (new tab)", "link")),
+                graph.links().toString());
+
+        String html = Files.readString(reports.resolve("crawl-report.html"));
+        Assert.assertTrue(html.contains("<img alt=\"Home\" src=\"crawl-shots/home.png\">"), html);
+        Assert.assertTrue(html.contains("leads to: Items"), html);
+
+        // flows: a scenario per page reached; coverage: which pages and elements the features use
+        Path feature = out.resolve("features/navigation.feature");
+        java.io.ByteArrayOutputStream console = new java.io.ByteArrayOutputStream();
+        Assert.assertEquals(com.accelerator.generator.Flows.run(new String[]{"--graph", reports.resolve("crawl-graph.json").toString(),
+                "--pages", out.toString(), "--out", feature.toString()}, new java.io.PrintStream(console, true)), 0, console.toString());
+        String flows = Files.readString(feature);
+        Assert.assertTrue(flows.contains("Scenario: Reach Items from Home\n    Given I am on the \"Home\" page\n    When I click \""), flows);
+        Assert.assertTrue(flows.contains("Then I should be on the \"Items\" page"), flows);
+
+        Path report = reports.resolve("coverage.md");
+        Assert.assertEquals(com.accelerator.generator.Coverage.run(new String[]{"--pages", out.toString(), "--features",
+                out.resolve("features").toString(), "--java", out.resolve("none").toString(), "--graph",
+                reports.resolve("crawl-graph.json").toString(), "--out", report.toString()}, new java.io.PrintStream(console, true)), 0);
+        String coverage = Files.readString(report);
+        Assert.assertTrue(coverage.contains("| `home.yaml` | navigation.feature |"), coverage);
+        Assert.assertTrue(coverage.contains("## Elements no test names"), coverage);
+    }
+
+    @Test
+    public void diffReportsWhatChangedAndWritesNothing() throws Exception {
+        Path out = Files.createTempDirectory("diff");
+        Path reports = Files.createTempDirectory("diff-reports");
+        // named start.yaml: --diff finds the file by its url, not by the page name
+        Path file = out.resolve("start.yaml");
+        String yaml = """
+                schemaVersion: 2
+                url: /home.html
+                elements:
+                  Items link: id=items-link
+                  Gone button: id=nope
+                  Moved link: [id=moved-away, id=items-link]
+                """;
+        Files.writeString(file, yaml);
+        Assert.assertEquals(invoke("--url", "/home.html", "--name", "Home", "--diff", "--out", out.toString(),
+                "-Dhealing.store.update=false", "-Dsummary.dir=" + reports), 1, "an element is missing");
+
+        Assert.assertEquals(Files.readString(file), yaml, "--diff writes nothing");
+        Assert.assertEquals(files(out), List.of("start.yaml"));
+        String diff = Files.readString(reports.resolve("ui-diff.md"));
+        Assert.assertTrue(diff.contains("- **missing:** Gone button (id=nope)"), diff);
+        Assert.assertTrue(diff.contains("- **found by a fallback:** Moved link: id=moved-away finds nothing; id=items-link does"), diff);
+        Assert.assertTrue(diff.contains("- **new:** "), "the page's other elements: " + diff);
+        Assert.assertFalse(diff.contains("Items link"), "unchanged elements aren't listed: " + diff);
+        Assert.assertTrue(Files.readString(reports.resolve("crawl-report.md")).contains("diff: 1 missing, 1 found by a fallback"));
+
+        Assert.assertEquals(com.accelerator.generator.PageGenerator.execute(new String[]{"--url", "/home.html", "--diff",
+                "--merge", "--out", out.toString()}), 2, "--diff with --merge is a usage error");
     }
 
     @Test

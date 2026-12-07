@@ -27,21 +27,23 @@ final class Crawler {
 
     private static final String LINKS = """
             const root = arguments[0] ? document.querySelector(arguments[0]) : document;
-            return root ? [...root.querySelectorAll('a[href]')].map(a => a.href) : null;
+            return root ? [...root.querySelectorAll('a[href]')].map(a => [a.href,
+                (a.innerText || a.getAttribute('aria-label') || a.title || '').trim()]) : null;
             """;
 
     private Crawler() {
     }
 
-    static void crawl(WebDriver driver, Options o) throws IOException {
-        crawl(driver, o, Map.of(), true);
+    static int crawl(WebDriver driver, Options o) throws IOException {
+        return crawl(driver, o, Map.of(), true);
     }
 
     /**
      * Scans the pages in {@code seeds} (from --urls or --sitemap) in order, after the current page if
      * {@code includeCurrent}; follows links from each page with --crawl and clicks through it with --explore.
+     * Returns the exit code: 1 when --diff found elements missing, else 0.
      */
-    static void crawl(WebDriver driver, Options o, Map<String, String> seeds, boolean includeCurrent) throws IOException {
+    static int crawl(WebDriver driver, Options o, Map<String, String> seeds, boolean includeCurrent) throws IOException {
         String origin = Urls.origin(driver.getCurrentUrl());
         CrawlReport report = new CrawlReport();
         Deque<String> queue = new ArrayDeque<>();
@@ -109,7 +111,12 @@ final class Crawler {
             System.out.printf("%n[%d/%d] %s -> %s%n", pages, o.maxPages, url, name);
             Path file = o.outDir.resolve(ObjectRepository.fileName(name) + ".yaml");
             boolean pageWritten = false;
-            if (Files.exists(file) && !o.merge && !o.force && !o.print) {
+            if (!o.noShots) {
+                report.shot(driver, url, name);
+            }
+            if (o.diff) {
+                diff(driver, o, url, name, file, report);
+            } else if (Files.exists(file) && !o.merge && !o.force && !o.print) {
                 System.out.println("Skipped '" + name + "': " + file + " exists (use --merge or --force)");
                 report.page(url, name, file, "skipped: the file exists (--merge or --force)");
             } else {
@@ -159,12 +166,44 @@ final class Crawler {
         } else if (!queue.isEmpty()) {
             System.out.printf("%d more page(s) not visited (--max-pages %d)%n", queue.size(), o.maxPages);
         }
-        if (!o.print) {
+        if (!o.print && !o.diff) {   // fixing data in the files is writing: not with --diff
             compareRecords(driver, otherRecords, fileByKey, report);
         }
         Path reportFile = report.write(o, new ArrayList<>(queue));
         System.out.println("Crawl report: " + reportFile.toAbsolutePath()
                 + (o.saveUrls == null ? "" : "; pages saved to " + o.saveUrls.toAbsolutePath()));
+        System.out.println("Pages and links: " + reportFile.resolveSibling("crawl-report.html").toAbsolutePath());
+        if (o.diff) {
+            System.out.println("UI changes: " + reportFile.resolveSibling("ui-diff.md").toAbsolutePath()
+                    + (report.missing() == 0 ? "" : " (" + report.missing() + " element(s) missing)"));
+            return report.missing() > 0 ? 1 : 0;
+        }
+        return 0;
+    }
+
+    /** --diff: compares the page with its page file (found by url, else by name); writes nothing. */
+    private static void diff(WebDriver driver, Options o, String url, String name, Path byName, CrawlReport report)
+            throws IOException {
+        Path file = UiDiff.fileFor(o.outDir, url, byName);
+        if (file == null) {
+            System.out.println("  no page file for this page: it is new");
+            report.page(url, name, null, "diff: new page, no page file");
+            return;
+        }
+        String pageName = name;
+        try {
+            UiDiff.Result r = UiDiff.compare(driver, file, ScanRequest.of(o));
+            System.out.println("  " + file.getFileName() + ": " + r.summary());
+            r.missing().forEach(m -> System.out.println("    missing: " + m));
+            r.healed().forEach(m -> System.out.println("    found by a fallback: " + m));
+            r.added().forEach(m -> System.out.println("    new: " + m));
+            report.page(url, pageName, file, "diff: " + r.summary());
+            report.diff(pageName, file, r);
+        } catch (IllegalArgumentException | WebDriverException e) {
+            String why = e instanceof WebDriverException w ? Cli.brief(w) : e.getMessage();
+            System.out.println("  diff failed: " + why);
+            report.page(url, pageName, file, "diff failed: " + why);
+        }
     }
 
     private static void followLinks(WebDriver driver, Options o, String origin, Deque<String> queue,
@@ -173,16 +212,19 @@ final class Crawler {
         int depth = depths.getOrDefault(Urls.key(fromUrl), 0) + 1;
         @SuppressWarnings("unchecked")
         // Links come from --follow (default: the whole page, so menus outside --scope are followed too)
-        List<String> links = (List<String>) ((JavascriptExecutor) driver).executeScript(LINKS, o.follow);
+        List<List<String>> links = (List<List<String>>) ((JavascriptExecutor) driver).executeScript(LINKS, o.follow);
         if (links == null) {
             System.out.println("  No element matches --follow \"" + o.follow + "\" on this page: no links followed from it");
             return;
         }
         String how = "link on " + fromUrl;
-        for (String link : links) {
-            String c = Urls.clean(link);
+        for (List<String> pair : links) {
+            String c = Urls.clean(pair.get(0));
             if (!c.startsWith("http")) {
                 continue;   // mailto:, tel:, javascript:
+            }
+            if (c.startsWith(origin) && o.leftOut(c) == null) {
+                report.edge(fromUrl, c, pair.get(1).isEmpty() ? null : pair.get(1), "link");
             }
             if (!c.startsWith(origin)) {
                 report.leftOut(c, how, "another site");

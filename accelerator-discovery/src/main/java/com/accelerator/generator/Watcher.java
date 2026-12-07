@@ -59,6 +59,8 @@ public final class Watcher {
     private final CrawlReport report = new CrawlReport();
     /** Page key ({@link Crawler#key}) -> its page file. */
     private final Map<String, Page> pages = new LinkedHashMap<>();
+    /** The last page of the site the person was on, for the navigation graph's visits. */
+    private String lastUrl;
     private final Set<String> noted = new HashSet<>();
     /** Page key -> the fields seen on it so far ({@link #FIELDS}); new ones are captured automatically. */
     private final Map<String, Set<String>> seenFields = new LinkedHashMap<>();
@@ -149,6 +151,10 @@ public final class Watcher {
                 return signIn.capture();
             }
             String key = Urls.key(url);
+            if (lastUrl != null && !Urls.key(lastUrl).equals(key)) {
+                report.edge(lastUrl, Urls.clean(url), null, "visit");
+            }
+            lastUrl = Urls.clean(url);
             if (!pages.containsKey(key) && !failed.contains(key)) {
                 if (pages.size() < o.maxPages) {
                     done = scan(url);
@@ -214,6 +220,9 @@ public final class Watcher {
         Path file = o.outDir.resolve(ObjectRepository.fileName(name) + ".yaml");
         boolean existed = Files.exists(file) && !PageFiles.placeholder(file);
         report.found(now, pages.isEmpty() ? "start" : "you opened it");
+        if (!o.noShots) {
+            report.shot(driver, now, name);
+        }
         String outcome;
         String onPage;
         String kind = "done";

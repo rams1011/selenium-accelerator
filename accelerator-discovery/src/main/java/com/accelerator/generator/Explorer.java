@@ -165,6 +165,9 @@ final class Explorer {
         String after = Urls.clean(driver.getCurrentUrl());
         if (!after.equals(pageUrl) && !Urls.key(after).equals(Urls.key(pageUrl))) {
             knownNavigation.add(path + "|" + label);
+            if (after.startsWith(origin) && o.leftOut(after) == null) {
+                report.edge(pageUrl, after, label, "click");
+            }
             int depth = depths.getOrDefault(Urls.key(pageUrl), 0) + 1;
             String why = after.startsWith(origin) ? o.leftOut(after) : null;
             if (why != null) {
@@ -217,6 +220,7 @@ final class Explorer {
         }
         String stateName = stateName(name, state.heading());
         Path stateFile = o.outDir.resolve(ObjectRepository.fileName(stateName) + ".yaml");
+        report.stateEdge(pageUrl, stateName, stateFile, label);
         String what;
         if (java.nio.file.Files.exists(stateFile) && !o.merge && !o.force && !o.print) {
             what = "another state of the page (\"" + state.heading() + "\"): " + stateFile.getFileName()
