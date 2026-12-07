@@ -112,6 +112,12 @@ public final class Watcher {
     /** Asks for the next {@link #step()} to capture what is on screen (as the Capture button does). */
     public void capture() {
         captureAsked = true;
+        browser.wake();
+    }
+
+    /** Waits up to {@code ms} before the next {@link #step()}; a capture request (button, shortcut, c) ends it early. */
+    public void pause(long ms) throws InterruptedException {
+        browser.pause(ms);
     }
 
     /**

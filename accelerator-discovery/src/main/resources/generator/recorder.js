@@ -1,6 +1,7 @@
 // Recorder: installed in every page while recording. Turns clicks, typing and selections into events with the
-// element's name and locators (the same naming and ranking as the page scanner). Events are kept in
-// sessionStorage, so the ones fired just before a navigation survive it; the Java side drains them.
+// element's name and locators (the same naming and ranking as the page scanner). With WebDriver BiDi each event
+// goes straight to Java over a channel (__accSend); without it events are kept in sessionStorage, so the ones fired
+// just before a navigation survive it, and the Java side drains them.
 (function () {
   if (window.__accRec) { return; }
   window.__accRec = true;
@@ -18,9 +19,11 @@
     var d;
     try { d = describe(el); } catch (e) { return; }
     if (!d.locators.length) { return; }
+    var ev = { action: action, name: d.name, kind: d.kind, locators: d.locators, quality: d.quality,
+               value: value == null ? null : String(value), path: location.pathname, url: location.href, time: Date.now() };
+    if (typeof __accSend === 'function') { __accSend(JSON.stringify(ev)); return; }
     var q = queue();
-    q.push({ action: action, name: d.name, kind: d.kind, locators: d.locators, quality: d.quality,
-             value: value == null ? null : String(value), path: location.pathname, url: location.href, time: Date.now() });
+    q.push(ev);
     try { sessionStorage.setItem(KEY, JSON.stringify(q)); } catch (e) { }
   }
   window.__accRecDrain = function () { var q = queue(); sessionStorage.setItem(KEY, '[]'); return q; };

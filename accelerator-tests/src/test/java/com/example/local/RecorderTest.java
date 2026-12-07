@@ -24,6 +24,7 @@ public class RecorderTest extends BaseTest {
         driver().get(ConfigManager.baseUrl() + "/login.html");
         Waits.pageReady();
         Recorder recorder = Recorder.start(driver());
+        Assert.assertTrue(recorder.live(), "events come over the BiDi channel, not by polling");
 
         driver().findElement(By.id("username")).sendKeys(LocalSite.USER);
         driver().findElement(By.id("password")).sendKeys(LocalSite.PASSWORD);

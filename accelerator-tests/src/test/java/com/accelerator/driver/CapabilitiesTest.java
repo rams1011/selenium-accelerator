@@ -15,6 +15,27 @@ public class CapabilitiesTest {
     public void clear() {
         System.clearProperty("cap.unit:options.accessKey");
         System.clearProperty("unit.cloud.key");
+        System.clearProperty("browser.bidi");
+    }
+
+    @Test
+    public void bidiIsAskedForUnlessTurnedOffOrSafari() {
+        ChromeOptions chrome = new ChromeOptions();
+        Bidi.request(chrome, Browser.CHROME);
+        Assert.assertEquals(chrome.getCapability("webSocketUrl"), true);
+
+        org.openqa.selenium.MutableCapabilities safari = Browser.SAFARI.options(true, null, true);
+        Bidi.request(safari, Browser.SAFARI);
+        Assert.assertNull(safari.getCapability("webSocketUrl"));
+
+        DriverFactory.applyCapabilities(chrome, Map.of("webSocketUrl", "false"));
+        Assert.assertEquals(chrome.getCapability("webSocketUrl"), false, "cap.webSocketUrl=false wins");
+
+        System.setProperty("browser.bidi", "false");
+        ChromeOptions off = new ChromeOptions();
+        Bidi.request(off, Browser.CHROME);
+        Assert.assertNull(off.getCapability("webSocketUrl"));
+        Assert.assertFalse(Bidi.active(null));
     }
 
     @Test

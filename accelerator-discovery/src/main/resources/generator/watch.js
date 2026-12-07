@@ -1,13 +1,17 @@
 // --watch: a "Capture" button (bottom right) and Alt+Shift+C, so the person navigating can ask for what is on screen
 // now (an open dialog, tab or panel) to be added to the page file. The button lives in a closed shadow root: the
-// page scanner never sees it. Requests are counted here and collected by the generator (window.__accWatchTake).
+// page scanner never sees it. With WebDriver BiDi a request goes straight to the generator over a channel
+// (__accSend); without it requests are counted here and collected by the generator (window.__accWatchTake).
 (() => {
-  if (window.__accWatch) return;
+  if (window.__accWatch || window !== window.top) return;   // the top page only, not its frames
   window.__accWatch = true;
   let requests = 0;
   let flash = () => {};
   window.__accWatchTake = () => { const n = requests; requests = 0; return n; };
-  window.__accWatchCapture = () => { requests++; flash(); };
+  window.__accWatchCapture = () => {
+    if (typeof __accSend === 'function') __accSend('capture'); else requests++;
+    flash();
+  };
 
   // While the generator scans or captures, the page takes no clicks or typing: a change in the middle of a scan
   // would mix two states in one page file. Set by __accWatchStatus (busy); lifted after 30 s whatever happens.

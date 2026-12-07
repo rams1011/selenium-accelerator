@@ -1,6 +1,7 @@
 package com.accelerator.core;
 
 import com.accelerator.config.ConfigManager;
+import com.accelerator.driver.Bidi;
 import com.accelerator.driver.DriverManager;
 import com.accelerator.driver.PageTracker;
 import com.accelerator.model.UrlPattern;
@@ -43,12 +44,19 @@ public final class ActionWait {
         return spec;
     }
 
-    /** Called just before the action: for {@code api}, the browser's clock, so only requests the action made count. */
+    /**
+     * Called just before the action: for {@code api}, a mark so only requests the action made count. With WebDriver
+     * BiDi the browser's own network events are watched (every request: fetch, XHR, a form post, a page load);
+     * without it, what the page tracker saw (fetch and XHR), from the browser's clock.
+     */
     long before() {
         if (spec.type() != WaitFor.Type.API) {
             return 0;
         }
         WebDriver driver = DriverManager.getDriver();
+        if (Bidi.active(driver)) {
+            return Bidi.requestMark(driver);
+        }
         PageTracker.ensure(driver);
         Object now = ((JavascriptExecutor) driver).executeScript("return Date.now();");
         return now instanceof Number n ? n.longValue() : 0;
@@ -60,8 +68,9 @@ public final class ActionWait {
         String what = "'" + elementName + "' waitFor: " + spec;
         try {
             switch (spec.type()) {
-                case API -> Waits.fluent(timeout).until(d -> Boolean.TRUE.equals(
-                        ((JavascriptExecutor) d).executeScript(REQUEST_DONE, since, spec.target(), spec.method())));
+                case API -> Waits.fluent(timeout).until(d -> Bidi.active(d)
+                        ? Bidi.requestDone(d, since, spec.target(), spec.method())
+                        : Boolean.TRUE.equals(((JavascriptExecutor) d).executeScript(REQUEST_DONE, since, spec.target(), spec.method())));
                 case VISIBLE -> target.get().waitUntilVisible();
                 case GONE -> target.get().waitUntilInvisible();
                 case URL -> Waits.fluent(timeout).until(d -> UrlPattern.isPattern(spec.target())

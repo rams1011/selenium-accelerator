@@ -1,10 +1,13 @@
-// Installed in every page by the accelerator (before the page's own scripts on Chrome/Edge).
+// Installed in every page by the accelerator (before the page's own scripts with WebDriver BiDi or on Chrome/Edge).
 // Tracks requests in flight and DOM changes (for waits), and JavaScript errors and failed requests (for reports).
 // Errors and requests are kept in sessionStorage so they survive navigation within the same site.
 (function () {
   if (window.__acc) { return; }
   var IGNORE = /*IGNORE*/[];
   var HTTP_ERROR_FROM = /*HTTP_ERROR_FROM*/500;
+  // true when the browser reports errors to the framework itself (WebDriver BiDi): only failed resources and unhandled
+  // promise rejections are kept here (the browser would report a rejection as a plain exception)
+  var NATIVE = /*NATIVE*/false;
   var acc = window.__acc = { pending: 0, requests: [], errors: [], lastMutation: Date.now() };
   var ERR_KEY = '__acc_errors', REQ_KEY = '__acc_requests';
   try { acc.errors = JSON.parse(sessionStorage.getItem(ERR_KEY) || '[]'); } catch (e) { }
@@ -17,6 +20,7 @@
     } catch (e) { }
   }
   function error(type, message, source) {
+    if (NATIVE && type !== 'resource' && type !== 'rejection') { return; }
     acc.errors.push({ type: type, message: String(message).slice(0, 1000), source: source || location.href, time: Date.now() });
     save();
   }
@@ -32,10 +36,11 @@
   }, true);
   window.addEventListener('unhandledrejection', function (e) {
     var r = e.reason;
+    if (NATIVE) { e.preventDefault(); }   // recorded here, so the browser doesn't report it as well
     error('rejection', r && (r.stack || r.message) || String(r));
   });
   var consoleError = console.error;
-  console.error = function () {
+  if (!NATIVE) console.error = function () {
     try {
       error('console', Array.prototype.map.call(arguments, function (a) {
         return a && a.stack ? a.stack : (typeof a === 'object' ? JSON.stringify(a) : String(a));

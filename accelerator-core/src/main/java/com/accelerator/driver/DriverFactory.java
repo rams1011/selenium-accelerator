@@ -27,6 +27,7 @@ import java.util.Map;
  *   <li>{@code cap.*}: any extra capability. A name with a vendor prefix and a dot goes into that vendor's
  *       options: {@code cap.bstack:options.os=Windows} becomes {@code "bstack:options": {"os": "Windows"}}.
  *       Values may use {@code ${secret:...}} and {@code ${env:...}}; true/false and numbers are typed.</li>
+ *   <li>{@code browser.bidi}: WebDriver BiDi (default true) for Chrome, Edge and Firefox; see {@link Bidi}.</li>
  *   <li>{@code mobile.emulation}: Chrome/Edge device emulation, a device name ("Pixel 7") or
  *       {@code 390x844@3} (width x height @ pixel ratio); {@code mobile.user.agent} optionally.</li>
  * </ul>
@@ -53,6 +54,7 @@ public final class DriverFactory {
 
         Browser kind = Browser.named(browser);
         MutableCapabilities options = kind.options(headless, downloads, remote);
+        Bidi.request(options, kind);   // webSocketUrl; cap.webSocketUrl=false or browser.bidi=false turns it off
         applyCapabilities(options, ConfigManager.withPrefix("cap."));
 
         WebDriver driver;
@@ -91,6 +93,7 @@ public final class DriverFactory {
             driver = kind.startLocal(options);
         }
         Downloads.register(driver, downloads, remote);
+        Bidi.start(driver);            // log and network events, preload scripts
         PageTracker.install(driver);   // waits, browser errors and the replay's network list
         Replay.start(driver);          // frames and actions for the failure replay
 

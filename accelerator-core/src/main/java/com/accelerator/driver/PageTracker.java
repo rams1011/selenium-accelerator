@@ -20,14 +20,16 @@ import java.util.Map;
 /**
  * The accelerator's script inside the page ({@code accelerator/tracker.js}): requests in flight and DOM changes
  * for {@link com.accelerator.core.Waits}, and JavaScript errors and failed requests for {@link BrowserErrors} and the
- * replay. On Chrome and Edge it is installed before the page's own scripts (Chrome DevTools Protocol), so it sees
- * everything from the first request; on other browsers it is added when the framework first waits on a page.
+ * replay. With WebDriver BiDi (Chrome, Edge, Firefox; {@link Bidi}) it is a preload script, before the page's own
+ * scripts, and the browser itself reports JavaScript errors and failed requests; without it, Chrome and Edge get it
+ * through the DevTools Protocol, and other browsers when the framework first waits on a page.
  */
 public final class PageTracker {
 
     private static final Logger LOG = LoggerFactory.getLogger(PageTracker.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     private static volatile String source;
+    private static volatile String nativeSource;
 
     private PageTracker() {
     }
@@ -37,10 +39,14 @@ public final class PageTracker {
         if (!ConfigManager.getBoolean("page.tracker", true)) {
             return;
         }
+        if (Bidi.preload(driver, script(true))) {
+            LOG.debug("Page tracker installed for every new document (BiDi)");
+            return;
+        }
         try {
             WebDriver d = driver instanceof HasCdp ? driver : new Augmenter().augment(driver);
             if (d instanceof HasCdp cdp) {
-                cdp.executeCdpCommand("Page.addScriptToEvaluateOnNewDocument", Map.of("source", script()));
+                cdp.executeCdpCommand("Page.addScriptToEvaluateOnNewDocument", Map.of("source", script(false)));
                 LOG.debug("Page tracker installed for every new document");
             }
         } catch (RuntimeException e) {
@@ -54,13 +60,17 @@ public final class PageTracker {
             return;
         }
         try {
-            ((JavascriptExecutor) driver).executeScript(script());
+            ((JavascriptExecutor) driver).executeScript(script(Bidi.active(driver)));
         } catch (RuntimeException e) {
             LOG.debug("Page tracker not added: {}", e.getMessage());
         }
     }
 
-    static String script() {
+    /**
+     * @param nativeErrors the browser reports errors over BiDi: the tracker keeps only failed resources (images,
+     *                     scripts, stylesheets) and unhandled promise rejections, so nothing is counted twice
+     */
+    static String script(boolean nativeErrors) {
         String s = source;
         if (s == null) {
             try (InputStream in = PageTracker.class.getClassLoader().getResourceAsStream("accelerator/tracker.js")) {
@@ -77,6 +87,13 @@ public final class PageTracker {
             }
             source = s;
         }
-        return s;
+        if (!nativeErrors) {
+            return s;
+        }
+        String n = nativeSource;
+        if (n == null) {
+            n = nativeSource = s.replace("/*NATIVE*/false", "true");
+        }
+        return n;
     }
 }

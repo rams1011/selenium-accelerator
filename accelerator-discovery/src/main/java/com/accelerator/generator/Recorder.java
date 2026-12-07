@@ -44,13 +44,17 @@ public final class Recorder {
             .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     /** One user action, as the recorder script saw it. */
+    /** @param time when it happened, by the browser's clock */
     public record Event(String action, String name, String kind, List<String> locators, String quality,
-                        String value, String path, String url) {
+                        String value, String path, String url, Long time) {
     }
 
     private final WebDriver driver;
     private final List<Event> events = new ArrayList<>();
     private final String script;
+    /** Events come over a WebDriver BiDi channel as they happen (else they are drained by {@link #poll()}). */
+    private boolean channel;
+    private volatile java.util.function.Consumer<Event> onEvent;
 
     private Recorder(WebDriver driver) throws IOException {
         this.driver = driver;
@@ -60,6 +64,10 @@ public final class Recorder {
     /** Starts recording on the current page and every page loaded after it. */
     public static Recorder start(WebDriver driver) throws IOException {
         Recorder r = new Recorder(driver);
+        if (com.accelerator.driver.Bidi.preload(driver, r.script, r::received)) {
+            r.channel = true;   // in every page from now on, and in this one
+            return r;
+        }
         try {
             WebDriver d = driver instanceof HasCdp ? driver : new Augmenter().augment(driver);
             if (d instanceof HasCdp cdp) {
@@ -72,9 +80,64 @@ public final class Recorder {
         return r;
     }
 
-    /** Collects the events recorded so far (call it regularly, and before finishing). */
+    /** An event from the BiDi channel. */
+    private void received(Object message) {
+        Event e;
+        try {
+            e = JSON.readValue(String.valueOf(message), Event.class);
+        } catch (IOException ex) {
+            return;
+        }
+        synchronized (this) {
+            events.add(e);
+        }
+        java.util.function.Consumer<Event> c = onEvent;
+        if (c != null) {
+            c.accept(e);
+        }
+    }
+
+    /** True when events come over a WebDriver BiDi channel as they happen, without polling. */
+    public boolean live() {
+        return channel;
+    }
+
+    /**
+     * Collects the events recorded so far (call it regularly without BiDi, and before finishing). With BiDi it
+     * also takes events from pages the channel didn't reach, and gives events still on their way a moment.
+     */
     @SuppressWarnings("unchecked")
-    public synchronized List<Event> poll() {
+    public List<Event> poll() {
+        if (channel) {
+            settle();
+        }
+        return drain();
+    }
+
+    /** Waits until no event has come for a moment (at most 2 s): the last click's event may still be on its way. */
+    private void settle() {
+        long end = System.currentTimeMillis() + 2000;
+        int seen = -1;
+        while (System.currentTimeMillis() < end) {
+            int n;
+            synchronized (this) {
+                n = events.size();
+            }
+            if (n == seen) {
+                return;
+            }
+            seen = n;
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private synchronized List<Event> drain() {
         Object raw;
         try {
             JavascriptExecutor js = (JavascriptExecutor) driver;
@@ -88,6 +151,10 @@ public final class Recorder {
         }
         for (Object o : (List<Object>) raw) {
             events.add(JSON.convertValue(o, Event.class));
+        }
+        if (channel && !((List<Object>) raw).isEmpty()) {
+            // events from a page the channel didn't reach: put everything in the order it happened
+            events.sort(java.util.Comparator.comparing(e -> e.time() == null ? 0L : e.time()));
         }
         return List.copyOf(events);
     }
@@ -318,8 +385,12 @@ public final class Recorder {
             System.out.println();
             System.out.println(">>> Recording. Use the application in the browser as a user would.");
             System.out.println(">>> Press Enter here when you are done.");
+            if (recorder.live()) {
+                recorder.onEvent = e -> System.out.println("  " + e.action() + " " + e.name()
+                        + (e.value() == null || e.action().equals("secret") ? "" : " = " + e.value()));
+            }
             Thread poller = new Thread(() -> {
-                while (!Thread.currentThread().isInterrupted()) {
+                while (!recorder.live() && !Thread.currentThread().isInterrupted()) {
                     int before = recorder.events.size();
                     List<Event> all = recorder.poll();
                     for (Event e : all.subList(before, all.size())) {

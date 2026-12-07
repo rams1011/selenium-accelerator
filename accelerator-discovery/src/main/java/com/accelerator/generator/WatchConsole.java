@@ -78,7 +78,7 @@ final class WatchConsole {
                     }
                 }
                 try {
-                    Thread.sleep(500);
+                    w.pause(500);   // a capture request wakes it at once
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     break;

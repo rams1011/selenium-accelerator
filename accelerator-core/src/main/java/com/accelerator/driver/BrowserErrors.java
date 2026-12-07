@@ -14,7 +14,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * JavaScript errors and failed requests seen by the page tracker during a test. A broken page often still looks
+ * JavaScript errors and failed requests during a test: reported by the browser over WebDriver BiDi ({@link Bidi}),
+ * or seen by the page tracker in the page without it (failed resources always come from the tracker). A broken page often still looks
  * fine: these catch it.
  * <pre>
  *   browser.errors.fail=true                       fail the test when one of these happens (default: report only)
@@ -46,15 +47,20 @@ public final class BrowserErrors {
             return List.of();
         }
         WebDriver driver = DriverManager.getDriver();
+        List<String> ignore = list("browser.errors.ignore", "");
+        List<Error> out = new ArrayList<>();
+        for (Error e : Bidi.errors(driver)) {   // what the browser reported over BiDi
+            if (ignore.stream().noneMatch(i -> e.message().contains(i) || e.source().contains(i))) {
+                out.add(e);
+            }
+        }
         Object raw;
         try {
             raw = ((JavascriptExecutor) driver).executeScript(
                     "return window.__acc ? window.__acc.errors : JSON.parse(sessionStorage.getItem('__acc_errors') || '[]')");
         } catch (RuntimeException e) {
-            return List.of();   // alert open, browser gone, page without storage access
+            return out;   // alert open, browser gone, page without storage access
         }
-        List<String> ignore = list("browser.errors.ignore", "");
-        List<Error> out = new ArrayList<>();
         if (raw instanceof List<?> list) {
             for (Object o : list) {
                 if (o instanceof Map<?, ?> m) {

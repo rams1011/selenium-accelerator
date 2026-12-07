@@ -25,6 +25,7 @@
         <classes>
             <class name="com.example.local.ProductionFeaturesTest"/>
             <class name="com.example.local.StabilityFeaturesTest"/>
+            <class name="com.example.local.BidiTest"/>
             <class name="com.example.local.ComponentLibraryTest"/>
             <class name="com.example.local.GeneratorCrawlTest"/>
             <class name="com.example.local.GeneratorDiscoveryTest"/>

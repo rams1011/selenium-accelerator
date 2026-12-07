@@ -26,6 +26,10 @@ final class WatchPage {
     private final WebDriver driver;
     private final String script;
     private final Set<String> windows = new LinkedHashSet<>();
+    /** Capture requests that came over the WebDriver BiDi channel since the last step. */
+    private final java.util.concurrent.atomic.AtomicInteger captures = new java.util.concurrent.atomic.AtomicInteger();
+    /** Released by a capture request: the next step starts at once instead of after the pause. */
+    private final java.util.concurrent.Semaphore wake = new java.util.concurrent.Semaphore(0);
     /** The page was shown as busy (input blocked) since {@link #startStep()}. */
     private boolean busyShown;
 
@@ -33,6 +37,25 @@ final class WatchPage {
         this.driver = driver;
         this.script = resource("generator/watch.js");
         windows.addAll(driver.getWindowHandles());
+        // with BiDi the Capture button is in every page before it shows, and a click reaches the generator at once
+        com.accelerator.driver.Bidi.preload(driver, script, m -> {
+            if ("capture".equals(m)) {
+                captures.incrementAndGet();
+                wake.release();
+            }
+        });
+    }
+
+    /** Waits up to {@code ms} between steps; a capture request ends the wait at once. */
+    void pause(long ms) throws InterruptedException {
+        if (wake.tryAcquire(ms, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            wake.drainPermits();
+        }
+    }
+
+    /** Ends the current {@link #pause} at once. */
+    void wake() {
+        wake.release();
     }
 
     /** A new step: nothing shown as busy yet. */
@@ -182,15 +205,16 @@ final class WatchPage {
 
     /** Adds the Capture button where missing and collects its requests. */
     boolean takeCaptureRequests() {
+        boolean asked = captures.getAndSet(0) > 0;
         try {
             Object n = js("if (!window.__accWatch) { return -1; } return window.__accWatchTake();");
             if (n instanceof Number num && num.intValue() < 0) {
                 js(script);
-                return false;
+                return asked;
             }
-            return n instanceof Number num && num.intValue() > 0;
+            return asked || n instanceof Number num && num.intValue() > 0;
         } catch (WebDriverException e) {
-            return false;   // loading, or an alert is open
+            return asked;   // loading, or an alert is open
         }
     }
 

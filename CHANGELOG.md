@@ -6,6 +6,21 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (roadmap phase 3 of the AutoCrawl merge: WebDriver BiDi)
+- **BiDi on by default** for Chrome, Edge and Firefox, locally and on a Grid (`webSocketUrl`). `browser.bidi=false`
+  (or `cap.webSocketUrl=false`) goes back to the DevTools Protocol and polling; Safari always uses those. New
+  `com.accelerator.driver.Bidi`.
+- **Preload scripts.** The page tracker, the recorder and the watch's Capture button are BiDi preload scripts: in
+  every page and frame before the page's own scripts, on Firefox too (before: Chrome/Edge only, through DevTools).
+- **Errors from the browser.** Uncaught exceptions, console.error and failed requests come from BiDi log and network
+  events: they survive navigating to another site, and include page loads and form posts (before: fetch/XHR only).
+  console.error is no longer wrapped. Unhandled promise rejections (which the browser reports like any exception)
+  and failed images, scripts and stylesheets still come from the tracker, so each error is listed once.
+- **`waitFor: api`** watches the browser's network events: any request after the action, not only fetch/XHR.
+- **Recorder and watch without polling.** Recorded actions and Capture clicks reach Java over a BiDi channel as they
+  happen; the watch's next step starts at once on a capture. `Recorder.live()` says whether the channel is in use.
+  `Recorder.Event` gains `time`.
+
 ### Added (roadmap phase 6 of the AutoCrawl merge: insight)
 - **Navigation graph.** Every multi-page run (crawl, explore, watch, --urls, --sitemap) writes
   `target/crawl-graph.json`: the pages and the links followed, clicks made (to pages and to page states such as a

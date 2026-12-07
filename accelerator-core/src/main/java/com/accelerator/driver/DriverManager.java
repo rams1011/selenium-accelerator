@@ -131,6 +131,7 @@ public final class DriverManager {
             try {
                 Network.release(driver);
                 Replay.release(driver);
+                Bidi.release(driver);
                 driver.quit();
             } catch (RuntimeException e) {
                 errors.add(e);

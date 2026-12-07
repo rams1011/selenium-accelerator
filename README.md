@@ -463,6 +463,7 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 | Self-healing | When every locator fails, the element is found by its recorded fingerprint (text, attributes, label, position); look-alikes are rejected. `target/healing-report.md` lists what healed; `.\generate-page.ps1 heal` updates the page files. | `healing.*` |
 | App-aware waits | Waits for requests in flight, jQuery/Angular and a quiet DOM after navigation and before every action. | `wait.dom.quiet.ms`, `wait.app.idle`, `wait.ignore.urls` |
 | Browser errors | JavaScript errors and failed requests are attached to every test; optionally fail it. | `browser.errors.*` |
+| WebDriver BiDi | On by default for Chrome, Edge and Firefox (local and Grid): the accelerator's scripts are in every page before the page's own (Firefox included), the browser reports exceptions, console errors and failed requests itself (page loads and form posts too, and they survive leaving the site), `waitFor: api` watches the browser's network, and the recorder and watch get events as they happen instead of polling. Safari, or `browser.bidi=false`: the DevTools Protocol and polling. | `browser.bidi`, `cap.webSocketUrl` |
 | Replay | Failed tests get a "Replay" attachment: frames, actions, requests and errors in one page. | `replay` |
 
 ## Authoring tools
@@ -496,4 +497,4 @@ The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=tr
 5. ~~API hooks for test data setup and teardown~~ (done)
 6. AI-assisted test generation from manual test cases
 7. ~~Project template, recorder, generator v2, components, test data, email/SMS~~ (done: phase 2)
-8. Accessibility checks (axe-core), visual comparison, WebDriver BiDi, Appium, API module (phase 3)
+8. Accessibility checks (axe-core), visual comparison, Appium, API module (WebDriver BiDi: done, AutoCrawl merge phase 3)
