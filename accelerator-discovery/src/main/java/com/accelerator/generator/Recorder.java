@@ -443,6 +443,14 @@ public final class Recorder {
 
     /** recorder.js with the page scanner's naming and locator helpers inside. */
     private static String script() throws IOException {
+        return withScanHelpers(resource("generator/recorder.js"));
+    }
+
+    /**
+     * A browser script with the page scanner's naming and locator helpers put in place of its SCAN placeholder
+     * comment (recorder.js, watch.js): the same names and locators as the page files get.
+     */
+    static String withScanHelpers(String script) throws IOException {
         String scan = resource("generator/scan.js");
         int start = scan.indexOf("const opts = arguments[0]");
         int end = scan.indexOf("// ------------------------------------------------------------------ scan");
@@ -450,7 +458,7 @@ public final class Recorder {
             throw new IllegalStateException("generator/scan.js has changed: the recorder can't find its helpers");
         }
         String helpers = scan.substring(start, end).replace("const opts = arguments[0] || {};", "const opts = {};");
-        return resource("generator/recorder.js").replace("/*SCAN*/", helpers);
+        return script.replace("/*SCAN*/", helpers);
     }
 
     private static String resource(String name) throws IOException {

@@ -1,15 +1,20 @@
 package com.example.local;
 
 import com.accelerator.auth.Auth;
+import com.accelerator.auth.Credentials;
 import com.accelerator.auth.FormSignIn;
+import com.accelerator.auth.SignInStrategy;
 import com.accelerator.base.BaseTest;
 import com.accelerator.base.SignedInTest;
 import com.accelerator.config.ConfigManager;
 import com.accelerator.core.SmartElement;
 import com.accelerator.core.Waits;
+import com.accelerator.driver.DriverManager;
 import io.qameta.allure.Description;
 import io.qameta.allure.Feature;
 import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.WebDriver;
 import org.testng.Assert;
 import org.testng.SkipException;
 import org.testng.annotations.AfterMethod;
@@ -133,5 +138,61 @@ public class SignInChecksTest extends BaseTest {
 
         set("auth.missing.user", "fail");
         Assert.expectThrows(IllegalStateException.class, nobody::signIn);
+    }
+
+    @Test
+    @Description("Without auth.signed.in a session can't be checked, so it isn't copied: every browser signs in")
+    public void withoutAMarkerEveryBrowserSignsInThroughTheForm() {
+        set("auth.signed.in", "");
+        Auth.forgetSessions();
+        Auth.signInAs("local");
+        int afterFirst = LocalSite.SIGN_INS.get();
+
+        DriverManager.switchTo("second");
+        Auth.signInAs("local");
+        Assert.assertEquals(new LocalHomePage().go("/home.html").signedInAs.getText(), "Signed in as ada");
+        Assert.assertEquals(LocalSite.SIGN_INS.get(), afterFirst + 1, "the second browser signed in through the form");
+    }
+
+    /** Never sure the browser is signed in, and notes whether the browser still had a session when asked to sign in. */
+    public static class Unsure implements SignInStrategy {
+        static volatile String leftOver;
+
+        @Override
+        public void signIn(WebDriver driver, Credentials user) {
+            Object storage = ((JavascriptExecutor) driver).executeScript("return Object.keys(localStorage)"
+                    + ".concat(Object.keys(sessionStorage)).filter(k => !k.startsWith('__acc')).length");
+            leftOver = driver.manage().getCookies().size() + " cookie(s), " + storage + " storage item(s)";
+            new FormSignIn().signIn(driver, user);
+        }
+
+        @Override
+        public boolean isSignedIn(WebDriver driver) {
+            return false;
+        }
+    }
+
+    @Test
+    @Description("A copied session that isn't accepted is removed before signing in again")
+    public void aRejectedSessionIsRemovedBeforeSigningInAgain() {
+        set("auth.strategy", Unsure.class.getName());
+        Auth.forgetSessions();
+        Auth.signInAs("local");
+        ((JavascriptExecutor) driver()).executeScript("localStorage.setItem('app-token', 'x')");
+
+        Auth.signInAs("local");   // restores the stored session, isn't sure of it, clears it, signs in
+        Assert.assertEquals(Unsure.leftOver, "0 cookie(s), 0 storage item(s)");
+        Assert.assertEquals(new LocalHomePage().go("/home.html").signedInAs.getText(), "Signed in as ada");
+    }
+
+    @Test
+    @Description("A sign-in element the page files don't define names the auth.* setting to change, and a value")
+    public void anUndefinedSignInElementNamesItsSetting() {
+        set("auth.submit", "Go button");
+        set("auth.session.reuse", "false");
+        IllegalArgumentException e = Assert.expectThrows(IllegalArgumentException.class, () -> Auth.signInAs("local"));
+        Assert.assertTrue(e.getMessage().startsWith("auth.submit='Go button': Element 'Go button' is not defined in"), e.getMessage());
+        Assert.assertTrue(e.getMessage().endsWith("Set auth.submit in config/default.properties to the element's name on the"
+                + " 'Local Login' page (auth.page), e.g. auth.submit=Sign in button"), e.getMessage());
     }
 }

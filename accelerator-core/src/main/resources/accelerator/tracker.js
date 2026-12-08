@@ -8,7 +8,11 @@
   // true when the browser reports errors to the framework itself (WebDriver BiDi): only failed resources and unhandled
   // promise rejections are kept here (the browser would report a rejection as a plain exception)
   var NATIVE = /*NATIVE*/false;
-  var acc = window.__acc = { pending: 0, requests: [], errors: [], lastMutation: Date.now() };
+  // true when installed before the page's own scripts (BiDi preload, DevTools): every request is counted from the
+  // start, so the waits trust the count below over jQuery's own (which knows nothing of wait.ignore.urls)
+  var EARLY = /*EARLY*/false;
+  var acc = window.__acc = { pending: 0, requests: [], errors: [], lastMutation: Date.now(),
+                             early: EARLY, since: Date.now(), ignore: IGNORE };
   var ERR_KEY = '__acc_errors', REQ_KEY = '__acc_requests';
   try { acc.errors = JSON.parse(sessionStorage.getItem(ERR_KEY) || '[]'); } catch (e) { }
   try { acc.requests = JSON.parse(sessionStorage.getItem(REQ_KEY) || '[]'); } catch (e) { }

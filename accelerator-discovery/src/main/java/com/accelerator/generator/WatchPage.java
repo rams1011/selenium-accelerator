@@ -35,15 +35,84 @@ final class WatchPage {
 
     WatchPage(WebDriver driver) throws IOException {
         this.driver = driver;
-        this.script = resource("generator/watch.js");
+        this.script = Recorder.withScanHelpers(resource("generator/watch.js"));
         windows.addAll(driver.getWindowHandles());
         // with BiDi the Capture button is in every page before it shows, and a click reaches the generator at once
         com.accelerator.driver.Bidi.preload(driver, script, m -> {
             if ("capture".equals(m)) {
                 captures.incrementAndGet();
                 wake.release();
+            } else if (m instanceof String text && text.startsWith("click:")) {
+                Click c = Click.parse(text.substring("click:".length()));
+                if (c != null) {
+                    lastClick.set(c);
+                }
             }
         });
+    }
+
+    /**
+     * An element the person clicked: its name and locators as the page scanner gives them, the page it was on, and
+     * when the generator learnt of it (its own clock: the browser's may differ on a remote grid).
+     */
+    record Click(String name, String kind, List<String> locators, String url, long seen) {
+
+        private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
+        /** When it happened by the browser's clock (watch.js's Date.now()), or 0. */
+        static long time(String json) {
+            try {
+                return JSON.readTree(json).path("time").asLong(0);
+            } catch (IOException | RuntimeException e) {
+                return 0;
+            }
+        }
+
+        /** The click from watch.js's JSON, seen now, or null if it can't be read. */
+        static Click parse(String json) {
+            return parse(json, 0);
+        }
+
+        /** As {@link #parse(String)}, for a click that happened {@code agoMs} before now (by the browser's clock). */
+        static Click parse(String json, long agoMs) {
+            try {
+                com.fasterxml.jackson.databind.JsonNode n = JSON.readTree(json);
+                List<String> locators = new ArrayList<>();
+                n.path("locators").forEach(l -> locators.add(l.asText()));
+                if (locators.isEmpty()) {
+                    return null;
+                }
+                return new Click(n.path("name").asText(""), n.path("kind").asText(""), List.copyOf(locators),
+                        Urls.clean(n.path("url").asText("")), System.currentTimeMillis() - Math.max(0, agoMs));
+            } catch (IOException | RuntimeException e) {
+                return null;
+            }
+        }
+    }
+
+    /** The last click the BiDi channel brought, until {@link #takeClick()} takes it. */
+    private final java.util.concurrent.atomic.AtomicReference<Click> lastClick = new java.util.concurrent.atomic.AtomicReference<>();
+
+    /**
+     * The last element clicked since the previous call, or null: from the BiDi channel, else from the page's
+     * sessionStorage (where it survives the page load the click started).
+     */
+    Click takeClick() {
+        Click viaChannel = lastClick.getAndSet(null);
+        Click stored = null;
+        try {
+            // with the browser's time now: how long ago it happened, whatever the two clocks say
+            Object r = js("const c = window.__accWatchClick ? window.__accWatchClick() : null;"
+                    + " return c ? [c, Date.now()] : null;");
+            if (r instanceof List<?> pair && pair.size() == 2 && pair.get(1) instanceof Number now) {
+                String json = String.valueOf(pair.get(0));
+                long time = Click.time(json);
+                stored = Click.parse(json, time > 0 ? now.longValue() - time : 0);
+            }
+        } catch (WebDriverException e) {
+            // loading, or an alert is open: the click stays in sessionStorage for the next look
+        }
+        return viaChannel != null ? viaChannel : stored;   // the same click both ways: the channel's came first
     }
 
     /** Waits up to {@code ms} between steps; a capture request ends the wait at once. */

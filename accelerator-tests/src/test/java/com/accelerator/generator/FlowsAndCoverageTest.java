@@ -5,9 +5,16 @@ import com.accelerator.model.PageModel;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /** The navigation graph's file, the flows made from it and coverage, without a browser. */
 public class FlowsAndCoverageTest {
@@ -114,5 +121,134 @@ public class FlowsAndCoverageTest {
         String md = Coverage.markdown(r);
         Assert.assertTrue(md.contains("| `trip.yaml` | **none** |  | 0 of 1 |"), md);
         Assert.assertTrue(md.contains("- `home.yaml`: Logo, Profile menu"), md);
+    }
+
+    // ------------------------------------------------------------------ after a --watch: clicks with locators
+
+    /** A watched app: signed in on Login, then clicks between pages (locators as the watch recorded them). */
+    private static final NavGraph WATCHED = new NavGraph("http://localhost:8080", "2026-12-08 10:00",
+            List.of(new NavGraph.Node("Login", "http://localhost:8080/", "login.yaml", "written", null),
+                    new NavGraph.Node("Trips", "http://localhost:8080/trips", "trips.yaml", "written", null),
+                    new NavGraph.Node("Trips New", "http://localhost:8080/trips/new", "trips-new.yaml", "written", null),
+                    new NavGraph.Node("Approvals", "http://localhost:8080/approvals", "approvals.yaml", "written", null),
+                    new NavGraph.Node("Claims", "http://localhost:8080/claims", "claims.yaml", "written", null),
+                    new NavGraph.Node("Profile", "http://localhost:8080/profile", "profile.yaml", "written", null),
+                    new NavGraph.Node("Executive", "http://localhost:8080/executive", "executive.yaml", "written", null)),
+            List.of(new NavGraph.Link("Trips", "Trips New", "New request", "click", List.of("css=a.new-request")),
+                    new NavGraph.Link("Trips", "Approvals", "Inbox", "click", List.of("css=nav a.inbox")),
+                    new NavGraph.Link("Trips New", "Claims", "Steps", "click", List.of("css=h2.steps")),
+                    new NavGraph.Link("Approvals", "Profile", "Me", "click", List.of("css=#me", "xpath=//a[.='Me']")),
+                    new NavGraph.Link("Trips", "Executive", null, "visit")));
+
+    private static Path watchedPages() throws Exception {
+        Path dir = Files.createTempDirectory("watched");
+        Files.writeString(dir.resolve("login.yaml"), """
+                schemaVersion: 2
+                url: /
+                elements:
+                  Email: id=email
+                  Password: css=input[type='password']
+                  Sign in button: css=button[type='submit']
+                """);
+        Files.writeString(dir.resolve("trips.yaml"), """
+                schemaVersion: 2
+                url: /trips
+                elements:
+                  My trips heading: tag=h1
+                  New request link:
+                    - link=New request
+                    - css=a.new-request
+                """);
+        Files.writeString(dir.resolve("trips-new.yaml"), "schemaVersion: 2\nurl: /trips/new\nelements:\n  Steps heading: css=h2.steps\n");
+        Files.writeString(dir.resolve("approvals.yaml"), "schemaVersion: 2\nurl: /approvals\nelements:\n  Inbox heading: tag=h1\n");
+        Files.writeString(dir.resolve("claims.yaml"), "schemaVersion: 2\nurl: /claims\nelements:\n  Claims heading: tag=h1\n");
+        Files.writeString(dir.resolve("profile.yaml"), "schemaVersion: 2\nurl: /profile\nelements:\n  Name: id=name\n");
+        Files.writeString(dir.resolve("executive.yaml"), "schemaVersion: 2\nurl: /executive\nelements:\n  Period dropdown: id=period\n");
+        Files.writeString(dir.resolve("common.yaml"), "schemaVersion: 2\nelements:\n  Inbox link: css=nav a.inbox\n");
+        return dir;
+    }
+
+    @Test
+    public void aWatchedClickIsMatchedByItsLocatorsInThePageOrCommon() throws Exception {
+        Path pages = watchedPages();
+        PageModel trips = PageFileReader.read("Trips", Files.readString(pages.resolve("trips.yaml")), "trips.yaml");
+        PageModel common = PageFileReader.read("Common", Files.readString(pages.resolve("common.yaml")), "common.yaml");
+        Assert.assertEquals(Flows.target(trips, common, WATCHED.links().get(0)), new Flows.Target("New request link", false, null),
+                "by its second locator, not its label");
+        Assert.assertEquals(Flows.target(trips, common, WATCHED.links().get(1)), new Flows.Target("Inbox link", true, null));
+        Assert.assertEquals(Flows.target(trips, common, WATCHED.links().get(3)).inline(), List.of("css=#me", "xpath=//a[.='Me']"),
+                "nowhere in the files: the recorded locators");
+
+        String feature = Flows.feature(WATCHED, pages, Path.of("target/crawl-graph.json"));
+        Assert.assertTrue(feature.startsWith("Feature: Navigation from Trips"), "not from the sign-in page: " + feature);
+        Assert.assertTrue(feature.contains("When I click \"Inbox link\""), feature);
+        Assert.assertFalse(feature.contains("Executive"), "a visit is no way: " + feature);
+
+        Path file = Files.createTempDirectory("graph").resolve("crawl-graph.json");
+        WATCHED.write(file);
+        Assert.assertEquals(NavGraph.read(file), WATCHED, "locators read back");
+        GRAPH.write(file);
+        Assert.assertFalse(Files.readString(file).contains("locators"), "links without locators are written as before");
+    }
+
+    @Test
+    public void flowsTestWritesACompilableNavigationTestOverThePageObjects() throws Exception {
+        Path pages = watchedPages();
+        Path out = Files.createTempDirectory("navtest");
+        Path java = out.resolve("java");
+        Assert.assertEquals(CodeGenerator.run(new String[]{"--code", pages.toString(), "--package", "gen.pages",
+                "--java-out", java.toString()}), 0);
+        Path graph = out.resolve("crawl-graph.json");
+        WATCHED.write(graph);
+        ByteArrayOutputStream console = new ByteArrayOutputStream();
+        PrintStream print = new PrintStream(console, true, StandardCharsets.UTF_8);
+        String[] args = {"--test", "--graph", graph.toString(), "--pages", pages.toString(), "--java-out", java.toString()};
+        Assert.assertEquals(Flows.run(args, print), 0, console.toString(StandardCharsets.UTF_8));
+
+        String test = Files.readString(java.resolve("gen/tests/NavigationTest.java"));
+        Assert.assertTrue(test.contains("package gen.tests;") && test.contains("import gen.pages.TripsPage;"), "the page package is found: " + test);
+        Assert.assertTrue(test.contains("public class NavigationTest extends SignedInTest"), "login.yaml has a password field: " + test);
+        Assert.assertTrue(test.contains("""
+                    public void reachTripsNew() {
+                        TripsPage trips = new TripsPage().open();
+                        trips.clickNewRequest();
+                        TripsNewPage tripsNew = new TripsNewPage().whenLoaded();
+                """), test);
+        Assert.assertTrue(test.contains("new CommonPage().clickInbox();   // in pages/common.yaml"), test);
+        Assert.assertTrue(test.contains("ObjectRepository.element(\"Trips New\", \"Steps heading\", Map.of()).click();"),
+                "an element without a click method: " + test);
+        Assert.assertTrue(test.contains("ObjectRepository.toSmartElement(\"css=#me\", List.of(\"css=#me\", \"xpath=//a[.='Me']\")).click();"),
+                "an element in no page file: " + test);
+        Assert.assertTrue(test.contains("// Not reached by a click during the run (a typed address, the back button or a redirect): Executive"), test);
+        Assert.assertEquals(test.lines().filter(l -> l.trim().startsWith("@Test")).count(), 4, test);
+        Assert.assertFalse(test.contains("reachLogin"), "the sign-in page is no destination: " + test);
+
+        List<Path> sources;
+        try (Stream<Path> s = Files.walk(java)) {
+            sources = s.filter(p -> p.toString().endsWith(".java")).toList();
+        }
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        List<String> javac = new ArrayList<>(List.of("-d", out.resolve("classes").toString(), "-cp", System.getProperty("java.class.path")));
+        sources.forEach(p -> javac.add(p.toString()));
+        ByteArrayOutputStream errors = new ByteArrayOutputStream();
+        Assert.assertEquals(compiler.run(null, null, errors, javac.toArray(String[]::new)), 0, "it compiles:\n" + errors + "\n" + test);
+
+        Files.writeString(java.resolve("gen/tests/NavigationTest.java"), "// mine");
+        Assert.assertEquals(Flows.run(args, print), 0);
+        Assert.assertEquals(Files.readString(java.resolve("gen/tests/NavigationTest.java")), "// mine", "written once");
+        Assert.assertTrue(console.toString(StandardCharsets.UTF_8).contains("exists, kept"), console.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void flowsTestNeedsThePageObjects() throws Exception {
+        Path pages = watchedPages();
+        Path out = Files.createTempDirectory("navtest");
+        Path graph = out.resolve("crawl-graph.json");
+        WATCHED.write(graph);
+        ByteArrayOutputStream console = new ByteArrayOutputStream();
+        int exit = Flows.run(new String[]{"--test", "--graph", graph.toString(), "--pages", pages.toString(),
+                "--java-out", out.resolve("java").toString()}, new PrintStream(console, true, StandardCharsets.UTF_8));
+        Assert.assertEquals(exit, 1);
+        Assert.assertTrue(console.toString(StandardCharsets.UTF_8).contains("run codegen first"), console.toString(StandardCharsets.UTF_8));
     }
 }

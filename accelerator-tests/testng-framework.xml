@@ -28,6 +28,13 @@
         </classes>
     </test>
 
+    <!-- On its own: changes wait.* settings that every browser test reads. -->
+    <test name="Polling" parallel="none">
+        <classes>
+            <class name="com.example.local.PollingWaitsTest"/>
+        </classes>
+    </test>
+
     <test name="Browser" parallel="methods" thread-count="3">
         <classes>
             <class name="com.example.local.ProductionFeaturesTest"/>

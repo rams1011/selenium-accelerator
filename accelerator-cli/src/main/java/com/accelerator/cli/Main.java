@@ -44,7 +44,7 @@ public final class Main {
         COMMANDS.put("validate", "Check the page files [dir]; exit code 1 on errors");
         COMMANDS.put("migrate", "Bring page files [dir] to format version " + PageModel.CURRENT_VERSION);
         COMMANDS.put("data", "Test data from the page files' rules: testdata/<page>.csv with a valid row and one per rule (--page, --out, --force)");
-        COMMANDS.put("flows", "A navigation feature from target/crawl-graph.json: the shortest way to each page crawled");
+        COMMANDS.put("flows", "Navigation tests from target/crawl-graph.json (crawl or watch): a feature, or TestNG with --test");
         COMMANDS.put("coverage", "Which page files and elements no feature or page object uses (target/coverage.md)");
         COMMANDS.put("stability", "How likely each element's primary locator is to break, 0-100, weakest first (target/locator-stability.md)");
         COMMANDS.put("heal", "Apply target/healing-report.json to the page files (--pr: on a branch, with a pull request)");

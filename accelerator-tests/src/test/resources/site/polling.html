@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Live orders</title></head>
+<body>
+<h1>Live orders</h1>
+<p id="status">Not pinged</p>
+<button id="ping" type="button">Ping</button>
+<script>
+  // A page that is never idle, in one of three ways (?mode=...), as dashboards and inboxes often are.
+  const mode = new URLSearchParams(location.search).get('mode');
+
+  // fetch: long polling, a request is always open
+  function fetchPoll() {
+    fetch('/api/poll').catch(() => {}).finally(fetchPoll);
+  }
+
+  // jquery: the same through XMLHttpRequest, counted in jQuery.active as $.ajax does (a stand-in for jQuery)
+  function jqueryPoll() {
+    window.jQuery.active++;
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', '/api/poll?via=jquery');
+    xhr.onloadend = () => { window.jQuery.active--; jqueryPoll(); };
+    xhr.send();
+  }
+
+  if (mode === 'fetch') {
+    fetchPoll();
+  } else if (mode === 'jquery') {
+    window.jQuery = { active: 0 };
+    jqueryPoll();
+  } else if (mode === 'angular') {
+    // an Angular app with an interval in its zone is never stable (a stand-in for Angular's testability API)
+    window.getAllAngularTestabilities = () => [{ isStable: () => false }];
+  }
+  document.getElementById('ping').addEventListener('click', () => {
+    document.getElementById('status').textContent = 'Pinged';
+  });
+</script>
+</body>
+</html>

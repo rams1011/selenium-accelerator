@@ -22,6 +22,8 @@ public class GeneratorCrawlTest {
     public void restoreReportFolder() {
         System.clearProperty("summary.dir");
         System.clearProperty("generator.data.values");
+        System.clearProperty("browser.bidi");
+        System.clearProperty("generator.watch.click.window");
     }
 
     @Test
@@ -275,6 +277,59 @@ public class GeneratorCrawlTest {
             Assert.assertTrue(report.contains("- 'New fields' on /app/home: the page as it is now,"), report);
             Assert.assertEquals(files(out), List.of("app-home.yaml", "app-orders-details.yaml", "app-orders.yaml"));
             Assert.assertTrue(Files.readString(saved).contains("/app/orders/17"), Files.readString(saved));        } finally {
+            com.accelerator.driver.DriverManager.quit();
+        }
+    }
+
+    @org.testng.annotations.DataProvider
+    public Object[][] bidi() {
+        return new Object[][]{{true}, {false}};
+    }
+
+    /** The click that opened a page labels the link (flows replays it); a typed address or an old click is a visit. */
+    @Test(dataProvider = "bidi")
+    public void watchRecordsTheClickThatOpenedAPage(boolean bidi) throws Exception {
+        Path out = Files.createTempDirectory("watch-clicks");
+        Path reports = Files.createTempDirectory("watch-clicks-reports");
+        System.setProperty("summary.dir", reports.toString());
+        System.setProperty("browser.bidi", String.valueOf(bidi));   // false: the click comes back from sessionStorage
+        System.setProperty("generator.watch.click.window", "2");
+        com.accelerator.driver.DriverManager.start();
+        try {
+            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
+            String base = com.accelerator.config.ConfigManager.baseUrl();
+            d.get(base + "/app/home");
+            com.accelerator.core.Waits.pageReady();
+            Watcher w = Watcher.start(d, "--url", "/app/home", "--name", "App Home", "--out", out.toString(), "--no-shots",
+                    "--no-auto-capture", "-Dhealing.store.update=false");
+            Assert.assertTrue(String.valueOf(w.step()).contains("App Home: written"));
+
+            d.findElement(By.id("nav-orders")).click();                 // a click that opens a page
+            Assert.assertTrue(String.valueOf(w.step()).contains("App Orders: written"));
+            d.get(base + "/app/reports");                                // a typed address
+            Assert.assertTrue(String.valueOf(w.step()).contains("App Reports: written"));
+            d.findElement(By.id("nav-home")).click();
+            Assert.assertNull(w.step(), "App Home is done");
+            d.findElement(By.id("tab-prefs")).click();                   // a click that opens no page ...
+            Thread.sleep(2500);                                          // ... long before the address changes
+            d.get(base + "/app/orders");
+            w.step();
+            w.finish();
+
+            com.accelerator.generator.NavGraph graph = com.accelerator.generator.NavGraph.read(reports.resolve("crawl-graph.json"));
+            List<com.accelerator.generator.NavGraph.Link> links = graph.links();
+            com.accelerator.generator.NavGraph.Link toOrders = links.stream()
+                    .filter(l -> l.from().equals("App Home") && l.to().equals("App Orders") && "click".equals(l.how()))
+                    .findFirst().orElseThrow(() -> new AssertionError("the click to Orders: " + links));
+            Assert.assertEquals(toOrders.label(), "Orders button", "named as the page files name it: " + links);
+            Assert.assertTrue(toOrders.locators().stream().anyMatch(l -> l.contains("nav-orders")), toOrders.toString());
+            Assert.assertTrue(links.stream().anyMatch(l -> l.from().equals("App Orders") && l.to().equals("App Reports")
+                    && "visit".equals(l.how()) && l.locators() == null), "the typed address: " + links);
+            Assert.assertTrue(links.stream().anyMatch(l -> l.from().equals("App Reports") && l.to().equals("App Home")
+                    && "click".equals(l.how())), "back home by a click: " + links);
+            Assert.assertTrue(links.stream().anyMatch(l -> l.from().equals("App Home") && l.to().equals("App Orders")
+                    && "visit".equals(l.how())), "the tab click was too long before: " + links);
+        } finally {
             com.accelerator.driver.DriverManager.quit();
         }
     }

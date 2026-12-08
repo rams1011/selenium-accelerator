@@ -6,6 +6,35 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (pages that poll)
+- **`wait.angular`** (default `true`): `false` skips Angular's stability check in the wait before each action and in
+  `pageReady`, for apps that poll with a timer in Angular's zone and so are never stable. Requests are still waited for.
+- **A page that doesn't settle says why**: the first time per page and run, a WARN line names what kept it busy (the
+  open requests' urls, jQuery, Angular, AngularJS, DOM changes) and the setting that helps, instead of a DEBUG line.
+
+### Changed (pages that poll)
+- **`wait.ignore.urls` also covers jQuery and AngularJS.** jQuery's `jQuery.active` (which has no urls) is used only
+  where the page script came in after the page's own scripts; elsewhere jQuery's requests are counted by the page
+  script, which leaves ignored urls out. AngularJS `$http` requests to ignored urls are left out too.
+- **`wait.ignore.urls` is read when each browser starts**, not once per run, so a changed value takes effect.
+
+### Added (navigation tests from a watch)
+- **`--watch` records the click that opened each page**: the element's name and locators, as the page files name it
+  (only clicks; nothing typed is read). `crawl-graph.json` links gain `how: click` and `locators`; a typed address, the
+  back button or a click more than `generator.watch.click.window` seconds (default 10) before stays a `visit`. Older
+  graph files read unchanged.
+- **`flows` matches a click by its recorded locators**, in the page's file and then `common.yaml`, before the label
+  rules; it starts from the first page that isn't the sign-in page. So `flows` now works after a watch too.
+- **`flows --test`**: the same ways as a TestNG class (`NavigationTest`, written once), using the page objects
+  `codegen` wrote: `reach<Page>()` tests that click with `click...()` methods and check each page with `whenLoaded()`.
+  Extends `SignedInTest` when the project has a sign-in page. Options `--java-out`, `--package`, `--test-package`,
+  `--class`, `--force`.
+- **`browser.start.retries`** (default 1): a local browser that doesn't start ("DevToolsActivePort file doesn't
+  exist" on a busy machine) is started once more, instead of one failure skipping the rest of the class. Each try is
+  logged at DEBUG.
+- **Why a test was skipped**, and a setup method that failed, are logged at DEBUG by `TestListener`
+  (`<logger name="com.accelerator.listeners" level="DEBUG"/>`).
+
 ### Added (signed-in tests)
 - **`com.accelerator.base.SignedInTest`**: extend it for tests of pages behind the sign-in; each test signs in as
   `auth.default.user` (default `user`), or the alias a class returns from `user()`, through `Auth`. Without that
@@ -16,6 +45,23 @@ Each release lists what test projects must change under "Upgrade notes".
 - `SmartElement.isDisplayedNow()` and `visibleNowBy()`: visibility by any locator right now, without waiting or healing.
 
 ### Fixed
+- **A sign-in element missing from the page files didn't say which setting to change** ("Element 'Sign in button'
+  is not defined…"). The error now starts with the setting and its value, says when that is the default, and ends
+  with a fix from the known elements: `auth.submit='Sign in button' (the default: not set): … e.g. auth.submit=LOGIN
+  button`. Covers `auth.username`, `auth.password`, `auth.submit`, `auth.next`, `auth.otp`, `auth.otp.submit` and
+  `auth.signed.in`.
+- **Generated `opens()` tests failed on elements shown only after a click**: headings captured from a dialog, a
+  selected row or a form step (Capture, `--explore`) were checked on a page that had just opened, and a step form's
+  position fallback then matched another step's heading. `codegen --test` now checks only the first scan's elements
+  (those above the first `# Added by PageGenerator` comment) and lists the others in a comment; the loaded check
+  prefers them too. A record's page (`url: claims/{id}`) skips with the value to set (`Variables.put("id", ...)`)
+  instead of failing in `open()`. Tests already written are kept: regenerate with `--force`, or edit them.
+- **Without `auth.signed.in`, signed-in tests run in parallel failed** with the user-name field not found: a later
+  browser got a copy of the first one's session, couldn't check it, and opened the sign-in form while signed in, which
+  the app skipped. `Auth` now copies a session only when it can be checked (`SignInStrategy.canCheckSignedIn`; for the
+  form, `auth.signed.in` is set) and says once that every browser signs in through the form otherwise. A copied
+  session that isn't accepted is removed (cookies and storage) before signing in again. `Auth.forgetSessions()` also
+  reads `auth.strategy` again.
 - **A failed sign-in could pass as a success** when one of the `auth.signed.in` element's locators also matched the
   sign-in page (e.g. a fallback `css=button.btn` matching the Sign in button); every later test then failed on a page
   showing the sign-in form. `FormSignIn` now stops when a marker locator matches the sign-in form (checked once per run,

@@ -61,6 +61,8 @@ public final class Watcher {
     private final Map<String, Page> pages = new LinkedHashMap<>();
     /** The last page of the site the person was on, for the navigation graph's visits. */
     private String lastUrl;
+    /** The last element clicked and not yet used: labels the link when the next page shows soon after it. */
+    private WatchPage.Click pendingClick;
     private final Set<String> noted = new HashSet<>();
     /** Page key -> the fields seen on it so far ({@link #FIELDS}); new ones are captured automatically. */
     private final Map<String, Set<String>> seenFields = new LinkedHashMap<>();
@@ -150,15 +152,26 @@ public final class Watcher {
         browser.blocked(capture);   // the Capture button showed "capture requested…" and blocked the page
         captureAsked = false;
         String done = null;
+        WatchPage.Click click = browser.takeClick();
+        if (click != null) {
+            pendingClick = click;
+        }
         if (onSite(url)) {
             if (browser.signInShown()) {
                 // the app shows its sign-in form in place of the page (same address): it goes to login.yaml once,
-                // and the page itself is scanned when the form has gone
+                // and the page itself is scanned when the form has gone. Its Sign in button is no way between pages.
+                pendingClick = null;
                 return signIn.capture();
             }
             String key = Urls.key(url);
             if (lastUrl != null && !Urls.key(lastUrl).equals(key)) {
-                report.edge(lastUrl, Urls.clean(url), null, "visit");
+                WatchPage.Click way = clickThatLed(lastUrl);
+                if (way != null) {
+                    report.edge(lastUrl, Urls.clean(url), way.name(), "click", way.locators());
+                } else {
+                    report.edge(lastUrl, Urls.clean(url), null, "visit");
+                }
+                pendingClick = null;   // used, or too old to be the way here
             }
             lastUrl = Urls.clean(url);
             if (!pages.containsKey(key) && !failed.contains(key)) {
@@ -199,10 +212,29 @@ public final class Watcher {
         System.out.printf("Watched %d page(s); %d capture(s) added %d element(s)%n", pages.size(), captures, elementsAdded);
         System.out.println("Crawl report: " + file.toAbsolutePath()
                 + (o.saveUrls == null ? "" : "; pages saved to " + o.saveUrls.toAbsolutePath()));
+        long clicks = report.graph().links().stream().filter(l -> "click".equals(l.how())).count();
+        if (clicks > 0) {
+            System.out.printf("Next: generate-page flows --test  (a TestNG navigation test from the %d click(s) that"
+                    + " opened another page; flows alone writes it as a feature)%n", clicks);
+        }
         return file;
     }
 
     // ------------------------------------------------------------------ steps
+
+    /**
+     * The click that opened the page now shown, or null: the last click on the previous page ({@code from}), seen
+     * within {@code generator.watch.click.window} seconds (default 10). Anything else (a typed address, the back
+     * button, a redirect after a form was sent, a click long before) is a visit.
+     */
+    private WatchPage.Click clickThatLed(String from) {
+        WatchPage.Click c = pendingClick;
+        if (c == null || c.url().isEmpty() || !Urls.key(c.url()).equals(Urls.key(from))) {
+            return null;
+        }
+        long window = 1000L * com.accelerator.config.ConfigManager.getInt("generator.watch.click.window", 10);
+        return System.currentTimeMillis() - c.seen() <= window ? c : null;
+    }
 
     private boolean onSite(String url) {
         if (url.startsWith(origin) && o.leftOut(url) == null) {

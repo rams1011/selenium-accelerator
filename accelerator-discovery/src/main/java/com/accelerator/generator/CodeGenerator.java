@@ -60,11 +60,27 @@ public final class CodeGenerator {
     /**
      * {@code links}: element name -> page object class it leads to (from the fingerprint's href and the other page
      * files' urls). {@code common}: whether pages/common.yaml exists, for a {@code common()} accessor.
+     * {@code addedLater}: elements added to the file after its first scan ("# Added by PageGenerator" blocks: Capture,
+     * --explore, --merge). They were seen after something was clicked (a dialog, a selected row, a form step), so a
+     * test that only opens the page doesn't expect them.
      */
     record Page(String pageName, String fileName, String url, List<Element> elements, Map<String, String> links,
-                boolean common) {
+                boolean common, Set<String> addedLater) {
         Page(String pageName, String fileName, String url, List<Element> elements) {
-            this(pageName, fileName, url, elements, Map.of(), false);
+            this(pageName, fileName, url, elements, Map.of(), false, Set.of());
+        }
+
+        Page(String pageName, String fileName, String url, List<Element> elements, Map<String, String> links,
+             boolean common) {
+            this(pageName, fileName, url, elements, links, common, Set.of());
+        }
+
+        Page {
+            addedLater = Set.copyOf(addedLater);
+        }
+
+        boolean onOpen(Element e) {
+            return !addedLater.contains(e.name());
         }
 
         boolean isCommon() {
@@ -225,7 +241,7 @@ public final class CodeGenerator {
             }
         }
         return new Page(page.pageName(), page.fileName(), page.url(), page.elements(), links,
-                common && !page.isCommon() && available.test("CommonPage"));
+                common && !page.isCommon() && available.test("CommonPage"), page.addedLater());
     }
 
     /** /admin/people and /admin/people/ are one page; so are /orders/17 and /orders/18. */
@@ -252,7 +268,8 @@ public final class CodeGenerator {
 
     @SuppressWarnings("unchecked")
     static Page read(Path file) throws IOException {
-        Map<String, Object> root = YAML.readValue(Files.readString(file, StandardCharsets.UTF_8), Map.class);
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+        Map<String, Object> root = YAML.readValue(text, Map.class);
         String fileName = file.getFileName().toString().replaceAll("\\.ya?ml$", "");
         String pageName = titleCase(fileName.replace('-', ' '));
         List<Element> elements = new ArrayList<>();
@@ -278,7 +295,42 @@ public final class CodeGenerator {
             }
             elements.add(new Element(e.getKey(), split[0], kind, List.copyOf(placeholders), locators, attrs));
         }
-        return new Page(pageName, fileName, root == null ? null : (String) root.get("url"), elements);
+        return new Page(pageName, fileName, root == null ? null : (String) root.get("url"), elements, Map.of(), false,
+                addedLater(text, raw.keySet()));
+    }
+
+    private static final Pattern ADDED_BY = Pattern.compile("^\\s*#\\s*Added by PageGenerator\\b.*");
+
+    /**
+     * The elements written below the file's first "# Added by PageGenerator" comment: added after the first scan.
+     * An element's line is "  Name:" (or the name quoted) at the elements' indent.
+     */
+    static Set<String> addedLater(String text, Set<String> names) {
+        String[] lines = text.split("\\R");
+        int marker = -1;
+        for (int i = 0; i < lines.length && marker < 0; i++) {
+            if (ADDED_BY.matcher(lines[i]).matches()) {
+                marker = i;
+            }
+        }
+        if (marker < 0) {
+            return Set.of();
+        }
+        Set<String> later = new LinkedHashSet<>();
+        for (int i = marker + 1; i < lines.length; i++) {
+            String line = lines[i];
+            if (!line.startsWith("  ") || line.startsWith("   ")) {
+                continue;
+            }
+            String key = line.substring(2);
+            for (String name : names) {
+                if (key.startsWith(name + ":") || key.startsWith("'" + name.replace("'", "''") + "':")
+                        || key.startsWith("\"" + name.replace("\\", "\\\\").replace("\"", "\\\"") + "\":")) {
+                    later.add(name);
+                }
+            }
+        }
+        return later;
     }
 
     /**
@@ -572,7 +624,10 @@ public final class CodeGenerator {
      * placeholders don't count.
      */
     static Element anchor(Page page) {
-        List<Element> stable = page.elements().stream().filter(CodeGenerator::stableAnchor).toList();
+        // shown when the page opens: not an element added later (a dialog's or a form step's), unless there is no other
+        List<Element> all = page.elements().stream().filter(CodeGenerator::stableAnchor).toList();
+        List<Element> onOpen = all.stream().filter(page::onOpen).toList();
+        List<Element> stable = onOpen.isEmpty() ? all : onOpen;
         // the page's own h1 first: header links, the menu and <body> are on every page, also on a sign-in screen
         return stable.stream().filter(CodeGenerator::isH1).findFirst()
                 .or(() -> stable.stream().filter(e -> !pageWide(e)).findFirst())
@@ -834,6 +889,9 @@ public final class CodeGenerator {
         String test = testClassName(page);
         Element anchor = anchor(page);
         List<Element> plain = page.elements().stream().filter(e -> e.placeholders().isEmpty()).toList();
+        // a record's page (orders/{id}): open() needs the values, which only the test can know
+        List<String> urlValues = page.url() == null || !com.accelerator.model.UrlPattern.isPattern(page.url()) ? List.of()
+                : com.accelerator.model.UrlPattern.names(page.url());
         StringBuilder sb = new StringBuilder();
         sb.append("package ").append(testPkg).append(";\n\n");
         if (signInTest.startsWith("\n    @Test")) {
@@ -844,10 +902,13 @@ public final class CodeGenerator {
             sb.append("import com.accelerator.config.ConfigManager;\n");
         }
         sb.append("import com.accelerator.core.Verify;\n");
+        if (!urlValues.isEmpty()) {
+            sb.append("import com.accelerator.data.Variables;\n");
+        }
         if (!testPkg.equals(pkg)) {
             sb.append("import ").append(pkg).append('.').append(cls).append(";\n");
         }
-        if (signInTest.startsWith("\n    @Test")) {
+        if (signInTest.startsWith("\n    @Test") || !urlValues.isEmpty()) {
             sb.append("import org.testng.SkipException;\n");
         }
         sb.append("import org.testng.annotations.Test;\n\n");
@@ -861,10 +922,23 @@ public final class CodeGenerator {
         sb.append("public class ").append(test).append(signedIn ? " extends SignedInTest {\n\n" : " extends BaseTest {\n\n");
         sb.append("    @Test(description = \"The ").append(escape(page.pageName())).append(" page opens\")\n");
         sb.append("    public void opens() {\n");
+        if (!urlValues.isEmpty()) {
+            String example = urlValues.stream().map(n -> "Variables.put(\"" + escape(n) + "\", \"17\");")
+                    .collect(java.util.stream.Collectors.joining(" "));
+            sb.append("        // ").append(page.url()).append(" is one record's page: give it a record the test user can see, e.g.\n")
+                    .append("        //   ").append(example).append('\n');
+            sb.append("        if (").append(urlValues.stream().map(n -> "!Variables.has(\"" + escape(n) + "\")")
+                            .collect(java.util.stream.Collectors.joining(" || "))).append(") {\n")
+                    .append("            throw new SkipException(\"").append(escape(page.pageName())).append(": ")
+                    .append(escape(page.url())).append(" needs a value for each of ").append(escape(String.join(", ", urlValues)))
+                    .append(": set it first, e.g. ").append(escape(example)).append("\");\n")
+                    .append("        }\n");
+        }
         sb.append("        ").append(cls).append(" page = new ").append(cls).append("().open();\n");
         if (anchor != null) {
             sb.append("\n        Verify.isTrue(\"").append(escape(page.pageName())).append(" page loaded\", page::isLoaded);\n");
         }
+        List<String> notChecked = new ArrayList<>();
         for (Element e : plain) {
             if (e.kind() != Kind.READ || isMessage(e) || isTable(e) || !e.name().toLowerCase(Locale.ROOT).endsWith("heading")) {
                 continue;
@@ -874,11 +948,20 @@ public final class CodeGenerator {
                 continue;
             }
             String text = first.substring("text=".length()).trim();
+            if (!page.onOpen(e)) {
+                notChecked.add(e.name());
+                continue;
+            }
             String b = identifier(e.base(), true);
             String getter = Character.toLowerCase(b.charAt(0)) + b.substring(1) + "Text";
             // the heading may be styled in capitals: compare without case
             sb.append("        Verify.isTrue(\"").append(escape(e.name())).append(" says ").append(escape(text))
                     .append("\", () -> page.").append(getter).append("().equalsIgnoreCase(\"").append(escape(text)).append("\"));\n");
+        }
+        if (!notChecked.isEmpty()) {
+            sb.append("        // Not checked here: added to the page file after its first scan (Capture, --explore), so shown only\n")
+                    .append("        // after a click (a dialog, a selected row, a form step). Click first, then check:\n")
+                    .append("        //   ").append(String.join(", ", notChecked)).append('\n');
         }
         sb.append("    }\n");
         sb.append(signInTest);

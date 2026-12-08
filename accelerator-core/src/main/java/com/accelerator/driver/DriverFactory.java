@@ -90,7 +90,7 @@ public final class DriverFactory {
             }
         } else {
             LOG.info("Starting local {} (headless={})", browser, headless);
-            driver = kind.startLocal(options);
+            driver = startLocal(() -> kind.startLocal(options));
         }
         Downloads.register(driver, downloads, remote);
         Bidi.start(driver);            // log and network events, preload scripts
@@ -105,6 +105,31 @@ public final class DriverFactory {
                     ConfigManager.getInt("window.height", 1080)));
         }
         return driver;
+    }
+
+    /**
+     * Starts a local browser, trying again {@code browser.start.retries} times (default 1) when it doesn't start:
+     * on a busy machine Chrome can crash or be too slow at startup ("DevToolsActivePort file doesn't exist"), and
+     * one failed start used to skip every test left in the class.
+     */
+    static WebDriver startLocal(java.util.function.Supplier<WebDriver> start) {
+        int retries = Math.max(0, ConfigManager.getInt("browser.start.retries", 1));
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return start.get();
+            } catch (org.openqa.selenium.SessionNotCreatedException e) {
+                if (attempt > retries) {
+                    LOG.debug("Browser start failed (attempt {} of {}), giving up: {}", attempt, retries + 1, firstLine(e));
+                    throw e;
+                }
+                LOG.debug("Browser start failed (attempt {} of {}), trying again: {}", attempt, retries + 1, firstLine(e));
+            }
+        }
+    }
+
+    private static String firstLine(Throwable e) {
+        String m = e.getMessage();
+        return m == null ? e.getClass().getSimpleName() : m.lines().findFirst().orElse("").trim();
     }
 
     /**
