@@ -44,21 +44,21 @@ public class FormSignIn implements SignInStrategy {
             driver.get(url.startsWith("http") ? url : ConfigManager.baseUrl() + url);
             Waits.pageReady();
         }
-        el(page, ConfigManager.get("auth.username", "Username")).type(user.username());
+        el("auth.username", page, ConfigManager.get("auth.username", "Username")).type(user.username());
         checkMarkerNotOnSignInForm();
         String next = ConfigManager.get("auth.next", "");
         if (!next.isEmpty()) {
-            el(page, next).click();
+            el("auth.next", page, next).click();
         }
-        el(page, ConfigManager.get("auth.password", "Password")).typeSecret(user.password());
+        el("auth.password", page, ConfigManager.get("auth.password", "Password")).typeSecret(user.password());
         String submit = ConfigManager.get("auth.submit", "Sign in button");
-        el(page, submit).click();
+        el("auth.submit", page, submit).click();
         String otp = ConfigManager.get("auth.otp", "");
         if (!otp.isEmpty()) {
             String code = user.oneTimeCode().orElseThrow(() -> new IllegalStateException(
                     "auth.otp is set but user '" + user.alias() + "' has no TOTP secret users." + user.alias() + ".totp"));
-            el(page, otp).typeSecret(code);
-            el(page, ConfigManager.get("auth.otp.submit", submit)).click();
+            el("auth.otp", page, otp).typeSecret(code);
+            el("auth.otp.submit", page, ConfigManager.get("auth.otp.submit", submit)).click();
         }
         if (!waitUntilSignedIn(driver)) {
             String why = formShown()
@@ -70,15 +70,21 @@ public class FormSignIn implements SignInStrategy {
         }
     }
 
+    /** Only with auth.signed.in: without it, signed in and signed out look the same. */
+    @Override
+    public boolean canCheckSignedIn() {
+        return !ConfigManager.get("auth.signed.in", "").isEmpty();
+    }
+
     @Override
     public boolean isSignedIn(WebDriver driver) {
         String marker = ConfigManager.get("auth.signed.in", "");
         if (marker.isEmpty()) {
-            return false;   // can't tell: a restored session is then always replaced by a fresh sign-in
+            return false;   // can't tell (canCheckSignedIn): Auth then doesn't copy sessions between browsers
         }
         boolean markerSeen = marker.startsWith("url:")
                 ? driver.getCurrentUrl().contains(marker.substring(4))
-                : el(ConfigManager.get("auth.page", "Login"), marker).isDisplayed(3);
+                : el("auth.signed.in", ConfigManager.get("auth.page", "Login"), marker).isDisplayed(3);
         return markerSeen && !formShown();
     }
 
@@ -88,7 +94,7 @@ public class FormSignIn implements SignInStrategy {
             Waits.pageReady();   // no marker: signed in once the page has settled and the form has gone
         }
         SmartElement element = marker.isEmpty() || marker.startsWith("url:")
-                ? null : el(ConfigManager.get("auth.page", "Login"), marker);
+                ? null : el("auth.signed.in", ConfigManager.get("auth.page", "Login"), marker);
         ExpectedCondition<Boolean> signedIn = d -> {
             boolean markerSeen = marker.isEmpty()
                     || (element == null ? d.getCurrentUrl().contains(marker.substring(4)) : element.isDisplayedNow());
@@ -110,7 +116,7 @@ public class FormSignIn implements SignInStrategy {
         if (marker.isEmpty() || marker.startsWith("url:") || !MARKERS_CHECKED.add(marker + "@" + ConfigManager.baseUrl())) {
             return;
         }
-        Optional<By> match = el(ConfigManager.get("auth.page", "Login"), marker).visibleNowBy();
+        Optional<By> match = el("auth.signed.in", ConfigManager.get("auth.page", "Login"), marker).visibleNowBy();
         if (match.isPresent()) {
             MARKERS_CHECKED.remove(marker + "@" + ConfigManager.baseUrl());
             throw new IllegalStateException("auth.signed.in '" + marker + "' is visible on the sign-in page (locator "
@@ -125,7 +131,7 @@ public class FormSignIn implements SignInStrategy {
             return false;
         }
         try {
-            return el(ConfigManager.get("auth.page", "Login"), ConfigManager.get("auth.password", "Password")).isDisplayedNow();
+            return el("auth.password", ConfigManager.get("auth.page", "Login"), ConfigManager.get("auth.password", "Password")).isDisplayedNow();
         } catch (RuntimeException e) {
             return false;   // no such element in the page file (e.g. a custom form): can't tell, so don't block
         }
@@ -144,8 +150,41 @@ public class FormSignIn implements SignInStrategy {
         MARKERS_CHECKED.clear();
     }
 
-    /** "Other Page > Name" works too, e.g. a header element from common.yaml or another page. */
-    private static SmartElement el(String page, String name) {
-        return ObjectRepository.element(page, name, Map.of());
+    /**
+     * The element the {@code setting} names ("Other Page > Name" works too, e.g. a header element from common.yaml or
+     * another page). If the page files don't define it, the error says which setting to change.
+     */
+    private static SmartElement el(String setting, String page, String name) {
+        try {
+            return ObjectRepository.element(page, name, Map.of());
+        } catch (IllegalArgumentException e) {
+            boolean set = ConfigManager.get(setting, "").equals(name);
+            throw new IllegalArgumentException(setting + "='" + name + "'" + (set ? "" : " (the default: not set)")
+                    + ": " + e.getMessage() + ". Set " + setting + " in config/default.properties to the element's name"
+                    + " on the '" + page + "' page (auth.page), e.g. " + setting + "=" + example(setting, e.getMessage()), e);
+        }
+    }
+
+    /** A known element that fits the setting, from the "Known elements: [...]" list, else a placeholder. */
+    static String example(String setting, String message) {
+        int at = message.lastIndexOf("Known elements: [");
+        if (at < 0) {
+            return "<element name>";
+        }
+        String[] known = message.substring(at + "Known elements: [".length(), message.lastIndexOf(']')).split(", ");
+        String want = switch (setting) {
+            case "auth.submit", "auth.next", "auth.otp.submit" -> "(?i).*\\b(sign ?in|log ?in|login|submit|next|continue|verify)\\b.*button";
+            // a field: not a button, link, heading or message ("LOGIN button" is no user name)
+            case "auth.username" -> "(?i)(?!.*\\b(button|link|heading|message|container)$).*(user|e-?mail|login|account).*";
+            case "auth.password" -> "(?i)(?!.*\\b(button|link|heading|message|container)$).*pass.*";
+            case "auth.otp" -> "(?i)(?!.*\\b(button|link|heading|message|container)$).*(code|otp|token).*";
+            default -> "(?i).*\\b(link|button|menu)$";
+        };
+        for (String k : known) {
+            if (k.matches(want)) {
+                return k;
+            }
+        }
+        return "<one of the known elements>";
     }
 }

@@ -244,6 +244,59 @@ public class CodeGeneratorTest {
     }
 
     @Test
+    public void opensChecksOnlyWhatThePageShowsWhenItOpens() throws Exception {
+        Path pages = Files.createTempDirectory("pages");
+        // as the generator writes them: the first scan, then elements captured later (a form step, a dialog)
+        Files.writeString(pages.resolve("claims.yaml"), """
+                url: claims
+                elements:
+                  My claims heading:
+                    - text=My claims
+                    - css=main > div:nth-of-type(1) > h1
+                  New claim button:
+                    - text=New claim
+                  # Added by PageGenerator on 2026-12-08 07:52
+                  New expense claim heading:
+                    - text=New expense claim
+                    - css=main > div:nth-of-type(2) > h2
+                  'Receipt ''optional'' heading':
+                    - text=Receipt
+                """);
+        Files.writeString(pages.resolve("claims-details.yaml"), """
+                url: claims/{id}
+                elements:
+                  Settlement heading:
+                    - text=Settlement
+                """);
+        CodeGenerator.Page claims = CodeGenerator.read(pages.resolve("claims.yaml"));
+        Assert.assertEquals(claims.addedLater(), java.util.Set.of("New expense claim heading", "Receipt 'optional' heading"));
+        Assert.assertEquals(CodeGenerator.anchor(claims).name(), "My claims heading");
+        Assert.assertTrue(CodeGenerator.read(pages.resolve("claims-details.yaml")).addedLater().isEmpty(), "no later block");
+
+        Path out = Files.createTempDirectory("codegen");
+        Assert.assertEquals(CodeGenerator.run(new String[]{"--code", pages.toString(), "--package", "gen.pages",
+                "--java-out", out.toString(), "--test"}), 0);
+        String test = Files.readString(out.resolve("gen/tests/ClaimsTest.java"));
+        Assert.assertTrue(test.contains("\"My claims heading says My claims\""), test);
+        Assert.assertFalse(test.contains("New expense claim heading says"), "shown only after New claim: " + test);
+        Assert.assertTrue(test.contains("// Not checked here: added to the page file after its first scan")
+                && test.contains("//   New expense claim heading, Receipt 'optional' heading"), test);
+
+        String record = Files.readString(out.resolve("gen/tests/ClaimsDetailsTest.java"));
+        Assert.assertTrue(record.contains("if (!Variables.has(\"id\")) {")
+                && record.contains("throw new SkipException(\"Claims Details: claims/{id} needs a value for each of id: set it"
+                + " first, e.g. Variables.put(\\\"id\\\", \\\"17\\\");\");"), record);
+
+        List<String> args = new ArrayList<>(List.of("-d", out.resolve("classes").toString(), "-cp", System.getProperty("java.class.path")));
+        try (Stream<Path> s = Files.walk(out)) {
+            s.filter(p -> p.toString().endsWith(".java")).forEach(p -> args.add(p.toString()));
+        }
+        ByteArrayOutputStream errors = new ByteArrayOutputStream();
+        Assert.assertEquals(ToolProvider.getSystemJavaCompiler().run(null, null, errors, args.toArray(String[]::new)), 0,
+                "the generated tests compile:\n" + errors);
+    }
+
+    @Test
     public void linksPlaceholdersAndInputKinds() {
         CodeGenerator.Page orders = new CodeGenerator.Page("Orders", "orders", "/orders", List.of());
         CodeGenerator.Page order = new CodeGenerator.Page("Order", "order", "/orders/17", List.of(

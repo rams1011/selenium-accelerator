@@ -437,7 +437,7 @@ auth.username=Email
 auth.password=Password
 auth.submit=Sign in button
 auth.signed.in=Trips &gt; My trips link</code></pre>
-  <p>The values are element names: use the ones in your <code>login.yaml</code>. <code>auth.signed.in</code> names an element of a page you reach once signed in (<code>Page &gt; Element</code>) that is <b>never on the sign-in page</b>, not even through a fallback locator. A menu link is a good choice. The accelerator stops the sign-in with a clear message if any of its locators matches the sign-in form, and also requires the password field to be gone, so a rejected password fails at the sign-in, not on a later page.</p>
+  <p>The values are element names: use the ones in your <code>login.yaml</code>. <code>auth.signed.in</code> names an element of a page you reach once signed in (<code>Page &gt; Element</code>) that is <b>never on the sign-in page</b>, not even through a fallback locator. A menu link is a good choice. The accelerator stops the sign-in with a clear message if any of its locators matches the sign-in form, and also requires the password field to be gone, so a rejected password fails at the sign-in, not on a later page. It is also how a copied session is checked: without <code>auth.signed.in</code>, sessions aren't shared, and every browser signs in through the form (a warning says so once per run).</p>
   <p>The user name and password come from environment variables, never from a file. The name is the key in capitals with dots as underscores, prefixed <code>UI_</code>:</p>
 <pre><code>$env:UI_USERS_ADMIN_USERNAME = "qa.admin@acme.example"
 $env:UI_USERS_ADMIN_PASSWORD = "&lt;password&gt;"</code></pre>
@@ -455,7 +455,7 @@ $env:UI_USERS_ADMIN_PASSWORD = "&lt;password&gt;"</code></pre>
     <tbody>
       <tr><td><code>TripsPageBase</code></td><td>A field per element and methods by kind: <code>enterSearch(...)</code>, <code>clickNewRequest()</code>, <code>tripsTable()</code>, <code>myTripsText()</code>, <code>isLoaded()</code>, <code>open()</code>. A link to another page returns that page.</td><td>No: rewritten on every <code>--code</code> run, so it follows the page file.</td></tr>
       <tr><td><code>TripsPage</code></td><td>Extends the base; empty at first.</td><td>Yes: your own methods, written once and kept.</td></tr>
-      <tr><td><code>TripsTest</code></td><td>Opens the page and checks it loaded. Extends <code>SignedInTest</code>, so it signs in first; the sign-in page's test (<code>LoginTest</code>) extends <code>BaseTest</code> instead and also has <code>validCredentialsSignIn()</code>. With no sign-in page (no <code>auth.page</code> file and no password field), every test extends <code>BaseTest</code>.</td><td>Yes: written once and kept.</td></tr>
+      <tr><td><code>TripsTest</code></td><td>Opens the page and checks it loaded. Extends <code>SignedInTest</code>, so it signs in first; the sign-in page's test (<code>LoginTest</code>) extends <code>BaseTest</code> instead and also has <code>validCredentialsSignIn()</code>. With no sign-in page (no <code>auth.page</code> file and no password field), every test extends <code>BaseTest</code>. It checks only the headings of the page's first scan: elements under a <code># Added by PageGenerator</code> comment (Capture, <code>--explore</code>) appear after a click, so they are listed in a comment to check after that click. A record's page (<code>url: claims/{id}</code>) is skipped, saying which value to set, until you give it one: <code>Variables.put("id", "17")</code>.</td><td>Yes: written once and kept.</td></tr>
     </tbody>
   </table></div>
   <p>Run the same command whenever a page file changes. Open the base class to see the method names you can use.</p>
@@ -595,7 +595,7 @@ public class TripsTest extends SignedInTest {
     </tbody>
   </table></div>
   <p><b>On the page itself</b>, a status pill next to the Capture button (bottom right) says what is happening: "scanning this page&#x2026;", "Saved 8 element(s) in claims-details.yaml", "new fields found, adding them&#x2026;", "added 13 element(s) from the new fields to claims-details.yaml", or "nothing new". It turns green when something was written and fades after a few seconds; the console shows the same. While it says it is scanning or adding (the spinning dot), the page takes no clicks or typing, so nothing changes in the middle of a scan; it is free again as soon as the step ends, at most after 30 seconds.</p>
-  <p>At the end you get the same <code>target/crawl-report.md</code>, <code>crawl-report.html</code> and <code>crawl-urls.txt</code> as a crawl (<a href="#crawl">The crawl report</a>, <a href="#insight">What a crawl tells you</a>); the pages you went between are in <code>crawl-graph.json</code>, for <code>flows</code>, with "start" or "you opened it" as how each page was found, and every capture ("Capture" or "New fields") listed under "Tabs, dialogs and sections found by clicking". Ctrl+C also writes the report.</p>
+  <p>At the end you get the same <code>target/crawl-report.md</code>, <code>crawl-report.html</code> and <code>crawl-urls.txt</code> as a crawl (<a href="#crawl">The crawl report</a>, <a href="#insight">What a crawl tells you</a>); the pages you went between are in <code>crawl-graph.json</code>, with the element you clicked to get there, for <code>flows</code> (<a href="#flows-test">a TestNG navigation test</a>), with "start" or "you opened it" as how each page was found, and every capture ("Capture" or "New fields") listed under "Tabs, dialogs and sections found by clicking". Ctrl+C also writes the report.</p>
   <ul>
     <li><b>Nothing is clicked for you.</b> Submitting, approving or deleting happens only if you do it, so you can reach screens that <code>--explore</code> never would. Use a test environment all the same: what you do is real.</li>
     <li><b>You see what your user sees.</b> Screens for other roles or other data need a second watch (or <code>--merge</code> runs) signed in as someone else.</li>
@@ -999,8 +999,41 @@ Explored: 9 click(s), 3 new page(s) found by clicking, 5 element(s) added from t
   <span class="k">When</span> I click "New trip link"
   <span class="k">Then</span> I should be on the "Trips New" page</code></pre>
   <ul>
-    <li>A click uses the page file's element when its name or a <code>link=</code>/<code>text=</code> locator matches the link's text, and an inline locator (<code>link=Trips</code>) otherwise.</li>
-    <li>Pages without a page file, and <code>watch</code> visits (nothing was clicked), aren't used. An existing feature is kept unless <code>--force</code>; <code>--graph</code> reads another graph file.</li>
+    <li>A click uses the page file's element, or the one in <code>common.yaml</code>: first by the locators <code>watch</code> recorded, then when its name or a <code>link=</code>/<code>text=</code> locator matches the link's text. Otherwise it uses an inline locator (<code>link=Trips</code>, or the recorded one).</li>
+    <li>The start page is the graph's first page with a page file, not the sign-in page: a watch often starts there.</li>
+    <li>Pages without a page file, and visits (a typed address, the back button, a redirect: nothing was clicked), aren't used. An existing feature is kept unless <code>--force</code>; <code>--graph</code> reads another graph file.</li>
+  </ul>
+
+  <h4 id="flows-test">The same as a TestNG test: <code>flows --test</code></h4>
+  <p>After a <code>watch</code> (or a crawl), and once <code>codegen</code> has written the page objects:</p>
+<pre><code>.\generate-page.ps1 watch --url /
+.\generate-page.ps1 codegen src/test/resources/pages --package com.example.ui.pages
+.\generate-page.ps1 flows --test</code></pre>
+  <p>During the watch, every click that opens another page is recorded with the element's name and locators, as the page files name it. Only clicks: nothing you type is read. <code>flows --test</code> writes <code>src/test/java/&#x2026;/tests/NavigationTest.java</code>, a test per page, taking the shortest way there:</p>
+<pre><code>public class NavigationTest extends SignedInTest {
+
+    @Test(groups = "navigation", description = "Reach Trips New from Trips")
+    public void reachTripsNew() {
+        TripsPage trips = new TripsPage().open();
+        trips.clickNewRequest();
+        TripsNewPage tripsNew = new TripsNewPage().whenLoaded();
+    }
+
+    @Test(groups = "navigation", description = "Reach Approvals from Trips")
+    public void reachApprovals() {
+        TripsPage trips = new TripsPage().open();
+        new CommonPage().clickInbox();   // in pages/common.yaml
+        ApprovalsPage approvals = new ApprovalsPage().whenLoaded();
+    }
+
+    // Not reached by a click during the run (a typed address, the back button or a redirect): Executive
+}</code></pre>
+  <ul>
+    <li><b>Base class</b>: <code>SignedInTest</code> when the project has a sign-in page (the same rule as <code>codegen --test</code>), else <code>BaseTest</code>.</li>
+    <li><b>Each step</b> calls the page object's <code>click&#x2026;()</code> method, then checks the next page with <code>whenLoaded()</code>. An element without a click method is clicked through <code>ObjectRepository.element(&#x2026;)</code>; one in no page file through its recorded locators, with a comment to capture it.</li>
+    <li><b>What isn't replayed</b>: typing and form submits between pages (<code>record</code> does that), and links that open a new tab. Those pages are listed in a comment.</li>
+    <li>A click counts when the next page shows within <code>generator.watch.click.window</code> seconds (default 10); a click long before is a visit.</li>
+    <li>The class is written once and kept. <code>--force</code> writes it again; <code>--class GeneratedNavigationTest</code> writes it next to a hand-written <code>NavigationTest</code>. <code>--package</code> (found from the generated <code>*Base.java</code> by default), <code>--test-package</code> and <code>--java-out</code> work as for <code>codegen</code>.</li>
   </ul>
 
   <h3 id="coverage">What no test touches yet: <code>coverage</code></h3>
@@ -1755,7 +1788,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>watch --url /</code></td><td>You use the app; every page you open gets a page file</td><td><a href="#generator">Capturing pages</a></td></tr>
       <tr><td><code>record --url /login --name "Sign in"</code></td><td>Records a feature as you click</td><td><a href="#record">Record a scenario</a></td></tr>
       <tr><td><code>diff --url / --crawl</code></td><td>What changed since the page files were written; writes no page file; exit code 1 if an element is missing</td><td><a href="#insight">What a crawl tells you</a></td></tr>
-      <tr><td><code>flows</code></td><td>A navigation feature from the last crawl's graph</td><td><a href="#insight">What a crawl tells you</a></td></tr>
+      <tr><td><code>flows</code></td><td>A navigation feature, or with <code>--test</code> a TestNG class, from the last crawl's or watch's graph</td><td><a href="#insight">What a crawl tells you</a></td></tr>
       <tr><td><code>coverage</code></td><td>Which page files and elements no feature or page object uses</td><td><a href="#insight">What a crawl tells you</a></td></tr>
       <tr><td><code>validate [dir]</code></td><td>Checks the page files; exit code 1 on errors</td><td><a href="#generator2">Check page files</a></td></tr>
       <tr><td><code>migrate [dir]</code></td><td>Brings page files to format version 2</td><td><a href="#pages">Page YAML files</a></td></tr>
@@ -1789,6 +1822,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>base.url</code></td><td>&#x2014;</td><td>Root of the app. Page <code>url</code> values are appended to it.</td></tr>
       <tr><td><code>browser</code></td><td><code>chrome</code></td><td><code>chrome</code>, <code>firefox</code> or <code>edge</code>.</td></tr>
       <tr><td><code>headless</code></td><td><code>false</code></td><td>Run without a visible window.</td></tr>
+      <tr><td><code>browser.start.retries</code></td><td><code>1</code></td><td>Times a local browser that doesn't start is started again (a busy machine: "DevToolsActivePort file doesn't exist"). One failed start would otherwise skip every test left in the class. <code>0</code> turns it off; each try is logged at DEBUG.</td></tr>
       <tr><td><code>grid.url</code></td><td>empty</td><td>Empty runs a local browser. A URL runs on that Selenium Grid.</td></tr>
       <tr><td><code>grid.wait.seconds</code></td><td><code>90</code></td><td>How long to wait for the Grid to be ready before the first session.</td></tr>
       <tr><td><code>timeout.explicit</code></td><td><code>15</code></td><td>Seconds every element wait and every <code>Then</code> / <code>Verify</code> check retries for.</td></tr>
@@ -2184,60 +2218,82 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
 
   <figure>
     <div class="scroll">
-    <svg viewBox="0 0 760 330" role="img" aria-label="An action waits for the primary locator. If it times out, each fallback locator is tried for two seconds. A fallback that works logs a self-heal warning and is used for the rest of the test. The action itself retries on stale or intercepted elements and is recorded as an Allure step.">
+    <svg viewBox="0 0 860 430" role="img" aria-label="An action first waits while the application is busy, up to ten seconds. It then waits for the primary locator: a visible element for actions and getText, an element in the page for other reads. If that times out, each fallback locator is tried for two seconds, then the element's fingerprint. A fallback or fingerprint that finds it logs a self-heal warning and is used from then on. If nothing finds it, the action fails with NoSuchElement. The action finds the element again and retries up to three times on stale or covered elements, then the element's waitFor runs, all in one Allure step.">
       <defs>
         <marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
         <marker id="m2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah-a"/></marker>
         <marker id="m2w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah-w"/></marker>
       </defs>
-      <rect x="20" y="30" width="150" height="64" rx="8" class="bx"/>
-      <text x="95" y="56" text-anchor="middle" class="t">click("Login button")</text>
-      <text x="95" y="74" text-anchor="middle" class="s">any action or read</text>
+      <rect x="20" y="30" width="140" height="64" rx="8" class="bx"/>
+      <text x="90" y="56" text-anchor="middle" class="t">click("Login button")</text>
+      <text x="90" y="74" text-anchor="middle" class="s">any action or read</text>
 
-      <rect x="210" y="30" width="170" height="64" rx="8" class="bx-a"/>
-      <text x="295" y="56" text-anchor="middle" class="t">Primary locator</text>
-      <text x="295" y="74" text-anchor="middle" class="s">waits up to timeout.explicit</text>
+      <rect x="185" y="22" width="160" height="80" rx="8" class="bx"/>
+      <text x="265" y="46" text-anchor="middle" class="t">Wait for the app</text>
+      <text x="265" y="64" text-anchor="middle" class="s">requests, jQuery, Angular idle</text>
+      <text x="265" y="80" text-anchor="middle" class="s">goes on after 10 s anyway</text>
 
-      <rect x="430" y="22" width="170" height="80" rx="8" class="bx"/>
-      <text x="515" y="46" text-anchor="middle" class="t">Act on the element</text>
-      <text x="515" y="64" text-anchor="middle" class="s">up to 3 tries if stale</text>
-      <text x="515" y="80" text-anchor="middle" class="s">JS click if something covers it</text>
+      <rect x="370" y="22" width="180" height="80" rx="8" class="bx-a"/>
+      <text x="460" y="46" text-anchor="middle" class="t">Primary locator</text>
+      <text x="460" y="64" text-anchor="middle" class="s">waits up to timeout.explicit</text>
+      <text x="460" y="80" text-anchor="middle" class="s">visible, or in the page (see below)</text>
 
-      <rect x="640" y="30" width="100" height="64" rx="8" class="bx"/>
-      <text x="690" y="56" text-anchor="middle" class="t">Allure step</text>
-      <text x="690" y="74" text-anchor="middle" class="s">+ log line</text>
+      <rect x="580" y="22" width="150" height="80" rx="8" class="bx"/>
+      <text x="655" y="46" text-anchor="middle" class="t">Act on the element</text>
+      <text x="655" y="64" text-anchor="middle" class="s">found again, up to 3 tries</text>
+      <text x="655" y="80" text-anchor="middle" class="s">JS click if something covers it</text>
 
-      <line x1="170" y1="62" x2="208" y2="62" class="ln" marker-end="url(#m2)"/>
-      <line x1="380" y1="62" x2="428" y2="62" class="ln-a" marker-end="url(#m2a)"/>
-      <text x="404" y="54" text-anchor="middle" class="lbl">found</text>
-      <line x1="600" y1="62" x2="638" y2="62" class="ln" marker-end="url(#m2)"/>
+      <rect x="755" y="22" width="95" height="80" rx="8" class="bx"/>
+      <text x="802" y="46" text-anchor="middle" class="t">Allure step</text>
+      <text x="802" y="64" text-anchor="middle" class="s">+ its waitFor:</text>
+      <text x="802" y="80" text-anchor="middle" class="s">+ log line</text>
 
-      <rect x="210" y="160" width="170" height="64" rx="8" class="bx-w"/>
-      <text x="295" y="186" text-anchor="middle" class="t">Fallback locators</text>
-      <text x="295" y="204" text-anchor="middle" class="s">in order, 2 s each</text>
-      <line x1="295" y1="94" x2="295" y2="158" class="ln" marker-end="url(#m2)"/>
-      <text x="303" y="132" class="lbl">timed out</text>
+      <line x1="160" y1="62" x2="183" y2="62" class="ln" marker-end="url(#m2)"/>
+      <line x1="345" y1="62" x2="368" y2="62" class="ln" marker-end="url(#m2)"/>
+      <line x1="550" y1="62" x2="578" y2="62" class="ln-a" marker-end="url(#m2a)"/>
+      <text x="564" y="55" text-anchor="middle" class="lbl">found</text>
+      <line x1="730" y1="62" x2="753" y2="62" class="ln" marker-end="url(#m2)"/>
 
-      <path d="M380 180 L500 180 L515 104" class="ln-w" marker-end="url(#m2w)"/>
-      <text x="400" y="172" class="wt">found &#x2192; SELF-HEAL warning</text>
-      <text x="400" y="198" class="s">logged and flagged in Allure;</text>
-      <text x="400" y="212" class="s">this fallback is used from now on</text>
+      <rect x="370" y="160" width="180" height="64" rx="8" class="bx-w"/>
+      <text x="460" y="186" text-anchor="middle" class="t">Fallback locators</text>
+      <text x="460" y="204" text-anchor="middle" class="s">in order, 2 s each</text>
+      <line x1="460" y1="102" x2="460" y2="158" class="ln" marker-end="url(#m2)"/>
+      <text x="468" y="134" class="lbl">timed out</text>
 
-      <rect x="210" y="262" width="170" height="56" rx="8" class="bx"/>
-      <text x="295" y="285" text-anchor="middle" class="bt">Fails: NoSuchElement</text>
-      <text x="295" y="303" text-anchor="middle" class="s">message lists every locator</text>
-      <line x1="295" y1="224" x2="295" y2="260" class="ln" marker-end="url(#m2)"/>
-      <text x="303" y="246" class="lbl">none match</text>
+      <rect x="370" y="262" width="180" height="64" rx="8" class="bx-w"/>
+      <text x="460" y="288" text-anchor="middle" class="t">Fingerprint</text>
+      <text x="460" y="306" text-anchor="middle" class="s">best match, score &#x2265; 0.6</text>
+      <line x1="460" y1="224" x2="460" y2="260" class="ln" marker-end="url(#m2)"/>
+      <text x="468" y="246" class="lbl">none match</text>
+
+      <path d="M550 192 L640 192 L640 104" class="ln-w" marker-end="url(#m2w)"/>
+      <path d="M550 294 L670 294 L670 104" class="ln-w" marker-end="url(#m2w)"/>
+      <text x="682" y="186" class="wt">found &#x2192; SELF-HEAL warning</text>
+      <text x="682" y="202" class="s">logged and flagged in Allure;</text>
+      <text x="682" y="216" class="s">used from now on</text>
+      <text x="682" y="288" class="wt">found &#x2192; SELF-HEAL warning</text>
+      <text x="682" y="304" class="s">generate-page --heal</text>
+      <text x="682" y="318" class="s">writes it into the page file</text>
+
+      <rect x="370" y="362" width="180" height="56" rx="8" class="bx"/>
+      <text x="460" y="385" text-anchor="middle" class="bt">Fails: NoSuchElement</text>
+      <text x="460" y="403" text-anchor="middle" class="s">message lists every locator</text>
+      <line x1="460" y1="326" x2="460" y2="360" class="ln" marker-end="url(#m2)"/>
+      <text x="468" y="348" class="lbl">no match</text>
     </svg>
     </div>
-    <figcaption>A fallback keeps the test passing, but the amber warning means the primary locator is broken. Fix it in the YAML file before the fallbacks break as well. Search the log for <code>SELF-HEAL</code>.</figcaption>
+    <figcaption>A fallback or a fingerprint keeps the test passing, but the amber warning means the primary locator is broken. Fix it in the YAML file before the fallbacks break as well. Search the log for <code>SELF-HEAL</code>. A fingerprint is tried only with <code>healing.fingerprint=true</code> (the default) and a fingerprint recorded for the element (<a href="#healing">Self-healing with fingerprints</a>).</figcaption>
   </figure>
+
+  <p><b>Visible, or only in the page.</b> Actions a person makes (<code>click</code>, <code>type</code>, <code>select&#x2026;</code>, <code>hover</code>, <code>pressKey</code>) and <code>getText()</code> wait for a visible element. <code>setValue</code>, <code>uploadFile</code>, <code>scrollIntoView</code>, <code>getValue</code>, <code>getAttribute</code>, <code>selectedText</code>, <code>isEnabled</code> and <code>isSelected</code> only need it in the page, so hidden inputs work. Visible means ready: whether its text or data has arrived is not checked. For that, use the element's <code>waitFor:</code> or <code>Verify.eventually</code>.</p>
+  <p><b>Before every action</b> the browser's requests in flight, jQuery and Angular are checked (<a href="#waits2">Waiting for the application</a>); with <code>wait.app.idle=false</code> this step is skipped. For an element in an iframe, the frame must be in the page and is entered first.</p>
 
   <h3>SmartElement methods</h3>
   <div class="tbl"><table>
     <thead><tr><th>Method</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td><code>click()</code> &#xB7; <code>doubleClick()</code> &#xB7; <code>hover()</code></td><td>Waits until clickable.</td></tr>
+      <tr><td><code>click()</code></td><td>Waits until clickable (visible and enabled). Clicks with JavaScript if another element covers it.</td></tr>
+      <tr><td><code>doubleClick()</code> &#xB7; <code>hover()</code></td><td>Wait until visible; they don't check that it is enabled.</td></tr>
       <tr><td><code>clickAndWait(condition)</code></td><td>Clicks again (up to 3 times) if the condition isn't met, for clicks a slow page swallows.</td></tr>
       <tr><td><code>type(text)</code> &#xB7; <code>clearAndType(text)</code></td><td>Types into a field.</td></tr>
       <tr><td><code>typeSecret(text)</code></td><td>Same, but the value is masked in logs and the report.</td></tr>
@@ -2247,7 +2303,9 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
       <tr><td><code>check()</code> &#xB7; <code>uncheck()</code></td><td>Clicks only if the box is not already in that state.</td></tr>
       <tr><td><code>uploadFile(path)</code> &#xB7; <code>pressKey(Keys.ENTER)</code> &#xB7; <code>scrollIntoView()</code></td><td>Uploads also work on the Grid.</td></tr>
       <tr><td><code>getText()</code> &#xB7; <code>getValue()</code> &#xB7; <code>getAttribute(a)</code> &#xB7; <code>selectedText()</code></td><td>Reads; <code>selectedText()</code> is the chosen option of a <code>&lt;select&gt;</code>.</td></tr>
-      <tr><td><code>isDisplayed()</code> &#xB7; <code>isDisplayed(seconds)</code> &#xB7; <code>isEnabled()</code> &#xB7; <code>isSelected()</code></td><td>State checks that don't throw.</td></tr>
+      <tr><td><code>isDisplayed()</code> &#xB7; <code>isDisplayed(seconds)</code></td><td>True or false, never throw: wait up to 2 s (or <code>seconds</code>) for any of the locators to show the element. No fingerprint healing.</td></tr>
+      <tr><td><code>isDisplayedNow()</code></td><td>One look, no waiting and no healing. For checks where "not there" is the expected answer.</td></tr>
+      <tr><td><code>isEnabled()</code> &#xB7; <code>isSelected()</code></td><td>Find the element like any read (healing included), so they throw <code>NoSuchElementException</code> if it isn't in the page.</td></tr>
       <tr><td><code>waitUntilInvisible()</code> &#xB7; <code>findAll()</code> &#xB7; <code>element()</code></td><td>Spinners, lists, and the raw <code>WebElement</code>.</td></tr>
     </tbody>
   </table></div>

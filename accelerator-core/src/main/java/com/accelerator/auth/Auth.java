@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Signs the current browser in as a test user, signing in through the UI only once per user per run:
@@ -23,8 +24,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * The first time, {@link SignInStrategy} signs in ({@link FormSignIn} unless {@code auth.strategy} names another
  * class) and the session (cookies, localStorage, sessionStorage) is kept in memory. Later calls, from any test
  * thread, copy that session into the new browser instead of signing in again, which saves time and avoids
- * lock-outs and MFA prompts. If the copied session doesn't work (expired, bound to the browser), it signs in
- * again. Turn reuse off with {@code auth.session.reuse=false}.
+ * lock-outs and MFA prompts. If the copied session doesn't work (expired, bound to the browser), it is removed and
+ * the browser signs in again. A session is only copied when it can be checked ({@code auth.signed.in} for the form):
+ * without that, every browser signs in. Turn reuse off with {@code auth.session.reuse=false}.
  */
 public final class Auth {
 
@@ -32,6 +34,7 @@ public final class Auth {
     private static final Map<String, Session> SESSIONS = new ConcurrentHashMap<>();
     private static final Map<String, Object> LOCKS = new ConcurrentHashMap<>();
     private static volatile SignInStrategy strategy;
+    private static final AtomicBoolean NO_CHECK_TOLD = new AtomicBoolean();
 
     private Auth() {
     }
@@ -43,10 +46,14 @@ public final class Auth {
         Allure.step("Sign in as " + alias, () -> doSignIn(alias));
     }
 
-    /** Forgets stored sessions, e.g. after a test changed a user's password or roles. */
+    /**
+     * Forgets stored sessions, e.g. after a test changed a user's password or roles. auth.strategy is read again at
+     * the next sign-in.
+     */
     public static void forgetSessions() {
         SESSIONS.clear();
         FormSignIn.reset();
+        strategy = null;
     }
 
     private static void doSignIn(String alias) {
@@ -56,13 +63,27 @@ public final class Auth {
             strategy().signIn(driver, user);
             return;
         }
+        if (!strategy().canCheckSignedIn()) {
+            // A copied session that can't be checked would be signed in anyway, and the sign-in form it then
+            // opens may not be there (the app sends a signed-in user on): sign in through the form instead.
+            if (NO_CHECK_TOLD.compareAndSet(false, true)) {
+                LOG.warn("auth.signed.in is not set, so a stored session can't be checked: every browser signs in"
+                        + " through the form. Set it to an element shown only when signed in (Page > Element, e.g. a"
+                        + " menu link) to sign in once per user.");
+            }
+            strategy().signIn(driver, user);
+            return;
+        }
         String key = alias + "@" + ConfigManager.baseUrl();
         // One thread signs in per user; the others wait for it and reuse its session.
         synchronized (LOCKS.computeIfAbsent(key, k -> new Object())) {
             Session saved = SESSIONS.get(key);
-            if (saved != null && restore(driver, saved)) {
-                LOG.info("Reused the session of '{}'", alias);
-                return;
+            if (saved != null) {
+                if (restore(driver, saved)) {
+                    LOG.info("Reused the session of '{}'", alias);
+                    return;
+                }
+                clear(driver);   // the rejected session must not linger and half sign the browser in
             }
             strategy().signIn(driver, user);
             SESSIONS.put(key, capture(driver));
@@ -91,6 +112,14 @@ public final class Auth {
             LOG.info("Stored session not accepted; signing in again");
         }
         return ok;
+    }
+
+    /** Removes the cookies and storage a rejected session put in, keeping the accelerator's own __acc* entries. */
+    private static void clear(WebDriver driver) {
+        driver.manage().deleteAllCookies();
+        ((JavascriptExecutor) driver).executeScript(
+                "for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s))"
+                        + " if (!k.startsWith('__acc')) s.removeItem(k);");
     }
 
     @SuppressWarnings("unchecked")

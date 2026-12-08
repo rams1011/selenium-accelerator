@@ -5,7 +5,7 @@
       "name" : "cls",
       "type" : "radio"
     },
-    "captured" : "2026-12-01",
+    "captured" : "2026-12-08",
     "classes" : [ ],
     "h" : 13,
     "index" : 0,
@@ -23,7 +23,7 @@
       "id" : "cab-needed",
       "type" : "checkbox"
     },
-    "captured" : "2026-12-01",
+    "captured" : "2026-12-08",
     "classes" : [ ],
     "h" : 13,
     "index" : 0,
@@ -41,7 +41,7 @@
       "id" : "depart-on",
       "type" : "date"
     },
-    "captured" : "2026-12-01",
+    "captured" : "2026-12-08",
     "classes" : [ ],
     "h" : 21,
     "index" : 0,
@@ -59,7 +59,7 @@
       "id" : "from-city",
       "type" : "text"
     },
-    "captured" : "2026-12-01",
+    "captured" : "2026-12-08",
     "classes" : [ ],
     "h" : 21,
     "index" : 0,
@@ -77,7 +77,7 @@
       "id" : "hotel-needed",
       "type" : "checkbox"
     },
-    "captured" : "2026-12-01",
+    "captured" : "2026-12-08",
     "classes" : [ ],
     "h" : 13,
     "index" : 0,
@@ -94,7 +94,7 @@
     "attrs" : {
       "id" : "notes"
     },
-    "captured" : "2026-12-01",
+    "captured" : "2026-12-08",
     "classes" : [ ],
     "h" : 36,
     "index" : 0,
@@ -111,16 +111,16 @@
     "attrs" : {
       "id" : "project"
     },
-    "captured" : "2026-12-01",
+    "captured" : "2026-12-08",
     "classes" : [ ],
     "h" : 19,
     "index" : 0,
-    "label" : "Project Choose Orbit (ORB-01) Nova (NOV-02)",
-    "near" : "Project Choose Orbit (ORB-01) Nova (NOV-02)",
+    "label" : "Project Choose",
+    "near" : "Project Choose",
     "parent" : "label",
     "tag" : "select",
     "text" : "",
-    "w" : 114,
+    "w" : 68,
     "x" : 300,
     "y" : 82
   },
@@ -129,7 +129,7 @@
       "id" : "to-city",
       "type" : "text"
     },
-    "captured" : "2026-12-01",
+    "captured" : "2026-12-08",
     "classes" : [ ],
     "h" : 21,
     "index" : 0,
@@ -147,7 +147,7 @@
       "id" : "traveller",
       "type" : "text"
     },
-    "captured" : "2026-12-01",
+    "captured" : "2026-12-08",
     "classes" : [ ],
     "h" : 21,
     "index" : 0,

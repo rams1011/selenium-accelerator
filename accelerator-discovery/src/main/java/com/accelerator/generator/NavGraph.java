@@ -20,8 +20,9 @@ import java.util.Optional;
  *    "pages": [{"name": "Home", "url": "https://app.example.com/home", "file": "home.yaml", ...}],
  *    "links": [{"from": "Home", "to": "Trips", "label": "Trips", "how": "link"}]}
  * </pre>
- * {@code how}: {@code link} (a link followed by --crawl), {@code click} (--explore clicked it), {@code visit}
- * (--watch: you went from one page to the next). Read by {@code flows} and {@code coverage}.
+ * {@code how}: {@code link} (a link followed by --crawl), {@code click} (--explore clicked it, or you clicked it
+ * during --watch: then the link also has the element's {@code locators}), {@code visit} (--watch: you went from one
+ * page to the next without a click it saw, e.g. a typed address). Read by {@code flows} and {@code coverage}.
  *
  * @param site    scheme://host of the pages
  * @param created when the run started
@@ -45,9 +46,21 @@ public record NavGraph(String site, String created, List<Node> pages, List<Link>
     }
 
     /**
-     * @param label the link's text or the clicked element's label; null for a visit
+     * @param label    the link's text or the clicked element's label; null for a visit
+     * @param locators the clicked element's locators, best first, as --watch recorded them; null otherwise
      */
-    public record Link(String from, String to, String label, String how) {
+    public record Link(String from, String to, String label, String how,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                       List<String> locators) {
+
+        public Link {
+            locators = locators == null ? null : List.copyOf(locators);
+        }
+
+        /** A link without recorded locators (crawl, explore, or a visit). */
+        public Link(String from, String to, String label, String how) {
+            this(from, to, label, how, null);
+        }
     }
 
     public NavGraph {

@@ -28,6 +28,32 @@
     }
   }, true);
 
+  // The element you click, named as the page files name it, so a click that opens another page becomes a step of a
+  // navigation test ('flows'). Only clicks: nothing typed and no field value is read. With BiDi it goes straight to the
+  // generator; it is also kept in sessionStorage, so the click that loads the next page survives that load.
+  function describe(target) {
+    /*SCAN*/
+    const kind = kindOf(target);
+    const chosen = pick(candidates(target, kind));
+    return { name: baseName(target, kind), kind: kind, locators: chosen.map(c => c.locator) };
+  }
+  const CLICK_KEY = '__acc_watch_click';
+  window.__accWatchClick = () => {
+    try { const v = sessionStorage.getItem(CLICK_KEY); sessionStorage.removeItem(CLICK_KEY); return v; } catch (x) { return null; }
+  };
+  document.addEventListener('click', e => {
+    if (blocked || !(e.target instanceof Element)) return;
+    const el = e.target.closest('a, button, summary, [role=button], [role=link], [role=tab], [role=menuitem], '
+      + '[role=option], [role=treeitem]');
+    if (!el) return;
+    let d;
+    try { d = describe(el); } catch (x) { return; }
+    if (!d.locators.length) return;
+    const click = JSON.stringify({ name: d.name, kind: d.kind, locators: d.locators, url: location.href, time: Date.now() });
+    try { sessionStorage.setItem(CLICK_KEY, click); } catch (x) { }
+    if (typeof __accSend === 'function') __accSend('click:' + click);
+  }, true);
+
   const host = document.createElement('acc-watch');
   host.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;display:block;';
   const root = host.attachShadow({ mode: 'closed' });

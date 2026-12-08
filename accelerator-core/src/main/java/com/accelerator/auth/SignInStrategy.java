@@ -15,4 +15,12 @@ public interface SignInStrategy {
 
     /** True if the browser is signed in. Used to check a restored session; return false if unsure. */
     boolean isSignedIn(WebDriver driver);
+
+    /**
+     * Whether {@link #isSignedIn} can tell at all. When it can't, a stored session is never copied into another
+     * browser: every browser signs in through {@link #signIn}.
+     */
+    default boolean canCheckSignedIn() {
+        return true;
+    }
 }

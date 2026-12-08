@@ -42,7 +42,7 @@ final class CrawlReport {
     private final List<String> data = new ArrayList<>();
     private final Map<String, String> found = new LinkedHashMap<>();
     /** From one url to another (or to a page state, by name), by link, click or visit. */
-    private record Edge(String fromUrl, String toUrl, String toName, String label, String how) {
+    private record Edge(String fromUrl, String toUrl, String toName, String label, String how, List<String> locators) {
     }
 
     private final List<Edge> edges = new ArrayList<>();
@@ -74,12 +74,17 @@ final class CrawlReport {
      * clicked element's label (null for a visit). Repeats and links to the same page are ignored.
      */
     synchronized void edge(String fromUrl, String toUrl, String label, String how) {
+        edge(fromUrl, toUrl, label, how, null);
+    }
+
+    /** As {@link #edge(String, String, String, String)}, with the clicked element's locators (--watch). */
+    synchronized void edge(String fromUrl, String toUrl, String label, String how, List<String> locators) {
         if (fromUrl == null || toUrl == null || Urls.key(fromUrl).equals(Urls.key(toUrl))) {
             return;
         }
         String l = label == null ? null : label.lines().map(String::trim).filter(x -> !x.isEmpty()).findFirst().orElse(null);
         if (edgeKeys.add(Urls.key(fromUrl) + "|" + Urls.key(toUrl) + "|" + l)) {
-            edges.add(new Edge(fromUrl, toUrl, null, l, how));
+            edges.add(new Edge(fromUrl, toUrl, null, l, how, locators));
         }
     }
 
@@ -88,7 +93,7 @@ final class CrawlReport {
         statePages.putIfAbsent(name, new Entry(url, "click on '" + label + "' on " + url, name,
                 file == null ? "" : file.toString().replace('\\', '/'), "another state of " + url));
         if (edgeKeys.add(Urls.key(url) + "|state:" + name)) {
-            edges.add(new Edge(url, url, name, label, "click"));
+            edges.add(new Edge(url, url, name, label, "click", null));
         }
     }
 
@@ -294,7 +299,7 @@ final class CrawlReport {
             String from = nameByKey.get(Urls.key(e.fromUrl()));
             String to = e.toName() != null ? e.toName() : nameByKey.get(Urls.key(e.toUrl()));
             if (from != null && to != null && !from.equals(to)) {
-                links.add(new NavGraph.Link(from, to, e.label(), e.how()));
+                links.add(new NavGraph.Link(from, to, e.label(), e.how(), e.locators()));
             }
         }
         return new NavGraph(site(), started, nodes, links);
