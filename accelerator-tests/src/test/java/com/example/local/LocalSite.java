@@ -80,6 +80,15 @@ public final class LocalSite {
                     }
                     send(ex, 200, "application/json", "[1,2,3]");
                 }
+                case "/api/poll" -> {
+                    // long polling: the server answers only when it has news (here: after a while), and the page asks again
+                    try {
+                        Thread.sleep(5000);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    send(ex, 200, "application/json", "{\"news\":[]}");
+                }
                 case "/api/broken" -> send(ex, 500, "application/json", "{\"error\":\"boom\"}");
                 case "/sitemap.xml" -> send(ex, 200, "application/xml",
                         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"

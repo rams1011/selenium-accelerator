@@ -1854,7 +1854,8 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>wait.dom.quiet.ms</code></td><td><code>300</code></td><td>How long the page must stop changing before it counts as ready.</td></tr>
       <tr><td><code>wait.app.idle</code></td><td><code>true</code></td><td>Wait while requests are in flight before every action.</td></tr>
       <tr><td><code>wait.app.idle.timeout</code></td><td><code>10</code></td><td>Then go ahead anyway after this many seconds.</td></tr>
-      <tr><td><code>wait.ignore.urls</code></td><td>empty</td><td>Url fragments of requests to ignore (long polling, analytics).</td></tr>
+      <tr><td><code>wait.ignore.urls</code></td><td>empty</td><td>Url fragments of requests to ignore (long polling, analytics), comma-separated. Also applies to jQuery and AngularJS requests. Read when a browser starts.</td></tr>
+      <tr><td><code>wait.angular</code></td><td><code>true</code></td><td>Wait until Angular is stable. <code>false</code> for apps that poll with a timer in Angular's zone, which are never stable; requests are still waited for.</td></tr>
       <tr><td><code>page.tracker</code></td><td><code>true</code></td><td>The in-page script behind the waits, browser errors and replay.</td></tr>
       <tr class="grp"><td colspan="3">Browser errors and replay</td></tr>
       <tr><td><code>browser.errors.fail</code></td><td><code>false</code></td><td>Fail a passing test on browser errors.</td></tr>
@@ -2529,6 +2530,19 @@ Report: D:\code\acme-ui-tests\target\locator-stability.md</code></pre>
 
   <h3 id="waits2">Waiting for the application, not the clock</h3>
   <p>A small script in every page tracks requests in flight and DOM changes. After navigation, <code>pageReady</code> waits until the document is loaded, no fetch/XHR request is running, jQuery and Angular are idle, and the DOM has been quiet for <code>wait.dom.quiet.ms</code> (300). Before every element action, the action waits while requests are running (up to <code>wait.app.idle.timeout</code>, then it goes ahead), so a click doesn't land on a page that is about to re-render and a read returns the final text instead of "Loading...". Requests that never finish, such as long polling or analytics, go in <code>wait.ignore.urls</code>.</p>
+  <h4 id="polling">Pages that poll</h4>
+  <p>A page that keeps a request open (long polling), or starts the next poll before the last one ends, never looks idle. Tests don't fail, but every action waits the full <code>wait.app.idle.timeout</code> and every navigation the full <code>timeout.explicit</code>. The first time a page doesn't settle, the log says why and which setting helps, for example <code>Page shop.example/orders did not settle within 10 s (wait.app.idle.timeout), going on: 1 request(s) still open [GET /api/notifications/poll]; if they never end (polling, analytics), put a part of their url in wait.ignore.urls</code>.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>The page polls with</th><th>Setting</th></tr></thead>
+    <tbody>
+      <tr><td><code>fetch</code> or <code>XMLHttpRequest</code></td><td><code>wait.ignore.urls=/api/notifications/poll</code>: a part of the url, specific enough not to hide the requests you do want to wait for.</td></tr>
+      <tr><td>jQuery (<code>$.ajax</code>, <code>$.get</code>)</td><td>The same <code>wait.ignore.urls</code>. jQuery's own count (<code>jQuery.active</code>) has no urls, so it is used only where the page script came in after the page's own scripts (browsers without WebDriver BiDi or the DevTools Protocol, such as Safari).</td></tr>
+      <tr><td>AngularJS <code>$http</code></td><td>The same <code>wait.ignore.urls</code>.</td></tr>
+      <tr><td>Angular (2+) <code>setInterval</code>, RxJS <code>interval</code> or <code>timer</code> in Angular's zone</td><td><code>wait.angular=false</code>. Angular's stability is then not checked; its requests still are. A read straight after a request may then come before Angular has updated the page: give that element a <code>waitFor:</code>. (In the application, polling outside the zone with <code>ngZone.runOutsideAngular</code> fixes it for every tool.)</td></tr>
+      <tr><td>WebSocket or Server-Sent Events</td><td>Nothing to do: they are not counted.</td></tr>
+    </tbody>
+  </table></div>
+  <p>A page whose content never stops changing (a ticking clock, a live counter) keeps <code>pageReady</code> waiting for <code>wait.dom.quiet.ms</code>: lower it, or set it to <code>0</code>.</p>
   <p>Where the general waits aren't enough, the page file says what to wait for: <code>ready:</code> for when a page counts as loaded, and <code>waitFor:</code> on an element for what its action must lead to, such as <code>waitFor: api POST /api/orders</code> on a Save button (<a href="#format2">Everything a page file can say</a>). Tests then need no waits of their own.</p>
 
   <h3 id="jserrors">Browser errors</h3>

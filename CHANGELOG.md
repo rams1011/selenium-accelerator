@@ -6,6 +6,18 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (pages that poll)
+- **`wait.angular`** (default `true`): `false` skips Angular's stability check in the wait before each action and in
+  `pageReady`, for apps that poll with a timer in Angular's zone and so are never stable. Requests are still waited for.
+- **A page that doesn't settle says why**: the first time per page and run, a WARN line names what kept it busy (the
+  open requests' urls, jQuery, Angular, AngularJS, DOM changes) and the setting that helps, instead of a DEBUG line.
+
+### Changed (pages that poll)
+- **`wait.ignore.urls` also covers jQuery and AngularJS.** jQuery's `jQuery.active` (which has no urls) is used only
+  where the page script came in after the page's own scripts; elsewhere jQuery's requests are counted by the page
+  script, which leaves ignored urls out. AngularJS `$http` requests to ignored urls are left out too.
+- **`wait.ignore.urls` is read when each browser starts**, not once per run, so a changed value takes effect.
+
 ### Added (navigation tests from a watch)
 - **`--watch` records the click that opened each page**: the element's name and locators, as the page files name it
   (only clicks; nothing typed is read). `crawl-graph.json` links gain `how: click` and `locators`; a typed address, the

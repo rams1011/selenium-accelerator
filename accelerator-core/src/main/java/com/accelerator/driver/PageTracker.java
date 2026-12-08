@@ -28,8 +28,10 @@ public final class PageTracker {
 
     private static final Logger LOG = LoggerFactory.getLogger(PageTracker.class);
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static volatile String source;
-    private static volatile String nativeSource;
+    /** tracker.js as in the jar, read once. */
+    private static volatile String template;
+    /** The script with the settings filled in, by settings: a changed wait.ignore.urls takes effect. */
+    private static final Map<String, String> SCRIPTS = new java.util.concurrent.ConcurrentHashMap<>();
 
     private PageTracker() {
     }
@@ -39,14 +41,14 @@ public final class PageTracker {
         if (!ConfigManager.getBoolean("page.tracker", true)) {
             return;
         }
-        if (Bidi.preload(driver, script(true))) {
+        if (Bidi.preload(driver, script(true, true))) {
             LOG.debug("Page tracker installed for every new document (BiDi)");
             return;
         }
         try {
             WebDriver d = driver instanceof HasCdp ? driver : new Augmenter().augment(driver);
             if (d instanceof HasCdp cdp) {
-                cdp.executeCdpCommand("Page.addScriptToEvaluateOnNewDocument", Map.of("source", script(false)));
+                cdp.executeCdpCommand("Page.addScriptToEvaluateOnNewDocument", Map.of("source", script(false, true)));
                 LOG.debug("Page tracker installed for every new document");
             }
         } catch (RuntimeException e) {
@@ -60,7 +62,7 @@ public final class PageTracker {
             return;
         }
         try {
-            ((JavascriptExecutor) driver).executeScript(script(Bidi.active(driver)));
+            ((JavascriptExecutor) driver).executeScript(script(Bidi.active(driver), false));
         } catch (RuntimeException e) {
             LOG.debug("Page tracker not added: {}", e.getMessage());
         }
@@ -69,31 +71,40 @@ public final class PageTracker {
     /**
      * @param nativeErrors the browser reports errors over BiDi: the tracker keeps only failed resources (images,
      *                     scripts, stylesheets) and unhandled promise rejections, so nothing is counted twice
+     * @param early        installed before the page's own scripts, so it sees every request from the start
      */
-    static String script(boolean nativeErrors) {
-        String s = source;
-        if (s == null) {
+    static String script(boolean nativeErrors, boolean early) {
+        String ignoreSetting = ConfigManager.get("wait.ignore.urls", "");
+        String errorsFrom = String.valueOf(ConfigManager.getInt("browser.errors.http.from", 500));
+        String key = ignoreSetting + "|" + errorsFrom + "|" + nativeErrors + "|" + early;
+        return SCRIPTS.computeIfAbsent(key, k -> {
+            try {
+                return template()
+                        .replace("/*IGNORE*/[]", JSON.writeValueAsString(ignoreList(ignoreSetting)))
+                        .replace("/*HTTP_ERROR_FROM*/500", errorsFrom)
+                        .replace("/*NATIVE*/false", String.valueOf(nativeErrors))
+                        .replace("/*EARLY*/false", String.valueOf(early));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+    }
+
+    /** wait.ignore.urls as a list of url fragments. */
+    static List<String> ignoreList(String setting) {
+        return Arrays.stream(String.valueOf(setting).split(",")).map(String::trim).filter(x -> !x.isEmpty()).toList();
+    }
+
+    private static String template() throws IOException {
+        String t = template;
+        if (t == null) {
             try (InputStream in = PageTracker.class.getClassLoader().getResourceAsStream("accelerator/tracker.js")) {
                 if (in == null) {
                     throw new IllegalStateException("accelerator/tracker.js missing from the accelerator jar");
                 }
-                List<String> ignore = Arrays.stream(ConfigManager.get("wait.ignore.urls", "").split(","))
-                        .map(String::trim).filter(x -> !x.isEmpty()).toList();
-                s = new String(in.readAllBytes(), StandardCharsets.UTF_8)
-                        .replace("/*IGNORE*/[]", JSON.writeValueAsString(ignore))
-                        .replace("/*HTTP_ERROR_FROM*/500", String.valueOf(ConfigManager.getInt("browser.errors.http.from", 500)));
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
+                t = template = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
-            source = s;
         }
-        if (!nativeErrors) {
-            return s;
-        }
-        String n = nativeSource;
-        if (n == null) {
-            n = nativeSource = s.replace("/*NATIVE*/false", "true");
-        }
-        return n;
+        return t;
     }
 }
