@@ -335,6 +335,32 @@ public class SmartElement {
         });
     }
 
+    /**
+     * True if any of the element's locators finds a visible element right now: no waiting, no fallback healing by
+     * fingerprint. For checks where "not there" is the expected answer, e.g. that a sign-in form has gone.
+     */
+    public boolean isDisplayedNow() {
+        return visibleNowBy().isPresent();
+    }
+
+    /** The first of the element's locators that finds a visible element right now (no waiting, no healing). */
+    public java.util.Optional<By> visibleNowBy() {
+        return inContext(() -> {
+            for (By by : locator.locators()) {
+                try {
+                    for (WebElement found : driver().findElements(by)) {
+                        if (found.isDisplayed()) {
+                            return java.util.Optional.of(by);
+                        }
+                    }
+                } catch (StaleElementReferenceException | org.openqa.selenium.InvalidSelectorException ignored) {
+                    // gone while looking, or a locator this page can't evaluate: not visible by this locator
+                }
+            }
+            return java.util.Optional.<By>empty();
+        });
+    }
+
     public boolean isEnabled() {
         return retry(WebElement::isEnabled, false);
     }

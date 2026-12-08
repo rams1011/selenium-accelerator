@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -97,15 +98,36 @@ public final class Fingerprints {
         });
     }
 
-    /** Same element apart from the capture date and small position changes. */
-    private static boolean same(Map<String, Object> a, Map<String, Object> b) {
+    /**
+     * Same element apart from the capture date and small position changes. Numbers are compared by value: a
+     * fingerprint read from the file holds Integers, a fresh one from the browser holds Longs (or Doubles), and
+     * {@code Long.valueOf(0).equals(Integer.valueOf(0))} is false, which made every recorded page count as changed.
+     */
+    static boolean same(Map<String, Object> a, Map<String, Object> b) {
         Map<String, Object> x = new TreeMap<>(a);
         Map<String, Object> y = new TreeMap<>(b);
         for (String k : new String[]{"captured", "x", "y", "w", "h"}) {
             x.remove(k);
             y.remove(k);
         }
-        return x.equals(y) && Math.abs(num(a.get("x")) - num(b.get("x"))) < 40 && Math.abs(num(a.get("y")) - num(b.get("y"))) < 40;
+        return normal(x).equals(normal(y))
+                && Math.abs(num(a.get("x")) - num(b.get("x"))) < 40 && Math.abs(num(a.get("y")) - num(b.get("y"))) < 40;
+    }
+
+    /** The value with every number as a Double, in maps and lists too, so equals compares numbers by value. */
+    private static Object normal(Object o) {
+        if (o instanceof Number n) {
+            return n.doubleValue();
+        }
+        if (o instanceof Map<?, ?> m) {
+            Map<Object, Object> out = new TreeMap<>();
+            m.forEach((k, v) -> out.put(k, normal(v)));
+            return out;
+        }
+        if (o instanceof List<?> l) {
+            return l.stream().map(Fingerprints::normal).toList();
+        }
+        return o;
     }
 
     private static double num(Object o) {

@@ -21,6 +21,13 @@
         </packages>
     </test>
 
+    <!-- Single-threaded: changes the auth.* system properties. -->
+    <test name="Sign-in" parallel="none">
+        <classes>
+            <class name="com.example.local.SignInChecksTest"/>
+        </classes>
+    </test>
+
     <test name="Browser" parallel="methods" thread-count="3">
         <classes>
             <class name="com.example.local.ProductionFeaturesTest"/>

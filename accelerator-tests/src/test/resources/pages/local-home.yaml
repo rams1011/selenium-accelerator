@@ -4,6 +4,10 @@ url: /home.html
 elements:
   Signed in as: id=who
   Sign out button: id=sign-out
+  # A sign-in marker with a too general fallback (SignInChecksTest): css=button also matches the Sign in button
+  Signed in badge:
+    - id=signed-in-badge
+    - css=button
   Items link: id=items-link
   Download link: id=download
   Item: css=#items li

@@ -46,6 +46,7 @@ public final class Auth {
     /** Forgets stored sessions, e.g. after a test changed a user's password or roles. */
     public static void forgetSessions() {
         SESSIONS.clear();
+        FormSignIn.reset();
     }
 
     private static void doSignIn(String alias) {
@@ -128,6 +129,7 @@ public final class Auth {
     /** For tests of the framework itself. */
     static void reset() {
         SESSIONS.clear();
+        FormSignIn.reset();
         strategy = null;
     }
 }

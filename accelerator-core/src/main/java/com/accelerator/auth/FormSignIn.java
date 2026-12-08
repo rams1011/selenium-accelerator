@@ -4,9 +4,14 @@ import com.accelerator.repository.ObjectRepository;
 import com.accelerator.config.ConfigManager;
 import com.accelerator.core.SmartElement;
 import com.accelerator.core.Waits;
+import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.support.ui.ExpectedCondition;
 
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Signs in through a form described in a page YAML file, so the locators live with the other pages:
@@ -20,9 +25,16 @@ import java.util.Map;
  *   auth.otp.submit=                      optional: clicked after the code (default: auth.submit)
  *   auth.signed.in=                       element that is only shown when signed in, e.g. "Sign out button";
  *                                         or "url:/dashboard" for a url fragment. Strongly recommended.
+ *   auth.signed.in.form.gone=true         signed in also means the auth.password field has gone
+ *   auth.timeout=60                       seconds a sign-in may take (a server waking up can be slow)
  * </pre>
+ * Two checks keep a failed sign-in from passing as a success: none of the auth.signed.in element's locators may
+ * match while the sign-in form is shown (checked once per run), and the password field must be gone afterwards.
  */
 public class FormSignIn implements SignInStrategy {
+
+    /** auth.signed.in markers already checked against the sign-in form in this run (marker @ base url). */
+    private static final Set<String> MARKERS_CHECKED = ConcurrentHashMap.newKeySet();
 
     @Override
     public void signIn(WebDriver driver, Credentials user) {
@@ -33,6 +45,7 @@ public class FormSignIn implements SignInStrategy {
             Waits.pageReady();
         }
         el(page, ConfigManager.get("auth.username", "Username")).type(user.username());
+        checkMarkerNotOnSignInForm();
         String next = ConfigManager.get("auth.next", "");
         if (!next.isEmpty()) {
             el(page, next).click();
@@ -48,8 +61,12 @@ public class FormSignIn implements SignInStrategy {
             el(page, ConfigManager.get("auth.otp.submit", submit)).click();
         }
         if (!waitUntilSignedIn(driver)) {
-            throw new AssertionError("Sign-in as '" + user.alias() + "' did not succeed: "
-                    + ConfigManager.get("auth.signed.in") + " not seen");
+            String why = formShown()
+                    ? "the sign-in form is still shown after " + timeout() + " s (auth.timeout): the user name or"
+                        + " password was rejected, or the application answered too slowly (e.g. a server starting up)"
+                    : "auth.signed.in '" + ConfigManager.get("auth.signed.in", "") + "' not seen after " + timeout()
+                        + " s (auth.timeout)";
+            throw new AssertionError("Sign-in as '" + user.alias() + "' did not succeed: " + why);
         }
     }
 
@@ -59,27 +76,72 @@ public class FormSignIn implements SignInStrategy {
         if (marker.isEmpty()) {
             return false;   // can't tell: a restored session is then always replaced by a fresh sign-in
         }
-        if (marker.startsWith("url:")) {
-            return driver.getCurrentUrl().contains(marker.substring(4));
-        }
-        return el(ConfigManager.get("auth.page", "Login"), marker).isDisplayed(3);
+        boolean markerSeen = marker.startsWith("url:")
+                ? driver.getCurrentUrl().contains(marker.substring(4))
+                : el(ConfigManager.get("auth.page", "Login"), marker).isDisplayed(3);
+        return markerSeen && !formShown();
     }
 
     private boolean waitUntilSignedIn(WebDriver driver) {
         String marker = ConfigManager.get("auth.signed.in", "");
         if (marker.isEmpty()) {
-            Waits.pageReady();
-            return true;
+            Waits.pageReady();   // no marker: signed in once the page has settled and the form has gone
         }
+        SmartElement element = marker.isEmpty() || marker.startsWith("url:")
+                ? null : el(ConfigManager.get("auth.page", "Login"), marker);
+        ExpectedCondition<Boolean> signedIn = d -> {
+            boolean markerSeen = marker.isEmpty()
+                    || (element == null ? d.getCurrentUrl().contains(marker.substring(4)) : element.isDisplayedNow());
+            return markerSeen && !formShown();
+        };
         try {
-            if (marker.startsWith("url:")) {
-                Waits.urlContains(marker.substring(4));
-                return true;
-            }
-            return el(ConfigManager.get("auth.page", "Login"), marker).isDisplayed(ConfigManager.explicitTimeout());
+            return Boolean.TRUE.equals(Waits.until(signedIn, timeout()));
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    /**
+     * Fails when one of the auth.signed.in element's locators matches the sign-in form: it would then report a
+     * failed sign-in as a success (e.g. a fallback {@code css=button.btn} matching the Sign in button).
+     */
+    private static void checkMarkerNotOnSignInForm() {
+        String marker = ConfigManager.get("auth.signed.in", "");
+        if (marker.isEmpty() || marker.startsWith("url:") || !MARKERS_CHECKED.add(marker + "@" + ConfigManager.baseUrl())) {
+            return;
+        }
+        Optional<By> match = el(ConfigManager.get("auth.page", "Login"), marker).visibleNowBy();
+        if (match.isPresent()) {
+            MARKERS_CHECKED.remove(marker + "@" + ConfigManager.baseUrl());
+            throw new IllegalStateException("auth.signed.in '" + marker + "' is visible on the sign-in page (locator "
+                    + match.get() + "), so it can't tell signed in from signed out. Name an element that is only shown"
+                    + " when signed in, or remove that locator from the page file.");
+        }
+    }
+
+    /** The sign-in form is still on the page: its password field is visible now (no waiting). */
+    private static boolean formShown() {
+        if (!ConfigManager.getBoolean("auth.signed.in.form.gone", true)) {
+            return false;
+        }
+        try {
+            return el(ConfigManager.get("auth.page", "Login"), ConfigManager.get("auth.password", "Password")).isDisplayedNow();
+        } catch (RuntimeException e) {
+            return false;   // no such element in the page file (e.g. a custom form): can't tell, so don't block
+        }
+    }
+
+    /**
+     * How long a sign-in may take: auth.timeout, at least timeout.explicit. Longer than other waits by default, as
+     * the first request of a run can wake a server that was scaled down (a minute on some cloud platforms).
+     */
+    private static int timeout() {
+        return Math.max(ConfigManager.getInt("auth.timeout", 60), ConfigManager.explicitTimeout());
+    }
+
+    /** For tests of the framework itself. */
+    static void reset() {
+        MARKERS_CHECKED.clear();
     }
 
     /** "Other Page > Name" works too, e.g. a header element from common.yaml or another page. */

@@ -28,8 +28,39 @@ public class CodeGeneratorTest {
         Assert.assertEquals(CodeGenerator.kind("Table"), new String[]{"Table", "READ"});
     }
 
+    /** Sets system properties for the length of {@code body} (the suite's LocalSiteSetup sets auth.* too). */
+    private static void withProperties(Map<String, String> props, ThrowingRunnable body) throws Exception {
+        Map<String, String> old = new java.util.HashMap<>();
+        props.forEach((k, v) -> {
+            old.put(k, System.getProperty(k));
+            System.setProperty(k, v);
+        });
+        try {
+            body.run();
+        } finally {
+            old.forEach((k, v) -> {
+                if (v == null) {
+                    System.clearProperty(k);
+                } else {
+                    System.setProperty(k, v);
+                }
+            });
+        }
+    }
+
+    private interface ThrowingRunnable {
+        void run() throws Exception;
+    }
+
+    private static final Map<String, String> SAMPLE_SIGN_IN = Map.of("auth.page", "Login", "auth.username", "Username",
+            "auth.password", "Password", "auth.submit", "Login button", "auth.signed.in", "Secure Area > Logout button");
+
     @Test
     public void everySamplePageGivesACompilablePageObjectAndAFeature() throws Exception {
+        withProperties(SAMPLE_SIGN_IN, this::samplePages);
+    }
+
+    private void samplePages() throws Exception {
         Path out = Files.createTempDirectory("codegen");
         int exit = CodeGenerator.run(new String[]{"--code", "src/test/resources/pages", "--package", "gen.pages",
                 "--java-out", out.resolve("java").toString(), "--feature", "--feature-out", out.resolve("features").toString(),
@@ -63,11 +94,76 @@ public class CodeGeneratorTest {
         Assert.assertTrue(login.contains("public CommonPage common()"), login);
         String test = Files.readString(out.resolve("java/gen/tests/LoginTest.java"));
         Assert.assertTrue(test.contains("public class LoginTest extends BaseTest") && test.contains("LoginPage page = new LoginPage().open();"), test);
+        // the sign-in page (auth.page) starts signed out and gets a sign-in test; the other pages sign in first
+        Assert.assertTrue(test.contains("public void validCredentialsSignIn()"), test);
+        Assert.assertTrue(test.contains("page.enterUsername(user.username())") && test.contains(".enterPassword(user.password())")
+                && test.contains(".clickLogin();"), test);
+        Assert.assertTrue(test.contains("new com.accelerator.auth.FormSignIn().isSignedIn(driver())"), test);
+        String secure = Files.readString(out.resolve("java/gen/tests/SecureAreaTest.java"));
+        Assert.assertTrue(secure.contains("import com.accelerator.base.SignedInTest;")
+                && secure.contains("public class SecureAreaTest extends SignedInTest"), secure);
+        Assert.assertFalse(secure.contains("validCredentialsSignIn"), secure);
 
         String feature = Files.readString(out.resolve("features/login.feature"));
         Assert.assertTrue(feature.contains("Given I am on the \"Login\" page"), feature);
         Assert.assertTrue(feature.contains("| Username"), feature);
         Assert.assertTrue(feature.contains("And I click \"Login button\""), feature);
+    }
+
+    private static CodeGenerator.Page page(String name, String file, CodeGenerator.Element... elements) {
+        return new CodeGenerator.Page(name, file, "/" + file, List.of(elements));
+    }
+
+    private static CodeGenerator.Element field(String name, String locator) {
+        return new CodeGenerator.Element(name, name, CodeGenerator.Kind.FIELD, List.of(), List.of(locator));
+    }
+
+    private static CodeGenerator.Element button(String name) {
+        return new CodeGenerator.Element(name, name.replace(" button", ""), CodeGenerator.Kind.CLICK, List.of(), List.of("id=go"));
+    }
+
+    @Test
+    public void withoutASignInPageEveryTestStartsSignedOut() throws Exception {
+        withProperties(Map.of("auth.page", "Login"), () -> {
+            CodeGenerator.Page home = page("Home", "home", field("Search", "id=q"));
+            CodeGenerator.SignIn none = CodeGenerator.SignIn.of(List.of(home));
+            Assert.assertNull(none.page(), "no Login page file and no password field");
+            String test = CodeGenerator.testClass(home, "gen.pages", "gen.tests", none);
+            Assert.assertTrue(test.contains("public class HomeTest extends BaseTest"), test);
+            Assert.assertTrue(test.contains("No sign-in page was found"), test);
+        });
+    }
+
+    @Test
+    public void aPasswordFieldMarksTheSignInPage() throws Exception {
+        withProperties(Map.of("auth.page", "Nothing by this name", "auth.username", "Email", "auth.password", "Secret",
+                "auth.submit", "Enter button"), () -> {
+            CodeGenerator.Page signIn = page("Welcome", "welcome", field("Email", "id=email"),
+                    field("Secret", "css=input[type='password']"), button("Enter button"));
+            CodeGenerator.Page orders = page("Orders", "orders", field("Search", "id=q"));
+            CodeGenerator.SignIn found = CodeGenerator.SignIn.of(List.of(orders, signIn));
+            Assert.assertEquals(found.page(), signIn);
+
+            String welcome = CodeGenerator.testClass(signIn, "gen.pages", "gen.tests", found);
+            Assert.assertTrue(welcome.contains("public class WelcomeTest extends BaseTest"), welcome);
+            Assert.assertTrue(welcome.contains("page.enterEmail(user.username())") && welcome.contains(".enterSecret(user.password())")
+                    && welcome.contains(".clickEnter();"), welcome);
+            String ordersTest = CodeGenerator.testClass(orders, "gen.pages", "gen.tests", found);
+            Assert.assertTrue(ordersTest.contains("public class OrdersTest extends SignedInTest"), ordersTest);
+        });
+    }
+
+    @Test
+    public void signInNamesThePageLacksGiveACommentNotATest() throws Exception {
+        withProperties(Map.of("auth.page", "Login", "auth.username", "Username", "auth.password", "Password",
+                "auth.submit", "Go button"), () -> {
+            CodeGenerator.Page login = page("Login", "login", field("Username", "id=u"), field("Password", "id=p"),
+                    button("Login button"));
+            String test = CodeGenerator.testClass(login, "gen.pages", "gen.tests", CodeGenerator.SignIn.of(List.of(login)));
+            Assert.assertFalse(test.contains("validCredentialsSignIn()"), test);
+            Assert.assertTrue(test.contains("No validCredentialsSignIn test") && test.contains("(Go button)"), test);
+            Assert.assertFalse(test.contains("import com.accelerator.auth.Credentials;"), test);
+        });
     }
 
     @Test

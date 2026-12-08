@@ -6,6 +6,34 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (signed-in tests)
+- **`com.accelerator.base.SignedInTest`**: extend it for tests of pages behind the sign-in; each test signs in as
+  `auth.default.user` (default `user`), or the alias a class returns from `user()`, through `Auth`. Without that
+  user it skips the test, naming the environment variables to set, or fails it with `auth.missing.user=fail` (for CI).
+- **Generated tests sign in.** `--code --test` makes every page's test extend `SignedInTest` except the sign-in
+  page's (the `auth.page` file, or else the page with a password field), which extends `BaseTest` and gets
+  `validCredentialsSignIn()`. With no sign-in page every test extends `BaseTest`, as before.
+- `SmartElement.isDisplayedNow()` and `visibleNowBy()`: visibility by any locator right now, without waiting or healing.
+
+### Fixed
+- **A failed sign-in could pass as a success** when one of the `auth.signed.in` element's locators also matched the
+  sign-in page (e.g. a fallback `css=button.btn` matching the Sign in button); every later test then failed on a page
+  showing the sign-in form. `FormSignIn` now stops when a marker locator matches the sign-in form (checked once per run,
+  naming the locator), and counts a sign-in, or a restored session, only when the password field has gone
+  (`auth.signed.in.form.gone=false` to turn that off). A rejected password now fails with "the sign-in form is still shown".
+- **A sign-in may take `auth.timeout` seconds (default 60)**, not `timeout.explicit` (15): the first request of a run
+  can wake a scaled-down server (Cloud Run, App Service), which made the first sign-in of a run fail.
+- **Test runs rewrote every fingerprint file they touched**, with nothing changed but positions a few pixels off. A
+  fingerprint read from the file holds Integers and a fresh one from the browser holds Longs, which Java never counts as
+  equal, so every recorded element marked its page as changed. Numbers are now compared by value: a page's file is
+  written only for a new element, a changed text or attribute, or a move of 40 px or more.
+
+### Upgrade notes (signed-in tests)
+- Projects with their own signed-in base class can extend `com.accelerator.base.SignedInTest` instead and set
+  `auth.default.user`. Test classes the generator wrote earlier are kept as they are: change `extends BaseTest` by hand.
+- If a sign-in now stops with "is visible on the sign-in page", choose an `auth.signed.in` element that is never on the
+  sign-in page (a menu link of a signed-in page works well).
+
 ### Added (roadmap phase 7 of the AutoCrawl merge: scale and learning)
 - **Parallel crawling.** `--workers n` (crawl.yaml `workers:`) visits pages with n browsers at once for crawl,
   --urls, --sitemap and diff. The others start with the first browser's cookies, localStorage and sessionStorage

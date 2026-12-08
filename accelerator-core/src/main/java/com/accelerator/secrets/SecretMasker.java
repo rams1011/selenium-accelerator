@@ -46,7 +46,9 @@ public final class SecretMasker {
 
     /** Registers {@code value} if {@code name} looks like a secret (password, token, ...). */
     public static void registerIfSecret(String name, String value) {
-        if (name != null && !name.equals("report.mask.keys") && isSecretName(name)) {
+        // auth.* settings hold element names ("auth.password=Password"), not secrets: masking them would hide the
+        // word "Password" in every step, log line and test name
+        if (name != null && !name.equals("report.mask.keys") && !name.startsWith("auth.") && isSecretName(name)) {
             register(value);
         }
     }

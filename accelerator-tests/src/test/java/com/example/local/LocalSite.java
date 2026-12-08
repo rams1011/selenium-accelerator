@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -32,6 +34,11 @@ public final class LocalSite {
     public static final AtomicInteger DANGEROUS_CLICKS = new AtomicInteger();
     /** Form submissions in the app: --explore must never submit a form. */
     public static final AtomicInteger NOTE_POSTS = new AtomicInteger();
+    /**
+     * Set by a test of several browsers: the first /members/ page is answered only once a second one is asked for,
+     * so one browser can't visit every page before the next has started. Null: no waiting.
+     */
+    public static volatile CountDownLatch membersTogether;
 
     private LocalSite() {
     }
@@ -98,6 +105,17 @@ public final class LocalSite {
                 }
                 default -> {
                     if (path.startsWith("/members/")) {
+                        CountDownLatch together = membersTogether;
+                        if (together != null) {
+                            together.countDown();
+                            try {
+                                // a second Chrome can take half a minute and more to start on a busy machine;
+                                // if none comes, the test fails on its own ("the second browser visited pages")
+                                together.await(150, TimeUnit.SECONDS);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        }
                         // only for browsers that have been to members.html (its cookie): the others go to the login page
                         String cookie = String.valueOf(ex.getRequestHeaders().getFirst("Cookie"));
                         if (!cookie.contains("member=yes")) {

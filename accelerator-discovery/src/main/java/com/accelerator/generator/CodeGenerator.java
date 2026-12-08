@@ -1,5 +1,6 @@
 package com.accelerator.generator;
 
+import com.accelerator.config.ConfigManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
@@ -71,6 +72,44 @@ public final class CodeGenerator {
         }
     }
 
+    /**
+     * The application's sign-in page among the page files, with the element names the auth.* settings give for its
+     * form; {@code page} is null when the application has no sign-in page (then every test extends BaseTest).
+     */
+    record SignIn(Page page, String username, String password, String submit) {
+
+        static final SignIn NONE = new SignIn(null, "", "", "");
+
+        /** The page named by auth.page, or else the first page file with a password field. */
+        static SignIn of(java.util.Collection<Page> pages) {
+            String name = ConfigManager.get("auth.page", "Login");
+            Page found = pages.stream().filter(p -> !p.isCommon() && p.pageName().equalsIgnoreCase(name)).findFirst()
+                    .or(() -> pages.stream().filter(p -> !p.isCommon() && p.elements().stream().anyMatch(CodeGenerator::isPassword)).findFirst())
+                    .orElse(null);
+            if (found == null) {
+                return NONE;
+            }
+            return new SignIn(found, ConfigManager.get("auth.username", "Username"),
+                    ConfigManager.get("auth.password", "Password"), ConfigManager.get("auth.submit", "Sign in button"));
+        }
+
+        /** Tests of {@code p} sign in first: there is a sign-in page and {@code p} isn't it. */
+        boolean needed(Page p) {
+            return page != null && !page.fileName().equals(p.fileName());
+        }
+
+        boolean isSignInPage(Page p) {
+            return page != null && page.fileName().equals(p.fileName());
+        }
+    }
+
+    /** A password field: by the type its fingerprint recorded, or a locator that says so. */
+    static boolean isPassword(Element e) {
+        return e.kind() == Kind.FIELD && (e.attr("type").equals("password")
+                || e.locators().stream().anyMatch(l -> l.contains("type='password'") || l.contains("type=\"password\"")
+                || l.contains("@type='password'")));
+    }
+
     private CodeGenerator() {
     }
 
@@ -133,6 +172,7 @@ public final class CodeGenerator {
                 available.add(className(p));
             }
         }
+        SignIn signIn = SignIn.of(read.values());
         for (Path f : files) {
             Page page = withLinks(read.containsKey(f) ? read.get(f) : read(f), read.values(), common, available::contains);
             Path dir = pkgDir;
@@ -153,7 +193,7 @@ public final class CodeGenerator {
             }
             if (test && !page.isCommon()) {
                 String testCls = testClassName(page);
-                write(javaOut.resolve(testPkg.replace('.', '/')).resolve(testCls + ".java"), testClass(page, pkg, testPkg), force);
+                write(javaOut.resolve(testPkg.replace('.', '/')).resolve(testCls + ".java"), testClass(page, pkg, testPkg, signIn), force);
             }
         }
         return 0;
@@ -719,6 +759,57 @@ public final class CodeGenerator {
         return sb.toString();
     }
 
+    /**
+     * {@code validCredentialsSignIn()} for the sign-in page: fills the form named by auth.username, auth.password
+     * and auth.submit with the test user, then checks the sign-in worked the way Auth checks it. When one of those
+     * names isn't an element of the page, a comment saying which one instead.
+     */
+    static String signInTest(Page page, SignIn signIn) {
+        Map<String, Element> byName = new LinkedHashMap<>();
+        page.elements().forEach(e -> byName.put(e.name(), e));
+        List<String> missing = new ArrayList<>();
+        for (String n : List.of(signIn.username(), signIn.password(), signIn.submit())) {
+            if (!byName.containsKey(n)) {
+                missing.add(n);
+            }
+        }
+        if (!missing.isEmpty()) {
+            return "\n    // No validCredentialsSignIn test: auth.username, auth.password and auth.submit name elements this page"
+                    + "\n    // doesn't have (" + String.join(", ", missing) + "). Set them to names in pages/" + page.fileName()
+                    + ".yaml and generate again.\n";
+        }
+        String cls = className(page);
+        String user = "enter" + identifier(byName.get(signIn.username()).base(), true);
+        String pass = "enter" + identifier(byName.get(signIn.password()).base(), true);
+        String submit = "click" + identifier(byName.get(signIn.submit()).base(), true);
+        boolean marker = !ConfigManager.get("auth.signed.in", "").isEmpty();
+        StringBuilder sb = new StringBuilder();
+        sb.append("\n    @Test(description = \"Valid credentials sign in\")\n");
+        sb.append("    public void validCredentialsSignIn() {\n");
+        sb.append("        // The test user SignedInTest uses: users.<alias>.username and the secret users.<alias>.password\n");
+        sb.append("        String alias = ConfigManager.get(\"auth.default.user\", \"user\");\n");
+        sb.append("        if (ConfigManager.get(\"users.\" + alias + \".username\", \"\").isBlank()) {\n");
+        sb.append("            throw new SkipException(\"No test user '\" + alias + \"': set \"\n");
+        sb.append("                    + ConfigManager.envName(\"users.\" + alias + \".username\") + \" and \"\n");
+        sb.append("                    + ConfigManager.envName(\"users.\" + alias + \".password\"));\n");
+        sb.append("        }\n");
+        sb.append("        Credentials user = Credentials.of(alias);\n");
+        sb.append("        ").append(cls).append(" page = new ").append(cls).append("().open();\n");
+        sb.append("        page.").append(user).append("(user.username())\n");
+        sb.append("                .").append(pass).append("(user.password())\n");
+        sb.append("                .").append(submit).append("();\n\n");
+        if (marker) {
+            sb.append("        // As Auth checks it: auth.signed.in is shown and the sign-in form has gone\n");
+            sb.append("        Verify.isTrue(\"Signed in\", () -> new com.accelerator.auth.FormSignIn().isSignedIn(driver()));\n");
+        } else {
+            sb.append("        // auth.signed.in isn't set: checks only that the sign-in form has gone. Set it to an element that is\n");
+            sb.append("        // only shown when signed in (\"Page > Element\") for a stronger check.\n");
+            sb.append("        Verify.isTrue(\"Sign-in form gone\", () -> !page.isLoaded());\n");
+        }
+        sb.append("    }\n");
+        return sb.toString();
+    }
+
     /** "Admin People Details" -> AdminPeopleDetailsTest. */
     static String testClassName(Page page) {
         return className(page).replaceAll("Page$", "") + "Test";
@@ -729,22 +820,45 @@ public final class CodeGenerator {
      * filling in its form. Written once: make it yours.
      */
     static String testClass(Page page, String pkg, String testPkg) {
+        return testClass(page, pkg, testPkg, SignIn.NONE);
+    }
+
+    /**
+     * As {@link #testClass(Page, String, String)}; pages behind the sign-in extend SignedInTest, and the sign-in
+     * page gets a test that signs in with the test user.
+     */
+    static String testClass(Page page, String pkg, String testPkg, SignIn signIn) {
+        boolean signedIn = signIn.needed(page);
+        String signInTest = signIn.isSignInPage(page) ? signInTest(page, signIn) : "";
         String cls = className(page);
         String test = testClassName(page);
         Element anchor = anchor(page);
         List<Element> plain = page.elements().stream().filter(e -> e.placeholders().isEmpty()).toList();
         StringBuilder sb = new StringBuilder();
         sb.append("package ").append(testPkg).append(";\n\n");
-        sb.append("import com.accelerator.base.BaseTest;\n");
+        if (signInTest.startsWith("\n    @Test")) {
+            sb.append("import com.accelerator.auth.Credentials;\n");
+        }
+        sb.append(signedIn ? "import com.accelerator.base.SignedInTest;\n" : "import com.accelerator.base.BaseTest;\n");
+        if (signInTest.startsWith("\n    @Test")) {
+            sb.append("import com.accelerator.config.ConfigManager;\n");
+        }
         sb.append("import com.accelerator.core.Verify;\n");
         if (!testPkg.equals(pkg)) {
             sb.append("import ").append(pkg).append('.').append(cls).append(";\n");
         }
+        if (signInTest.startsWith("\n    @Test")) {
+            sb.append("import org.testng.SkipException;\n");
+        }
         sb.append("import org.testng.annotations.Test;\n\n");
         sb.append("/**\n * The ").append(page.pageName()).append(" page (pages/").append(page.fileName())
                 .append(".yaml). Written by the page generator (--code --test) on ").append(LocalDate.now())
-                .append(":\n * a start, kept from now on. Sign in first if the page needs it.\n */\n");
-        sb.append("public class ").append(test).append(" extends BaseTest {\n\n");
+                .append(":\n * a start, kept from now on. ")
+                .append(signedIn ? "Each test signs in as the test user first (SignedInTest: auth.default.user)."
+                        : signIn.isSignInPage(page) ? "The sign-in page: its tests start signed out."
+                        : "No sign-in page was found, so tests start signed out.")
+                .append("\n */\n");
+        sb.append("public class ").append(test).append(signedIn ? " extends SignedInTest {\n\n" : " extends BaseTest {\n\n");
         sb.append("    @Test(description = \"The ").append(escape(page.pageName())).append(" page opens\")\n");
         sb.append("    public void opens() {\n");
         sb.append("        ").append(cls).append(" page = new ").append(cls).append("().open();\n");
@@ -767,6 +881,7 @@ public final class CodeGenerator {
                     .append("\", () -> page.").append(getter).append("().equalsIgnoreCase(\"").append(escape(text)).append("\"));\n");
         }
         sb.append("    }\n");
+        sb.append(signInTest);
         List<String> steps = new ArrayList<>();
         for (Element e : plain) {
             String b = identifier(e.base(), true);

@@ -84,12 +84,17 @@ public class GeneratorCrawlTest {
         java.io.PrintStream stdout = System.out;
         java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
         System.setOut(new java.io.PrintStream(captured, true, java.nio.charset.StandardCharsets.UTF_8));
+        // The first members page waits for a second one: browser 1 can't visit them all before browser 2's Chrome is up.
+        // Its page load may take as long as that start: more than the usual page load timeout.
+        LocalSite.membersTogether = new java.util.concurrent.CountDownLatch(2);
         int exit;
         try {
             exit = (int) invoke("--url", "/members.html", "--name", "Members", "--crawl", "--workers", "2",
                 "--delay", "1500", "--max-pages", "4", "--no-shots", "--out", out.toString(), "-Dhealing.store.update=false",
-                "-Dsummary.dir=" + reports);
+                "-Dtimeout.pageload=180", "-Dsummary.dir=" + reports);
         } finally {
+            LocalSite.membersTogether = null;
+            System.clearProperty("timeout.pageload");
             System.setOut(stdout);
         }
         String console = captured.toString(java.nio.charset.StandardCharsets.UTF_8);

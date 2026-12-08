@@ -33,6 +33,14 @@ public class SecretsTest {
     }
 
     @Test
+    public void authSettingsAreElementNamesNotSecrets() {
+        SecretMasker.registerIfSecret("auth.password", "Password Field");
+        Assert.assertEquals(SecretMasker.mask("Type x into 'Password Field'"), "Type x into 'Password Field'");
+        SecretMasker.registerIfSecret("users.tom.password", "Tom-Pass-99");
+        Assert.assertEquals(SecretMasker.mask("pw Tom-Pass-99"), "pw ******");
+    }
+
+    @Test
     public void shortValuesAreNotMaskedByValue() {
         SecretMasker.register("abc");
         Assert.assertEquals(SecretMasker.mask("abc def"), "abc def");

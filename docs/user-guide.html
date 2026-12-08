@@ -427,19 +427,22 @@ base.url=https://qa.acme.example
   </ol>
 
   <h3 id="start-8">Step 8 &#xB7; Tell the tests how to sign in</h3>
-  <p>Every test gets a new browser, so tests that need a signed-in user sign in first. The accelerator does it through <code>login.yaml</code> and signs in only once per user per run; later browsers get a copy of the session. Name the user and the form's elements in <code>default.properties</code>:</p>
-<pre><code><span class="c"># the test user (the user name isn't a secret)</span>
-users.admin.username=qa.admin@acme.example
+  <p>Every test gets a new browser, so tests that need a signed-in user sign in first. Test classes that extend <code>SignedInTest</code> do it before each test, through <code>login.yaml</code>, and sign in only once per user per run; later browsers get a copy of the session. Name the user and the form's elements in <code>default.properties</code>:</p>
+<pre><code><span class="c"># the test user SignedInTest signs in as</span>
+auth.default.user=admin
 
 <span class="c"># sign in through the form in pages/login.yaml</span>
 auth.page=Login
 auth.username=Email
 auth.password=Password
 auth.submit=Sign in button
-auth.signed.in=Sign out button</code></pre>
-  <p>The values are element names: use the ones in your <code>login.yaml</code>. <code>auth.signed.in</code> is an element that only shows once signed in; add <code>Sign out button</code> to <code>login.yaml</code> if it isn't there. The password is a secret: set it as an environment variable, never in a file. The name is the key in capitals with dots as underscores, prefixed <code>UI_</code>:</p>
-<pre><code>$env:UI_USERS_ADMIN_PASSWORD = "&lt;password&gt;"</code></pre>
-  <p>In IntelliJ, set it once for all test runs: <b>Run &#x2192; Edit Configurations &#x2192; Edit configuration templates &#x2192; TestNG &#x2192; Environment variables</b>. In CI it comes from a secret (step 12). It is masked as <code>*****</code> in logs and reports.</p>
+auth.signed.in=Trips &gt; My trips link</code></pre>
+  <p>The values are element names: use the ones in your <code>login.yaml</code>. <code>auth.signed.in</code> names an element of a page you reach once signed in (<code>Page &gt; Element</code>) that is <b>never on the sign-in page</b>, not even through a fallback locator. A menu link is a good choice. The accelerator stops the sign-in with a clear message if any of its locators matches the sign-in form, and also requires the password field to be gone, so a rejected password fails at the sign-in, not on a later page.</p>
+  <p>The user name and password come from environment variables, never from a file. The name is the key in capitals with dots as underscores, prefixed <code>UI_</code>:</p>
+<pre><code>$env:UI_USERS_ADMIN_USERNAME = "qa.admin@acme.example"
+$env:UI_USERS_ADMIN_PASSWORD = "&lt;password&gt;"</code></pre>
+  <p>Without them, signed-in tests are skipped with a line naming the variables. In CI, set <code>auth.missing.user=fail</code> so a missing secret fails the run instead.</p>
+  <p>In IntelliJ, set it once for all test runs: <b>Run &#x2192; Edit Configurations &#x2192; Edit configuration templates &#x2192; TestNG &#x2192; Environment variables</b>. A template only applies to run configurations created after you change it: delete the existing TestNG ones, or add the variables to them too. In CI it comes from a secret (step 12). It is masked as <code>*****</code> in logs and reports.</p>
 
   <h3 id="start-9">Step 9 &#xB7; Generate the page objects and a test</h3>
 <pre><code>.\generate-page.ps1 codegen src\test\resources\pages --package com.acme.ui.pages --test</code></pre>
@@ -452,7 +455,7 @@ auth.signed.in=Sign out button</code></pre>
     <tbody>
       <tr><td><code>TripsPageBase</code></td><td>A field per element and methods by kind: <code>enterSearch(...)</code>, <code>clickNewRequest()</code>, <code>tripsTable()</code>, <code>myTripsText()</code>, <code>isLoaded()</code>, <code>open()</code>. A link to another page returns that page.</td><td>No: rewritten on every <code>--code</code> run, so it follows the page file.</td></tr>
       <tr><td><code>TripsPage</code></td><td>Extends the base; empty at first.</td><td>Yes: your own methods, written once and kept.</td></tr>
-      <tr><td><code>TripsTest</code></td><td>Opens the page and checks it loaded.</td><td>Yes: written once and kept.</td></tr>
+      <tr><td><code>TripsTest</code></td><td>Opens the page and checks it loaded. Extends <code>SignedInTest</code>, so it signs in first; the sign-in page's test (<code>LoginTest</code>) extends <code>BaseTest</code> instead and also has <code>validCredentialsSignIn()</code>. With no sign-in page (no <code>auth.page</code> file and no password field), every test extends <code>BaseTest</code>.</td><td>Yes: written once and kept.</td></tr>
     </tbody>
   </table></div>
   <p>Run the same command whenever a page file changes. Open the base class to see the method names you can use.</p>
@@ -461,23 +464,16 @@ auth.signed.in=Sign out button</code></pre>
   <p>Turn the generated test into a real one: sign in, open the page, do something, check the result. Checks use <code>Verify</code>, which retries until the page shows the expected value or <code>timeout.explicit</code> (15 s) runs out, so you never write a wait.</p>
 <pre><code>package com.acme.ui.tests;
 
-import com.accelerator.auth.Auth;
-import com.accelerator.base.BaseTest;
+import com.accelerator.base.SignedInTest;
 import com.accelerator.core.Verify;
 import com.acme.ui.pages.TripsNewPage;
 import com.acme.ui.pages.TripsPage;
 import io.qameta.allure.Feature;
-import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+<span class="c">// SignedInTest signs in as auth.default.user before each test</span>
 @Feature("Trips")
-public class TripsTest extends BaseTest {
-
-    <span class="c">// runs after BaseTest has started this test's browser</span>
-    @BeforeMethod(alwaysRun = true)
-    public void signIn() {
-        Auth.signInAs("admin");
-    }
+public class TripsTest extends SignedInTest {
 
     @Test(groups = {"smoke"}, description = "My trips opens")
     public void opens() {
@@ -1855,7 +1851,11 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>auth.page</code></td><td><code>Login</code></td><td>Page file with the sign-in form.</td></tr>
       <tr><td><code>auth.username / auth.password / auth.submit</code></td><td><code>Username</code> / <code>Password</code> / <code>Sign in button</code></td><td>Element names in that page.</td></tr>
       <tr><td><code>auth.next / auth.otp</code></td><td>empty</td><td>&quot;Next&quot; button and one-time code field of an identity provider.</td></tr>
-      <tr><td><code>auth.signed.in</code></td><td>empty</td><td>Element that proves the sign-in worked.</td></tr>
+      <tr><td><code>auth.signed.in</code></td><td>empty</td><td>Element that proves the sign-in worked; none of its locators may match the sign-in page.</td></tr>
+      <tr><td><code>auth.signed.in.form.gone</code></td><td><code>true</code></td><td>Signed in also means the <code>auth.password</code> field has gone.</td></tr>
+      <tr><td><code>auth.timeout</code></td><td><code>60</code></td><td>Seconds a sign-in may take (at least <code>timeout.explicit</code>): the first request of a run can wake a server that was scaled down.</td></tr>
+      <tr><td><code>auth.default.user</code></td><td><code>user</code></td><td>Test user <code>SignedInTest</code> signs in as.</td></tr>
+      <tr><td><code>auth.missing.user</code></td><td><code>skip</code></td><td><code>skip</code> or <code>fail</code> signed-in tests when that user isn't configured.</td></tr>
       <tr><td><code>auth.session.reuse</code></td><td><code>true</code></td><td>Sign in once per user, then copy the session into later browsers.</td></tr>
       <tr class="grp"><td colspan="3">Test data and API</td></tr>
       <tr><td><code>api.base.url</code></td><td><code>base.url</code></td><td>Root for <code>ApiClient</code> and the API steps.</td></tr>
@@ -2377,9 +2377,11 @@ users.admin.username=qa-admin@example.com
 auth.page=Login                       <span class="c"># page file with the form</span>
 auth.signed.in=Header &gt; Sign out button   <span class="c"># proves the sign-in worked</span>
 <span class="c"># CI secrets: UI_USERS_ADMIN_PASSWORD, and UI_USERS_ADMIN_TOTP for an MFA account</span></code></pre>
-<pre><code>Auth.signInAs("admin");                       <span class="c">// TestNG</span>
-<span class="k">Given</span> I sign in as user "admin"                <span class="c"># Cucumber</span></code></pre>
-  <p>The first call signs in through the form; identity-provider screens (user name, then password, then a one-time code) work with <code>auth.next</code> and <code>auth.otp</code>, and TOTP codes are generated from the account's key (<code>Totp.code(secret)</code> in your own code). The session (cookies, localStorage, sessionStorage) is then copied into every later browser for that user, so a run of 300 tests signs in once per user. If the copied session is not accepted, it signs in again. For anything else, implement <code>SignInStrategy</code> and set <code>auth.strategy</code>.</p>
+<pre><code>public class OrdersTest extends SignedInTest { &#x2026; }   <span class="c">// TestNG: signs in as auth.default.user</span>
+protected String user() { return "approver"; }        <span class="c">// another user for one class</span>
+Auth.signInAs("admin");                               <span class="c">// or sign in yourself, anywhere</span>
+<span class="k">Given</span> I sign in as user "admin"                        <span class="c"># Cucumber</span></code></pre>
+  <p>The first call signs in through the form; identity-provider screens (user name, then password, then a one-time code) work with <code>auth.next</code> and <code>auth.otp</code>, and TOTP codes are generated from the account's key (<code>Totp.code(secret)</code> in your own code). The session (cookies, localStorage, sessionStorage) is then copied into every later browser for that user, so a run of 300 tests signs in once per user. If the copied session is not accepted, it signs in again. A sign-in only counts when the <code>auth.signed.in</code> element shows <b>and</b> the password field has gone, and the element is checked once per run against the sign-in form: if one of its locators matches there (a fallback like <code>css=button.btn</code> matching the Sign in button), the sign-in stops and names that locator. For anything else, implement <code>SignInStrategy</code> and set <code>auth.strategy</code>.</p>
 
   <h3 id="lifecycle">Test data: create through the API, clean up after</h3>
 <pre><code>ApiClient api = ApiClient.create();                         <span class="c">// api.base.url, api.token secret</span>
