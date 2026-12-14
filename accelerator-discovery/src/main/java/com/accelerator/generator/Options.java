@@ -24,6 +24,8 @@ final class Options {
     boolean watch;
     /** --no-auto-capture: with --watch, only Capture adds forms and dialogs opened on the same page. */
     boolean noAutoCapture;
+    /** --watch-first-scan all|none: with --watch, scan a page the first time it opens (all), or wait for Pick/Capture. */
+    String watchFirstScan = "all";
     /** --no-frames: leave the content of iframes out of the scan. */
     boolean noFrames;
     /** --no-shadow: leave the content of shadow roots (web components) out of the scan. */
@@ -95,6 +97,12 @@ final class Options {
                 case "--crawl" -> o.crawl = true;
                 case "--watch" -> o.watch = true;
                 case "--no-auto-capture" -> o.noAutoCapture = true;
+                case "--watch-first-scan" -> {
+                    o.watchFirstScan = value(args, ++i, a).toLowerCase(java.util.Locale.ROOT);
+                    if (!o.watchFirstScan.equals("all") && !o.watchFirstScan.equals("none")) {
+                        throw new IllegalArgumentException("--watch-first-scan is all or none, not '" + o.watchFirstScan + "'");
+                    }
+                }
                 case "--no-frames" -> o.noFrames = true;
                 case "--no-shadow" -> o.noShadow = true;
                 case "--diff" -> o.diff = true;

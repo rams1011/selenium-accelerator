@@ -123,7 +123,12 @@ final class Cli {
                                    added by itself once its new fields have settled; --no-auto-capture turns that
                                    off. Anything else (a message, a panel without fields): click Capture (bottom
                                    right of the page), press Alt+Shift+C, or type c and Enter here: what is on
-                                   screen is merged into the page's file (only the open dialog, if there is one). Finish with q and Enter, or
+                                   screen is merged into the page's file (only the open dialog, if there is one).
+                                   Only some elements: click Pick (Alt+Shift+P, or p and Enter here), click each
+                                   one (Shift+click: everything inside a container; arrow Up: its parent), rename them
+                                   if you like and press Enter: just those are added, even inside tables or plain
+                                   text. --watch-first-scan none: pages aren't scanned when they open, only what
+                                   you pick or capture is added (with --no-auto-capture). Finish with q and Enter, or
                                    close the browser; target/crawl-report.md and crawl-urls.txt are written as for
                                    --crawl. --name names the first page; --scope, --include, --select, --click,
                                    --max-pages, --save-urls and --out work as usual. Other sites (e.g. the sign-in
@@ -234,7 +239,7 @@ final class Cli {
         }
         // Selenium's CDP version warnings are noise for a one-off scan.
         java.util.logging.Logger.getLogger("org.openqa.selenium").setLevel(java.util.logging.Level.SEVERE);
-        // SmartElement reports actions as Allure steps; outside a test there is no test case to attach them to.
+        // PageElement reports actions as Allure steps; outside a test there is no test case to attach them to.
         if (org.slf4j.LoggerFactory.getLogger("io.qameta.allure") instanceof ch.qos.logback.classic.Logger allure) {
             allure.setLevel(ch.qos.logback.classic.Level.OFF);
         }

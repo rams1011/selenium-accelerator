@@ -1,6 +1,6 @@
 package com.accelerator.components;
 
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 import com.accelerator.driver.DriverManager;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.JavascriptExecutor;
@@ -33,9 +33,9 @@ public class FileDropZone {
             return data.files.length;
             """;
 
-    private final SmartElement zone;
+    private final PageElement zone;
 
-    public FileDropZone(SmartElement zone) {
+    public FileDropZone(PageElement zone) {
         this.zone = zone;
     }
 

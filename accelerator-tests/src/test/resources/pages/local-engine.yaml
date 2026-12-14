@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../../../../schemas/page.schema.json
+# Local test site: engine: at page and element level (StandardElementTest).
+schemaVersion: 2
+url: /actionability.html
+engine: standard
+elements:
+  Late enabled: id=late-enabled
+  Moving:
+    locators: [id=moving]
+    engine: smart

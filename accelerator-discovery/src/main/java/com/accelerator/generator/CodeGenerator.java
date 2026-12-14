@@ -442,7 +442,7 @@ public final class CodeGenerator {
         if (anchor != null) {
             sb.append("import com.accelerator.config.ConfigManager;\n");
         }
-        sb.append("import com.accelerator.core.SmartElement;\n");
+        sb.append("import com.accelerator.core.PageElement;\n");
         boolean dates = page.elements().stream().anyMatch(e -> e.kind() == Kind.FIELD && e.attr("type").equals("date"));
         boolean files = page.elements().stream().anyMatch(e -> e.kind() == Kind.FIELD && e.attr("type").equals("file"));
         if (files) {
@@ -468,7 +468,7 @@ public final class CodeGenerator {
             String field = unique(identifier(e.name(), false), taken);
             fields.put(e, field);
             if (e.placeholders().isEmpty()) {
-                sb.append(base ? "    protected" : "    private").append(" final SmartElement ").append(field)
+                sb.append(base ? "    protected" : "    private").append(" final PageElement ").append(field)
                         .append(" = element(\"").append(escape(e.name())).append("\");\n");
             }
         }
@@ -487,10 +487,10 @@ public final class CodeGenerator {
             String f = fields.get(anchor);
             String what = escape(anchor.name()).replace("*/", "*\\/");
             sb.append("\n    /** True when \"").append(what).append("\" shows: the page has loaded. */\n")
-                    .append("    public boolean isLoaded() {\n        return ").append(f).append(".isDisplayed();\n    }\n");
+                    .append("    public boolean isLoaded() {\n        return ").append(f).append(".isVisible();\n    }\n");
             sb.append("\n    /** Waits up to timeout.explicit for \"").append(what).append("\"; fails if the page does not load. */\n")
                     .append("    public ").append(self).append(" waitUntilLoaded() {\n")
-                    .append("        if (!").append(f).append(".isDisplayed(ConfigManager.explicitTimeout())) {\n")
+                    .append("        if (!").append(f).append(".becomesVisible(ConfigManager.explicitTimeout())) {\n")
                     .append("            throw new AssertionError(\"").append(escape(page.pageName()))
                     .append(" page did not load: '").append(escape(anchor.name())).append("' is not visible at \" + currentUrl());\n")
                     .append("        }\n        return ").append(me).append(";\n    }\n");
@@ -510,25 +510,25 @@ public final class CodeGenerator {
                 case FIELD -> {
                     if (type.equals("file")) {
                         method(sb, methods, "upload" + b, "    public " + self + " upload" + b + "(Path file) {\n        "
-                                + "this." + f + ".uploadFile(file.toAbsolutePath().toString());\n        return " + me + ";\n    }\n");
+                                + "this." + f + ".upload(file);\n        return " + me + ";\n    }\n");
                         break;
                     }
                     if (DATE_TYPES.contains(type)) {
                         // typed keys depend on the browser's locale: set the value the way the input stores it
-                        method(sb, methods, "enter" + b, "    /** The value as the " + type + " input stores it"
+                        method(sb, methods, "fill" + b, "    /** The value as the " + type + " input stores it"
                                 + (type.equals("date") ? ", e.g. 2026-12-31" : "") + ". */\n"
-                                + "    public " + self + " enter" + b + "(String value) {\n        "
-                                + "this." + f + ".setValue(value);\n        return " + me + ";\n    }\n");
+                                + "    public " + self + " fill" + b + "(String value) {\n        "
+                                + "this." + f + ".fill(value);\n        return " + me + ";\n    }\n");
                         if (type.equals("date")) {
-                            sb.append("\n    public ").append(self).append(" enter").append(b).append("(LocalDate date) {\n        ")
-                                    .append("this.").append(f).append(".setValue(date.toString());\n        return ").append(me).append(";\n    }\n");
+                            sb.append("\n    public ").append(self).append(" fill").append(b).append("(LocalDate date) {\n        ")
+                                    .append("this.").append(f).append(".fill(date.toString());\n        return ").append(me).append(";\n    }\n");
                         }
                     } else {
-                        method(sb, methods, "enter" + b, "    public " + self + " enter" + b + "(String value) {\n        "
-                                + "this." + f + ".type(value);\n        return " + me + ";\n    }\n");
+                        method(sb, methods, "fill" + b, "    public " + self + " fill" + b + "(String value) {\n        "
+                                + "this." + f + ".fill(value);\n        return " + me + ";\n    }\n");
                     }
                     method(sb, methods, lower + "Value", "    /** The value in the field now. */\n    public String " + lower
-                            + "Value() {\n        return " + f + ".getValue();\n    }\n");
+                            + "Value() {\n        return " + f + ".value();\n    }\n");
                 }
                 case CLICK -> {
                     String target = page.links().get(e.name());
@@ -552,24 +552,24 @@ public final class CodeGenerator {
                     method(sb, methods, "set" + b, "    public " + self + " set" + b + "(boolean ticked) {\n        if (ticked) {\n            "
                             + "this." + f + ".check();\n        } else {\n            " + "this." + f + ".uncheck();\n        }\n        return " + me + ";\n    }\n");
                     method(sb, methods, "is" + b, "    /** True when ticked. */\n    public boolean is" + b + "() {\n        return "
-                            + f + ".isSelected();\n    }\n");
+                            + f + ".isChecked();\n    }\n");
                 }
                 case RADIO -> {
                     method(sb, methods, "choose" + b, "    public " + self + " choose" + b + "() {\n        "
                             + f + ".check();\n        return " + me + ";\n    }\n");
                     method(sb, methods, "is" + b, "    /** True when chosen. */\n    public boolean is" + b + "() {\n        return "
-                            + f + ".isSelected();\n    }\n");
+                            + f + ".isChecked();\n    }\n");
                 }
                 case READ -> {
                     method(sb, methods, lower + "Text",
-                            "    public String " + lower + "Text() {\n        return " + f + ".getText();\n    }\n");
+                            "    public String " + lower + "Text() {\n        return " + f + ".text();\n    }\n");
                     if (isTable(e)) {
                         method(sb, methods, lower + "Table", "    /** Rows and cells, by column header. */\n    public WebTable "
-                                + lower + "Table() {\n        return new WebTable(" + f + ".by());\n    }\n");
+                                + lower + "Table() {\n        return new WebTable(" + f + ");\n    }\n");
                     }
                     if (isMessage(e)) {
-                        method(sb, methods, "is" + b + "Displayed", "    /** True when it shows (messages appear after an action). */\n"
-                                + "    public boolean is" + b + "Displayed() {\n        return " + f + ".isDisplayed();\n    }\n");
+                        method(sb, methods, "is" + b + "Visible", "    /** True when it shows now (messages appear after an action). */\n"
+                                + "    public boolean is" + b + "Visible() {\n        return " + f + ".isVisible();\n    }\n");
                     }
                 }
             }
@@ -597,22 +597,22 @@ public final class CodeGenerator {
         String call = f + "(" + String.join(", ", names) + ")";
         String forWhat = ", for the given " + String.join(", ", e.placeholders());
         method(sb, methods, f, "    /** " + e.name() + forWhat + ". */\n"
-                + "    public SmartElement " + f + "(" + params + ") {\n        return element(\"" + escape(e.name()) + "\", "
+                + "    public PageElement " + f + "(" + params + ") {\n        return element(\"" + escape(e.name()) + "\", "
                 + pairs + ");\n    }\n");
         switch (e.kind()) {
             case CLICK -> method(sb, methods, "click" + b, "    public " + self + " click" + b + "(" + params + ") {\n        "
                     + call + ".click();\n        return " + me + ";\n    }\n");
-            case FIELD -> method(sb, methods, "enter" + b, "    public " + self + " enter" + b + "(" + params + ", String value) {\n        "
-                    + call + ".type(value);\n        return " + me + ";\n    }\n");
+            case FIELD -> method(sb, methods, "fill" + b, "    public " + self + " fill" + b + "(" + params + ", String value) {\n        "
+                    + call + ".fill(value);\n        return " + me + ";\n    }\n");
             case SELECT -> method(sb, methods, "select" + b, "    public " + self + " select" + b + "(" + params + ", String option) {\n        "
                     + call + ".selectContaining(option);\n        return " + me + ";\n    }\n");
             case CHECK, RADIO -> {
                 method(sb, methods, "set" + b, "    public " + self + " set" + b + "(" + params + ", boolean ticked) {\n        if (ticked) {\n            "
                         + call + ".check();\n        } else {\n            " + call + ".uncheck();\n        }\n        return " + me + ";\n    }\n");
-                method(sb, methods, "is" + b, "    public boolean is" + b + "(" + params + ") {\n        return " + call + ".isSelected();\n    }\n");
+                method(sb, methods, "is" + b, "    public boolean is" + b + "(" + params + ") {\n        return " + call + ".isChecked();\n    }\n");
             }
             case READ -> method(sb, methods, lower + "Text", "    public String " + lower + "Text(" + params + ") {\n        return "
-                    + call + ".getText();\n    }\n");
+                    + call + ".text();\n    }\n");
         }
     }
 
@@ -834,8 +834,8 @@ public final class CodeGenerator {
                     + ".yaml and generate again.\n";
         }
         String cls = className(page);
-        String user = "enter" + identifier(byName.get(signIn.username()).base(), true);
-        String pass = "enter" + identifier(byName.get(signIn.password()).base(), true);
+        String user = "fill" + identifier(byName.get(signIn.username()).base(), true);
+        String pass = "fill" + identifier(byName.get(signIn.password()).base(), true);
         String submit = "click" + identifier(byName.get(signIn.submit()).base(), true);
         boolean marker = !ConfigManager.get("auth.signed.in", "").isEmpty();
         StringBuilder sb = new StringBuilder();
@@ -971,7 +971,7 @@ public final class CodeGenerator {
             switch (e.kind()) {
                 case FIELD -> {
                     if (!e.attr("type").equals("file")) {
-                        steps.add("enter" + b + "(\"" + (e.attr("type").equals("date") ? "2026-12-31" : "...") + "\")");
+                        steps.add("fill" + b + "(\"" + (e.attr("type").equals("date") ? "2026-12-31" : "...") + "\")");
                     }
                 }
                 case SELECT -> steps.add("select" + b + "(\"...\")");

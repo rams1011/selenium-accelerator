@@ -24,6 +24,7 @@ public class BrowserHooks {
         com.accelerator.reporting.TestLog.start(scenario.getName());   // per-scenario log for the report
         LOG.info("==== START  {} ====", scenario.getName());
         ScenarioContext.reset();
+        com.accelerator.healing.HealingReport.startTest();
         DriverManager.start(scenario.getName());
     }
 
@@ -57,6 +58,15 @@ public class BrowserHooks {
             if (html != null) {
                 scenario.attach(html.getBytes(StandardCharsets.UTF_8), "text/html", "Replay");
             }
+        }
+    }
+
+    /** With healing.fail (default on CI) a scenario that needed a fallback locator or a fingerprint fails. */
+    @After(order = 190)
+    public void healing(Scenario scenario) {
+        String healed = com.accelerator.healing.HealingReport.failureForTest();
+        if (healed != null && !scenario.isFailed()) {
+            throw new AssertionError(healed);
         }
     }
 

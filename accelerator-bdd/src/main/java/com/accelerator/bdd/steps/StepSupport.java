@@ -2,7 +2,7 @@ package com.accelerator.bdd.steps;
 
 import com.accelerator.bdd.context.ScenarioContext;
 import com.accelerator.data.ValueResolver;
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 import com.accelerator.driver.DriverManager;
 import org.openqa.selenium.WebDriver;
 
@@ -14,7 +14,7 @@ public abstract class StepSupport {
     }
 
     /** Element by name from the current page's object repository (placeholders resolved). */
-    protected SmartElement el(String name) {
+    protected PageElement el(String name) {
         return ctx().element(v(name));
     }
 

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Actionability</title>
+<style>
+  body { font-family: sans-serif; margin: 20px; }
+  section { position: relative; margin: 12px 0; padding: 8px; border: 1px solid #ccc; min-height: 40px; }
+  .overlay { position: absolute; inset: 0; background: rgba(0,0,0,.3); }
+  .hidden { display: none; }
+  @keyframes slide { from { transform: translateX(0); } to { transform: translateX(300px); } }
+  .sliding { animation: slide 0.8s linear 1 forwards; }
+  .spinning { animation: slide 0.5s linear infinite; }
+  .dd { display: inline-block; border: 1px solid #888; padding: 4px 8px; cursor: pointer; min-width: 120px; }
+  .dd-list { border: 1px solid #888; width: 140px; }
+  .dd-list div { padding: 3px 8px; cursor: pointer; }
+</style>
+</head>
+<body>
+<p id="log"></p>
+
+<!-- covered for a second, then the overlay goes -->
+<section><button id="covered-briefly">Briefly covered</button><div id="brief-overlay" class="overlay"></div></section>
+<!-- covered for good -->
+<section><button id="covered">Covered</button><div id="backdrop" class="overlay"></div></section>
+<!-- moves for 0.8 s after load -->
+<section><button id="moving" class="sliding">Moving</button></section>
+<!-- never stops moving -->
+<section><button id="spinner" class="spinning">Spinner</button></section>
+<!-- enabled after a second -->
+<section><button id="late-enabled" disabled>Late enabled</button></section>
+
+<section><button id="aria-off" aria-disabled="true">Aria off</button></section>
+<!-- read-only and disabled fields -->
+<section><input id="readonly" readonly value="fixed"> <input id="disabled-field" disabled></section>
+<!-- two matches -->
+<section><button class="dup">First</button> <button class="dup">Second</button></section>
+<!-- a hidden element and a visible look-alike -->
+<section><button id="hidden-save" class="hidden">Save</button> <button class="save-lookalike">Save</button></section>
+<!-- added after a second; replaced every 300 ms -->
+<section id="later-host"></section>
+<section id="rerender-host"></section>
+<!-- text that changes after a second -->
+<section><span id="status">Saving…</span></section>
+<!-- shown, then hidden after a second -->
+<section><span id="toast">Saved</span></section>
+<!-- a native select whose option arrives later, and a custom dropdown -->
+<section>
+  <select id="city"><option value="">Choose</option></select>
+  <div id="role" class="dd" tabindex="0">-- Select --</div>
+  <div id="role-list" class="dd-list hidden" role="listbox">
+    <div role="option">Admin</div><div role="option">ESS</div>
+  </div>
+</section>
+<!-- a custom checkbox: the input is invisible (opacity 0), the label takes the clicks -->
+<section>
+  <label id="agree-label" style="position: relative">
+    <input id="agree" type="checkbox" style="opacity: 0; position: absolute; left: 0; top: 0; width: 16px; height: 16px">
+    <span style="padding-left: 22px">I agree</span>
+  </label>
+</section>
+
+<script>
+  const log = m => { const p = document.getElementById('log'); p.textContent = (p.textContent + ' ' + m).trim(); };
+  window.clicks = [];
+  document.addEventListener('click', e => {
+    if (e.target.id || e.target.className) window.clicks.push(e.target.id || e.target.className);
+  }, true);
+  // a click by JavaScript (el.click()) has isTrusted false: the tests check that real clicks were used
+  window.trusted = [];
+  document.addEventListener('click', e => window.trusted.push(e.isTrusted), true);
+
+  setTimeout(() => document.getElementById('brief-overlay').remove(), 1000);
+  setTimeout(() => document.getElementById('late-enabled').disabled = false, 1000);
+  setTimeout(() => {
+    const b = document.createElement('button');
+    b.id = 'later'; b.textContent = 'Later';
+    document.getElementById('later-host').appendChild(b);
+  }, 1000);
+  let n = 0;
+  const rerender = () => {
+    const host = document.getElementById('rerender-host');
+    host.innerHTML = '<button id="rerendered">Re-rendered ' + (++n) + '</button>';
+  };
+  rerender();
+  setInterval(rerender, 300);
+  setTimeout(() => document.getElementById('status').textContent = 'Saved', 1000);
+  setTimeout(() => document.getElementById('toast').classList.add('hidden'), 1000);
+  setTimeout(() => {
+    const o = document.createElement('option');
+    o.value = 'pune'; o.textContent = 'Pune';
+    document.getElementById('city').appendChild(o);
+  }, 1000);
+  document.getElementById('role').addEventListener('click', () =>
+    document.getElementById('role-list').classList.toggle('hidden'));
+  document.querySelectorAll('#role-list [role=option]').forEach(o => o.addEventListener('click', () => {
+    document.getElementById('role').textContent = o.textContent;
+    document.getElementById('role-list').classList.add('hidden');
+  }));
+</script>
+</body>
+</html>

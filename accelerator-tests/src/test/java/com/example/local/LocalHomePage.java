@@ -1,18 +1,18 @@
 package com.example.local;
 
 import com.accelerator.base.BasePage;
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 
 /** Pages of {@link LocalSite}, from pages/local-home.yaml. */
 public class LocalHomePage extends BasePage {
 
-    public final SmartElement signedInAs = element("Signed in as");
-    public final SmartElement signOut = element("Sign out button");
-    public final SmartElement itemsLink = element("Items link");
-    public final SmartElement downloadLink = element("Download link");
-    public final SmartElement noItems = element("No items message");
-    public final SmartElement shadowSignOut = element("Shadow sign out button");
-    public final SmartElement shadowResult = element("Shadow result");
+    public final PageElement signedInAs = element("Signed in as");
+    public final PageElement signOut = element("Sign out button");
+    public final PageElement itemsLink = element("Items link");
+    public final PageElement downloadLink = element("Download link");
+    public final PageElement noItems = element("No items message");
+    public final PageElement shadowSignOut = element("Shadow sign out button");
+    public final PageElement shadowResult = element("Shadow result");
 
     @Override
     protected String pageFile() {

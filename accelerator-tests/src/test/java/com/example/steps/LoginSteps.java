@@ -19,8 +19,8 @@ public class LoginSteps extends StepSupport {
         driver().get(ConfigManager.baseUrl() + ctx().page().url());
         Waits.pageReady();
 
-        el("Username").type(ConfigManager.get("app.user"));
-        el("Password").typeSecret(ConfigManager.get("app.password"));
+        el("Username").fill(ConfigManager.get("app.user"));
+        el("Password").fillSecret(ConfigManager.get("app.password"));
         el("Login button").click();
 
         ctx().setPage("Secure Area");

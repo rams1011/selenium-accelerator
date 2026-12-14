@@ -1,6 +1,6 @@
 package com.accelerator.components;
 
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 import com.accelerator.driver.DriverManager;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.By;
@@ -33,9 +33,9 @@ public class DataGrid {
     private static final String SCROLLER = ".ag-body-viewport, .ag-center-cols-viewport, .MuiDataGrid-virtualScroller, "
             + ".k-grid-content, [data-grid-scroller]";
 
-    private final SmartElement grid;
+    private final PageElement grid;
 
-    public DataGrid(SmartElement grid) {
+    public DataGrid(PageElement grid) {
         this.grid = grid;
     }
 
@@ -99,7 +99,8 @@ public class DataGrid {
                     js.executeScript("arguments[0].scrollIntoView({block:'nearest'});", target);
                     sleep(60);
                     WebElement root = grid.element();
-                    Clicks.clickInPlace(rowOnScreen(root, column, value).orElseThrow().findElement(inner));
+                    com.accelerator.core.Actionability.click(rowOnScreen(root, column, value).orElseThrow().findElement(inner),
+                            "the row with " + column + " '" + value + "'");
                     return;
                 } catch (org.openqa.selenium.StaleElementReferenceException e) {
                     if (attempt == 3) {
@@ -112,9 +113,10 @@ public class DataGrid {
 
     /** Clicks a column header, which sorts the grid in most libraries. */
     public void sortBy(String column) {
-        Allure.step("Sort by '" + column + "'", () -> Clicks.click(grid.element().findElements(HEADERS).stream()
+        Allure.step("Sort by '" + column + "'", () -> com.accelerator.core.Actionability.click(grid.element().findElements(HEADERS).stream()
                 .filter(h -> h.getText().trim().equals(column)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("No column '" + column + "' in " + headers()))));
+                .orElseThrow(() -> new IllegalArgumentException("No column '" + column + "' in " + headers())),
+                "column header '" + column + "'"));
     }
 
     private Optional<WebElement> locateRow(String column, String value) {
@@ -134,7 +136,6 @@ public class DataGrid {
                 return rowOnScreen(root, column, value);
             }
             sleep(40);   // let the grid render the rows that scrolled into view
-            com.accelerator.core.Waits.appIdle();
         }
         return Optional.empty();
     }

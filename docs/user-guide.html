@@ -453,7 +453,7 @@ $env:UI_USERS_ADMIN_PASSWORD = "&lt;password&gt;"</code></pre>
   <div class="tbl"><table>
     <thead><tr><th>File</th><th>What it is</th><th>Edit it?</th></tr></thead>
     <tbody>
-      <tr><td><code>TripsPageBase</code></td><td>A field per element and methods by kind: <code>enterSearch(...)</code>, <code>clickNewRequest()</code>, <code>tripsTable()</code>, <code>myTripsText()</code>, <code>isLoaded()</code>, <code>open()</code>. A link to another page returns that page.</td><td>No: rewritten on every <code>--code</code> run, so it follows the page file.</td></tr>
+      <tr><td><code>TripsPageBase</code></td><td>A field per element and methods by kind: <code>fillSearch(...)</code>, <code>clickNewRequest()</code>, <code>tripsTable()</code>, <code>myTripsText()</code>, <code>isLoaded()</code>, <code>open()</code>. A link to another page returns that page.</td><td>No: rewritten on every <code>--code</code> run, so it follows the page file.</td></tr>
       <tr><td><code>TripsPage</code></td><td>Extends the base; empty at first.</td><td>Yes: your own methods, written once and kept.</td></tr>
       <tr><td><code>TripsTest</code></td><td>Opens the page and checks it loaded. Extends <code>SignedInTest</code>, so it signs in first; the sign-in page's test (<code>LoginTest</code>) extends <code>BaseTest</code> instead and also has <code>validCredentialsSignIn()</code>. With no sign-in page (no <code>auth.page</code> file and no password field), every test extends <code>BaseTest</code>. It checks only the headings of the page's first scan: elements under a <code># Added by PageGenerator</code> comment (Capture, <code>--explore</code>) appear after a click, so they are listed in a comment to check after that click. A record's page (<code>url: claims/{id}</code>) is skipped, saying which value to set, until you give it one: <code>Variables.put("id", "17")</code>.</td><td>Yes: written once and kept.</td></tr>
     </tbody>
@@ -485,7 +485,7 @@ public class TripsTest extends SignedInTest {
     @Test(description = "Searching shows only matching trips")
     public void searchFiltersTheList() {
         TripsPage trips = new TripsPage().open()
-                .enterSearch("Pune");
+                .fillSearch("Pune");
 
         Verify.eventually("Trips shown", () -&gt; trips.tripsTable().columnValues("Destination"),
                 cities -&gt; !cities.isEmpty() &amp;&amp; cities.stream().allMatch(c -&gt; c.contains("Pune")));
@@ -574,7 +574,7 @@ public class TripsTest extends SignedInTest {
     <div class="ar" aria-hidden="true">&#x2192;</div>
     <div class="st hi"><b>3 &#xB7; New page: scan</b><span>when it has finished loading, the first time you open it; the console shows <code>[3] /desk -&gt; Desk: written 18 element(s)</code></span></div>
     <div class="ar" aria-hidden="true">&#x2192;</div>
-    <div class="st"><b>4 &#xB7; Same page, new form</b><span>added by itself when its fields settle; anything else: Capture, Alt+Shift+C or <code>c</code> + Enter</span></div>
+    <div class="st"><b>4 &#xB7; Same page, new form</b><span>added by itself when its fields settle; anything else: Capture, Alt+Shift+C or <code>c</code> + Enter; only some elements: Pick, Alt+Shift+P or <code>p</code> + Enter</span></div>
     <div class="ar" aria-hidden="true">&#x2192;</div>
     <div class="st"><b>5 &#xB7; Finish</b><span><code>q</code> + Enter, or close the browser: the crawl report is written</span></div>
   </div>
@@ -588,6 +588,7 @@ public class TripsTest extends SignedInTest {
       <tr><td class="wrap">Open a form, dialog or tab on the same page, for example "Add expense" or "Edit" on a claim</td><td class="wrap">Notices the new fields and, once they are still there half a second later, adds what is new to the page's file by itself: <code>new fields on /claims/...: 13 element(s) added</code>. An edit form that reuses the add form's fields only adds what differs (its heading, its "Save" button). If a dialog is open, only the dialog is scanned. <code>--no-auto-capture</code> turns this off.</td></tr>
       <tr><td class="wrap">Save something, for example "Save profile"</td><td class="wrap">A status, alert or toast message that appears afterwards ("Profile saved.") is added by itself once it is still there half a second later: <code>message on /admin/people/...: 1 element(s) added</code>. Messages are told apart by their role and class, not their text, so a second save adds nothing.</td></tr>
       <tr><td class="wrap">Something without new fields (an expanded section, a panel of text): click <b>Capture</b> (bottom right of the page), press <b>Alt+Shift+C</b>, or type <code>c</code> and Enter in the console</td><td class="wrap">Adds what is new on screen to the current page's file. The Capture button itself is never part of a page file.</td></tr>
+      <tr><td class="wrap">Only some elements: click <b>Pick</b> (next to Capture), press <b>Alt+Shift+P</b>, or type <code>p</code> and Enter in the console. Then click each element you want; <b>Shift+click</b> a container for everything inside it; <b>arrow Up</b>/<b>Down</b> outline the parent or go back; rename them in the list if you like; <b>Enter</b> adds them, <b>Esc</b> cancels.</td><td class="wrap">Adds just those elements, with the scanner's names and locators, merged like a capture: <code>pick on /claims: added 'Save claim button'</code>, or <code>'Save claim button' is already in the file as 'Save button'</code>. The outline's label shows the name before you click, and <i>weak locator</i> when only the element's place finds it (one row's button in a table): pick something with an id, label or text around it if you can. Picked elements are kept even where a scan leaves them out: inside a table, a repeated card, or plain text (a <code>message</code> found by the part of its text that stays, e.g. <code>Total message</code>). The page gets none of your clicks while you pick, so links and buttons don't act. For a menu that opens on hover, open it, press Alt+Shift+P, then move through it with Tab and select with <b>Space</b>. <b>Dropdowns:</b> pick the closed box, not its options (<code>When I select "Admin" from "User Role dropdown"</code> finds the option by its text). Custom dropdowns without a <code>&lt;select&gt;</code> (OrangeHRM's "-- Select --") are recognised: a click on the text or arrow picks the whole box, named after the label above it and found from that label. A name you type that ends with a kind (<code>Account status dropdown</code>) is kept as typed and sets the kind. Not inside iframes. To write only what you pick, start with <code>--watch-first-scan none --no-auto-capture</code>: pages are then not scanned when they open.</td></tr>
       <tr><td class="wrap">The app shows its sign-in form in place of the page you opened (same address)</td><td class="wrap">Saves the form in <code>login.yaml</code> once (<code>sign-in form at /trips -&gt; login.yaml</code>) and scans nothing else while it is shown. Once you have signed in, the page behind it is scanned as usual. Set <code>auth.page=Login</code> and the <code>auth.*</code> names so tests can sign in with <code>Auth.signInAs</code>.</td></tr>
       <tr><td class="wrap">Sign in on another site (an identity provider), or open a sign-out or download address</td><td class="wrap">Not scanned; the console says so once.</td></tr>
       <tr><td class="wrap">Open a link in a new tab</td><td class="wrap">Follows the new tab; when you close it, goes back to the one left.</td></tr>
@@ -1110,7 +1111,7 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td><code>--sitemap [url]</code></td><td>Scan the pages in the sitemap; default <code>&lt;base.url&gt;/sitemap.xml</code>.</td></tr>
       <tr><td><code>--save-urls &lt;file&gt;</code></td><td>Also write the list of pages scanned to this file, for <code>--urls &lt;file&gt; --merge</code> later. Every multi-page run writes <code>target/crawl-report.md</code> and <code>target/crawl-urls.txt</code>.</td></tr>
       <tr><td><code>--interactive</code></td><td>Open a visible browser and wait for Enter, so you can sign in or click through first.</td></tr>
-      <tr><td><code>--watch</code></td><td>You navigate a visible browser; every page you open gets a page file; forms, dialogs and tabs that open on the same page are added by themselves (<code>--no-auto-capture</code> to turn off), and Capture (button, Alt+Shift+C or <code>c</code> + Enter) adds anything else. Finish with <code>q</code> + Enter or by closing the browser. See <a href="#generator">Pages you navigate yourself</a>.</td></tr>
+      <tr><td><code>--watch</code></td><td>You navigate a visible browser; every page you open gets a page file; forms, dialogs and tabs that open on the same page are added by themselves (<code>--no-auto-capture</code> to turn off), and Capture (button, Alt+Shift+C or <code>c</code> + Enter) adds anything else. Pick (button, Alt+Shift+P or <code>p</code> + Enter) adds only the elements you click; <code>--watch-first-scan none</code> scans a page only when you pick or capture. Finish with <code>q</code> + Enter or by closing the browser. See <a href="#generator">Pages you navigate yourself</a>.</td></tr>
       <tr><td><code>--click &lt;locator&gt;</code></td><td>Click before scanning. Repeat it for several clicks, run in order.</td></tr>
       <tr><td><code>--select &lt;locator&gt; &lt;text&gt;</code></td><td>Pick the first option containing the text in a <code>&lt;select&gt;</code> before scanning. Runs in order with the clicks.</td></tr>
       <tr><td><code>--wait-for &lt;css&gt;</code></td><td>Wait until this element is visible before scanning.</td></tr>
@@ -1166,8 +1167,8 @@ SmartElement billingTab = element("Billing tab");</code></pre>
 
     @Step("Log in as {user}")
     public SecureAreaPage loginAs(String user, String pass) {
-        username.type(user);
-        password.typeSecret(pass);
+        username.fill(user);
+        password.fillSecret(pass);
         login.click();
         return new SecureAreaPage();
     }
@@ -1186,9 +1187,9 @@ public abstract class AdminPeopleDetailsPageBase extends BasePage {
     protected final SmartElement saveStatusMessage = element("Save status message");
     &#x2026;
     public AdminPeopleDetailsPage open(String id) { return openPath("/admin/people/" + id); }
-    public AdminPeopleDetailsPage enterDepartment(String value) { department.type(value); return self(); }
-    public String departmentValue() { return department.getValue(); }
-    public String saveStatusText() { return saveStatusMessage.getText(); }
+    public AdminPeopleDetailsPage fillDepartment(String value) { department.fill(value); return self(); }
+    public String departmentValue() { return department.value(); }
+    public String saveStatusText() { return saveStatusMessage.text(); }
     public AdminPeoplePage clickBackToHrmProfiles() { backToHrmProfilesLink.click(); return new AdminPeoplePage().whenLoaded(); }
 }
 
@@ -1201,7 +1202,7 @@ public class AdminPeopleDetailsPage extends AdminPeopleDetailsPageBase {
     }
 }</code></pre>
   <ul>
-    <li>Methods follow the element's kind: <code>enterX</code> / <code>xValue()</code> for fields, <code>selectX</code> / <code>xValue()</code> for dropdowns, <code>setX(boolean)</code> / <code>isX()</code> for checkboxes, <code>enterX(LocalDate)</code> for dates, <code>uploadX(Path)</code> for files, <code>clickX()</code>, <code>xText()</code> for headings and messages, and table helpers.</li>
+    <li>Methods follow the element's kind: <code>fillX</code> / <code>xValue()</code> for fields, <code>selectX</code> / <code>xValue()</code> for dropdowns, <code>setX(boolean)</code> / <code>isX()</code> for checkboxes, <code>fillX(LocalDate)</code> for dates, <code>uploadX(Path)</code> for files, <code>clickX()</code>, <code>xText()</code> for headings and messages, <code>isXVisible()</code> for messages, and table helpers.</li>
     <li>A link to a page that has a page object returns it, already loaded. Elements with <code>${...}</code> become methods that take the value.</li>
     <li><code>isLoaded()</code> / <code>waitUntilLoaded()</code> wait for the page's own <code>h1</code>, or else the first stable element that isn't on every page (not <code>body</code>, <code>main</code>, header or nav), so a sign-in screen or another page never counts as loaded; <code>open()</code> runs them. <code>common()</code> gives the header and menu from <code>common.yaml</code>.</li>
     <li><code>--single-file</code> writes one class instead of two; <code>--test</code> also writes a TestNG test that opens the page, and <code>--feature</code> a Cucumber feature.</li>
@@ -1289,8 +1290,8 @@ public class LoginTest extends BaseTest {
     public void loggedIn() {
         ctx().setPage("Login");
         driver().get(ConfigManager.baseUrl() + ctx().page().url());
-        el("Username").type(ConfigManager.get("app.user"));
-        el("Password").typeSecret(ConfigManager.get("app.password"));
+        el("Username").fill(ConfigManager.get("app.user"));
+        el("Password").fillSecret(ConfigManager.get("app.password"));
         el("Login button").click();
         ctx().setPage("Secure Area");
     }
@@ -1852,8 +1853,12 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr class="grp"><td colspan="3">Waiting</td></tr>
       <tr><td><code>wait.polling.ms</code></td><td><code>250</code></td><td>How often waits check again.</td></tr>
       <tr><td><code>wait.dom.quiet.ms</code></td><td><code>300</code></td><td>How long the page must stop changing before it counts as ready.</td></tr>
-      <tr><td><code>wait.app.idle</code></td><td><code>true</code></td><td>Wait while requests are in flight before every action.</td></tr>
-      <tr><td><code>wait.app.idle.timeout</code></td><td><code>10</code></td><td>Then go ahead anyway after this many seconds.</td></tr>
+      <tr><td><code>timeout.action</code></td><td><code>15</code></td><td>Seconds an action waits for its element to be actionable.</td></tr>
+      <tr><td><code>element.engine</code></td><td><code>smart</code></td><td><code>smart</code> checks first, then acts; <code>standard</code> acts first and retries what WebDriver refuses. A page file's or an element's <code>engine:</code> wins (<a href="#engines">Two engines</a>).</td></tr>
+      <tr><td><code>element.strict</code></td><td><code>true</code></td><td>Two matches are an error. <code>false</code>: the first match is used, as <code>findElement</code> does.</td></tr>
+      <tr><td><code>actionability.stable</code></td><td><code>true</code></td><td>SmartElement waits until the element stops moving (about 33 ms per action). <code>false</code> turns that off; <code>stable: true</code> keeps it for one element.</td></tr>
+      <tr><td><code>element.timing</code></td><td><code>false</code></td><td>Log how long each element call spent finding, checking and acting, and a summary at the end of the run.</td></tr>
+      <tr><td><code>healing.fingerprint.standard</code></td><td><code>false</code></td><td>Record fingerprints for StandardElement elements too.</td></tr>
       <tr><td><code>wait.ignore.urls</code></td><td>empty</td><td>Url fragments of requests to ignore (long polling, analytics), comma-separated. Also applies to jQuery and AngularJS requests. Read when a browser starts.</td></tr>
       <tr><td><code>wait.angular</code></td><td><code>true</code></td><td>Wait until Angular is stable. <code>false</code> for apps that poll with a timer in Angular's zone, which are never stable; requests are still waited for.</td></tr>
       <tr><td><code>page.tracker</code></td><td><code>true</code></td><td>The in-page script behind the waits, browser errors and replay.</td></tr>
@@ -2075,12 +2080,12 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
     @Override protected String pageFile() { return "Login"; }
 
     public LoginPage loginAs(String user, String pwd) {
-        username.type(user);
-        password.typeSecret(pwd);
+        username.fill(user);
+        password.fillSecret(pwd);
         login.click();
         return this;
     }
-    public String message() { return message.getText(); }
+    public String message() { return message.text(); }
 }
 
 <span class="c">// test</span>
@@ -2230,19 +2235,19 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
       <text x="90" y="74" text-anchor="middle" class="s">any action or read</text>
 
       <rect x="185" y="22" width="160" height="80" rx="8" class="bx"/>
-      <text x="265" y="46" text-anchor="middle" class="t">Wait for the app</text>
-      <text x="265" y="64" text-anchor="middle" class="s">requests, jQuery, Angular idle</text>
-      <text x="265" y="80" text-anchor="middle" class="s">goes on after 10 s anyway</text>
+      <text x="265" y="46" text-anchor="middle" class="t">One deadline</text>
+      <text x="265" y="64" text-anchor="middle" class="s">timeout.action for actions</text>
+      <text x="265" y="80" text-anchor="middle" class="s">no wait for requests</text>
 
       <rect x="370" y="22" width="180" height="80" rx="8" class="bx-a"/>
       <text x="460" y="46" text-anchor="middle" class="t">Primary locator</text>
-      <text x="460" y="64" text-anchor="middle" class="s">waits up to timeout.explicit</text>
-      <text x="460" y="80" text-anchor="middle" class="s">visible, or in the page (see below)</text>
+      <text x="460" y="64" text-anchor="middle" class="s">one look, no waiting</text>
+      <text x="460" y="80" text-anchor="middle" class="s">2 matches: an error at once</text>
 
       <rect x="580" y="22" width="150" height="80" rx="8" class="bx"/>
-      <text x="655" y="46" text-anchor="middle" class="t">Act on the element</text>
-      <text x="655" y="64" text-anchor="middle" class="s">found again, up to 3 tries</text>
-      <text x="655" y="80" text-anchor="middle" class="s">JS click if something covers it</text>
+      <text x="655" y="46" text-anchor="middle" class="t">Act when actionable</text>
+      <text x="655" y="64" text-anchor="middle" class="s">visible, still, uncovered, enabled</text>
+      <text x="655" y="80" text-anchor="middle" class="s">else look again a little later</text>
 
       <rect x="755" y="22" width="95" height="80" rx="8" class="bx"/>
       <text x="802" y="46" text-anchor="middle" class="t">Allure step</text>
@@ -2257,28 +2262,28 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
 
       <rect x="370" y="160" width="180" height="64" rx="8" class="bx-w"/>
       <text x="460" y="186" text-anchor="middle" class="t">Fallback locators</text>
-      <text x="460" y="204" text-anchor="middle" class="s">in order, 2 s each</text>
+      <text x="460" y="204" text-anchor="middle" class="s">in order, in the same look</text>
       <line x1="460" y1="102" x2="460" y2="158" class="ln" marker-end="url(#m2)"/>
-      <text x="468" y="134" class="lbl">timed out</text>
+      <text x="468" y="134" class="lbl">finds nothing</text>
 
       <rect x="370" y="262" width="180" height="64" rx="8" class="bx-w"/>
       <text x="460" y="288" text-anchor="middle" class="t">Fingerprint</text>
       <text x="460" y="306" text-anchor="middle" class="s">best match, score &#x2265; 0.6</text>
       <line x1="460" y1="224" x2="460" y2="260" class="ln" marker-end="url(#m2)"/>
-      <text x="468" y="246" class="lbl">none match</text>
+      <text x="468" y="246" class="lbl">nothing for 2 s</text>
 
       <path d="M550 192 L640 192 L640 104" class="ln-w" marker-end="url(#m2w)"/>
       <path d="M550 294 L670 294 L670 104" class="ln-w" marker-end="url(#m2w)"/>
       <text x="682" y="186" class="wt">found &#x2192; SELF-HEAL warning</text>
       <text x="682" y="202" class="s">logged and flagged in Allure;</text>
-      <text x="682" y="216" class="s">used from now on</text>
+      <text x="682" y="216" class="s">for this call only</text>
       <text x="682" y="288" class="wt">found &#x2192; SELF-HEAL warning</text>
       <text x="682" y="304" class="s">generate-page --heal</text>
       <text x="682" y="318" class="s">writes it into the page file</text>
 
       <rect x="370" y="362" width="180" height="56" rx="8" class="bx"/>
       <text x="460" y="385" text-anchor="middle" class="bt">Fails: NoSuchElement</text>
-      <text x="460" y="403" text-anchor="middle" class="s">message lists every locator</text>
+      <text x="460" y="403" text-anchor="middle" class="s">after the deadline, every locator named</text>
       <line x1="460" y1="326" x2="460" y2="360" class="ln" marker-end="url(#m2)"/>
       <text x="468" y="348" class="lbl">no match</text>
     </svg>
@@ -2286,28 +2291,32 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
     <figcaption>A fallback or a fingerprint keeps the test passing, but the amber warning means the primary locator is broken. Fix it in the YAML file before the fallbacks break as well. Search the log for <code>SELF-HEAL</code>. A fingerprint is tried only with <code>healing.fingerprint=true</code> (the default) and a fingerprint recorded for the element (<a href="#healing">Self-healing with fingerprints</a>).</figcaption>
   </figure>
 
-  <p><b>Visible, or only in the page.</b> Actions a person makes (<code>click</code>, <code>type</code>, <code>select&#x2026;</code>, <code>hover</code>, <code>pressKey</code>) and <code>getText()</code> wait for a visible element. <code>setValue</code>, <code>uploadFile</code>, <code>scrollIntoView</code>, <code>getValue</code>, <code>getAttribute</code>, <code>selectedText</code>, <code>isEnabled</code> and <code>isSelected</code> only need it in the page, so hidden inputs work. Visible means ready: whether its text or data has arrived is not checked. For that, use the element's <code>waitFor:</code> or <code>Verify.eventually</code>.</p>
-  <p><b>Before every action</b> the browser's requests in flight, jQuery and Angular are checked (<a href="#waits2">Waiting for the application</a>); with <code>wait.app.idle=false</code> this step is skipped. For an element in an iframe, the frame must be in the page and is entered first.</p>
+  <p><b>Like Playwright.</b> Every call looks for the element again, so there are no stale elements. The locators are tried in order in one look, and the first that finds anything decides which element is meant, even a hidden one: a fallback never stands in for an element that is there but hidden. Two matches fail at once (<code>AmbiguousElementException</code>), unless <code>nth:</code> in the page file or <code>nth(i)</code> says which is meant.</p>
+  <p><b>Waits for the element, not the page.</b> An action waits until its element can take it: <code>click</code> until it is visible, not moving, in view, not covered at its centre and enabled; <code>fill</code> until it is visible, enabled and editable. It does not wait for the page's requests: wait for a request with <code>waitFor: api &#x2026;</code> in the page file or <code>Waits.response("/api/claims", save::click)</code> in code, and for data with an assertion (<code>shouldHaveText</code>). One deadline covers every locator and check: <code>timeout.action</code> (15) for actions, <code>timeout.explicit</code> for waits and assertions. When it runs out, the error says what never held: <code>'Save button' can't be clicked: covered by &lt;div.modal-backdrop&gt; (after 15 s)</code>. A click is always a real click; <code>force()</code> skips the checks and clicks with JavaScript, marked <code>[forced]</code> in the report. For an element in an iframe, the frame is entered first. The full design is in <code>docs/design/smart-element.md</code>.</p>
 
-  <h3>SmartElement methods</h3>
+  <h3 id="engines">Two engines: SmartElement and StandardElement</h3>
+  <p>Steps, components and page objects work with <code>PageElement</code>, which two engines implement. <b><code>SmartElement</code></b> (the default) does the checks above before acting. <b><code>StandardElement</code></b> acts the way plain Selenium does: before a click or typing it asks only <code>isEnabled()</code>, then does the native action, and when WebDriver refuses (covered, not interactable, replaced, read-only) it tries again until the deadline: <code>'Save button' can't be clicked: covered by &lt;div class="overlay"&gt; (after 15 s)</code>. Finding, deadlines, <code>waitFor:</code>, assertions, healing with fallbacks and the messages are the same. It doesn't check whether the element still moves (a click on a sliding menu can miss), <code>aria-disabled</code> (the click happens and does nothing) or whether a contenteditable field is editable, and its <code>isVisible()</code> is Selenium's <code>isDisplayed()</code>. It records no fingerprints unless <code>healing.fingerprint.standard=true</code>.</p>
+  <p>Choose the engine where it is needed; the narrowest setting wins: <code>element.engine=standard</code> for the run, <code>engine: standard</code> at the top of a page file, <code>engine: smart</code> on one element, or in code <code>StandardElement.of("Save", By.id("save"))</code> and <code>element.standard()</code> / <code>element.smart()</code>. Steps of an element on the engine that isn't the run's default are marked <code>[standard]</code> or <code>[smart]</code> in the report.</p>
+  <p><b>Measure before switching.</b> <code>element.timing=true</code> logs each call (<code>timing 'Save button' clicked [smart]: find 4 ms, check 41 ms, act 9 ms</code>) and a summary at the end of the run. If the checks are what costs, try <code>actionability.stable=false</code> first: it drops the two-frame movement check and keeps the others. On a remote Grid both engines make about three browser calls per action, so latency costs both the same. The design is in <code>docs/design/standard-element.md</code>.</p>
+
+  <h3>PageElement methods</h3>
   <div class="tbl"><table>
     <thead><tr><th>Method</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td><code>click()</code></td><td>Waits until clickable (visible and enabled). Clicks with JavaScript if another element covers it.</td></tr>
-      <tr><td><code>doubleClick()</code> &#xB7; <code>hover()</code></td><td>Wait until visible; they don't check that it is enabled.</td></tr>
-      <tr><td><code>clickAndWait(condition)</code></td><td>Clicks again (up to 3 times) if the condition isn't met, for clicks a slow page swallows.</td></tr>
-      <tr><td><code>type(text)</code> &#xB7; <code>clearAndType(text)</code></td><td>Types into a field.</td></tr>
-      <tr><td><code>typeSecret(text)</code></td><td>Same, but the value is masked in logs and the report.</td></tr>
-      <tr><td><code>selectByText</code> &#xB7; <code>selectByValue</code></td><td>Native <code>&lt;select&gt;</code>.</td></tr>
-      <tr><td><code>selectContaining("PRJ-ORBIT")</code></td><td>First option containing the text. Waits for options that load from an API.</td></tr>
-      <tr><td><code>setValue("2026-12-01")</code></td><td>Date, time and range inputs. React, Vue and Angular see the change.</td></tr>
-      <tr><td><code>check()</code> &#xB7; <code>uncheck()</code></td><td>Clicks only if the box is not already in that state.</td></tr>
-      <tr><td><code>uploadFile(path)</code> &#xB7; <code>pressKey(Keys.ENTER)</code> &#xB7; <code>scrollIntoView()</code></td><td>Uploads also work on the Grid.</td></tr>
-      <tr><td><code>getText()</code> &#xB7; <code>getValue()</code> &#xB7; <code>getAttribute(a)</code> &#xB7; <code>selectedText()</code></td><td>Reads; <code>selectedText()</code> is the chosen option of a <code>&lt;select&gt;</code>.</td></tr>
-      <tr><td><code>isDisplayed()</code> &#xB7; <code>isDisplayed(seconds)</code></td><td>True or false, never throw: wait up to 2 s (or <code>seconds</code>) for any of the locators to show the element. No fingerprint healing.</td></tr>
-      <tr><td><code>isDisplayedNow()</code></td><td>One look, no waiting and no healing. For checks where "not there" is the expected answer.</td></tr>
-      <tr><td><code>isEnabled()</code> &#xB7; <code>isSelected()</code></td><td>Find the element like any read (healing included), so they throw <code>NoSuchElementException</code> if it isn't in the page.</td></tr>
-      <tr><td><code>waitUntilInvisible()</code> &#xB7; <code>findAll()</code> &#xB7; <code>element()</code></td><td>Spinners, lists, and the raw <code>WebElement</code>.</td></tr>
+      <tr><td><code>click()</code> &#xB7; <code>doubleClick()</code> &#xB7; <code>hover()</code></td><td>Wait until visible, still, in view and not covered (click: and enabled).</td></tr>
+      <tr><td><code>fill(text)</code> &#xB7; <code>fillSecret(text)</code> &#xB7; <code>clear()</code></td><td>Replace the field's text. Date, time, range and colour inputs get the value set directly (typed keys depend on the locale). <code>fillSecret</code> masks the value in logs and the report.</td></tr>
+      <tr><td><code>select(text)</code></td><td>A native <code>&lt;select&gt;</code> (waiting for the option to arrive), or a custom dropdown: opens it and clicks the option.</td></tr>
+      <tr><td><code>selectContaining("PRJ-ORBIT")</code> &#xB7; <code>selectValue(v)</code></td><td>The first option containing the text, waiting for options that load from an API; an option by its value (native only).</td></tr>
+      <tr><td><code>check()</code> &#xB7; <code>uncheck()</code></td><td>Click only if the box is not already in that state, then check that it changed.</td></tr>
+      <tr><td><code>press(Keys.ENTER)</code> &#xB7; <code>upload(path)</code> &#xB7; <code>scrollIntoView()</code></td><td>Uploads need only an attached input (they are often hidden) and also work on the Grid.</td></tr>
+      <tr><td><code>thenWait(condition)</code></td><td>After the action, wait for a condition, e.g. <code>click().thenWait(urlContains("/login"))</code>.</td></tr>
+      <tr><td><code>text()</code> &#xB7; <code>value()</code> &#xB7; <code>attribute(a)</code> &#xB7; <code>selectedText()</code> &#xB7; <code>isEnabled()</code> &#xB7; <code>isChecked()</code></td><td>Reads: wait until the element is found, then read once.</td></tr>
+      <tr><td><code>isVisible()</code> &#xB7; <code>count()</code> &#xB7; <code>shownBy()</code></td><td>One look, no waiting and no healing. <code>shownBy()</code> names the first locator that shows something, every locator counted.</td></tr>
+      <tr><td><code>waitUntilVisible(s)</code> &#xB7; <code>waitUntilHidden(s)</code> &#xB7; <code>becomesVisible(s)</code></td><td>One deadline for all locators. Hidden means no locator shows anything. <code>becomesVisible</code> answers false instead of failing.</td></tr>
+      <tr><td><code>shouldBeVisible()</code> &#xB7; <code>shouldBeHidden()</code> &#xB7; <code>shouldHaveText(t)</code> &#xB7; <code>shouldContainText(t)</code> &#xB7; <code>shouldHaveValue(v)</code> &#xB7; <code>shouldHaveSelected(t)</code> &#xB7; <code>shouldHaveCount(n)</code> &#xB7; <code>shouldBeEnabled()</code> &#xB7; <code>shouldBeChecked()</code> &#x2026;</td><td>Assertions: retried until true or <code>timeout.explicit</code>, passing the moment they hold. <code>'Status' should have text 'Saved' (after 15 s, actual: 'Saving&#x2026;')</code>.</td></tr>
+      <tr><td><code>nth(i)</code> &#xB7; <code>first()</code> &#xB7; <code>unstable()</code> &#xB7; <code>stable(b)</code> &#xB7; <code>force()</code></td><td>Return a new element: one of several matches; one that never stops moving (<code>stable: false</code>) or that is checked for movement even with <code>actionability.stable=false</code>; one acted on without the checks.</td></tr>
+      <tr><td><code>standard()</code> &#xB7; <code>smart()</code> &#xB7; <code>engine()</code></td><td>The same element on the other engine; which engine it uses.</td></tr>
+      <tr><td><code>element()</code> &#xB7; <code>findAll()</code></td><td>The raw <code>WebElement</code>(s), for what the API doesn't cover. No checks; they can go stale.</td></tr>
     </tbody>
   </table></div>
   <p>Reusable widgets are in <code>components/</code>: <code>WebTable</code> (<code>rows()</code>, <code>findRow(header, value)</code>, <code>cell(...)</code>, <code>clickInRow(...)</code>) and <code>Dropdown</code> for native and custom dropdowns.</p>
@@ -2339,7 +2348,7 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
       <tr><td class="wrap"><code>When I accept the alert</code> &#xB7; <code>When I dismiss the alert</code></td><td></td></tr>
       <tr><td class="wrap"><code>When I type "text" into the prompt and accept it</code> &#xB7; <code>Then the alert should say "&#x2026;"</code></td><td></td></tr>
       <tr class="grp"><td colspan="2">Actions</td></tr>
-      <tr><td class="wrap"><code>When I click "Login button"</code></td><td>Waits until clickable; JavaScript click if covered.</td></tr>
+      <tr><td class="wrap"><code>When I click "Login button"</code></td><td>Waits until it is visible, still, uncovered and enabled; a real click.</td></tr>
       <tr><td class="wrap"><code>When I double click "&#x2026;"</code> &#xB7; <code>right click</code> &#xB7; <code>hover over</code> &#xB7; <code>scroll to</code></td><td></td></tr>
       <tr><td class="wrap"><code>When I drag "Card" to "Done column"</code></td><td></td></tr>
       <tr><td class="wrap"><code>When I enter "tomsmith" into "Username"</code></td><td>Clears the field first.</td></tr>
@@ -2529,9 +2538,9 @@ Report: D:\code\acme-ui-tests\target\locator-stability.md</code></pre>
   <p>Make a fragile one stable with a test id in the application (<code>data-testid</code>), or a fallback locator in the page file.</p>
 
   <h3 id="waits2">Waiting for the application, not the clock</h3>
-  <p>A small script in every page tracks requests in flight and DOM changes. After navigation, <code>pageReady</code> waits until the document is loaded, no fetch/XHR request is running, jQuery and Angular are idle, and the DOM has been quiet for <code>wait.dom.quiet.ms</code> (300). Before every element action, the action waits while requests are running (up to <code>wait.app.idle.timeout</code>, then it goes ahead), so a click doesn't land on a page that is about to re-render and a read returns the final text instead of "Loading...". Requests that never finish, such as long polling or analytics, go in <code>wait.ignore.urls</code>.</p>
+  <p>A small script in every page tracks requests in flight and DOM changes. After navigation, <code>pageReady</code> waits until the document is loaded, no fetch/XHR request is running, jQuery and Angular are idle, and the DOM has been quiet for <code>wait.dom.quiet.ms</code> (300). Element actions don't wait for requests: they wait for their own element (see <a href="#elements">SmartElement</a>). Wait for a request with <code>waitFor:</code> or <code>Waits.response</code>, and for data with an assertion. Requests that never finish, such as long polling or analytics, go in <code>wait.ignore.urls</code>.</p>
   <h4 id="polling">Pages that poll</h4>
-  <p>A page that keeps a request open (long polling), or starts the next poll before the last one ends, never looks idle. Tests don't fail, but every action waits the full <code>wait.app.idle.timeout</code> and every navigation the full <code>timeout.explicit</code>. The first time a page doesn't settle, the log says why and which setting helps, for example <code>Page shop.example/orders did not settle within 10 s (wait.app.idle.timeout), going on: 1 request(s) still open [GET /api/notifications/poll]; if they never end (polling, analytics), put a part of their url in wait.ignore.urls</code>.</p>
+  <p>A page that keeps a request open (long polling), or starts the next poll before the last one ends, never looks idle. Tests don't fail, but every navigation waits the full <code>timeout.explicit</code>. The first time a page doesn't settle, the log says why and which setting helps, for example <code>Page shop.example/orders did not settle within 15 s (timeout.explicit), going on: 1 request(s) still open [GET /api/notifications/poll]; if they never end (polling, analytics), put a part of their url in wait.ignore.urls</code>.</p>
   <div class="tbl"><table>
     <thead><tr><th>The page polls with</th><th>Setting</th></tr></thead>
     <tbody>
@@ -2644,13 +2653,13 @@ mvn install -DskipTests</code></pre></div></li>
   <details><summary>Every test is reported twice in Allure</summary>
     <p>Two Allure adapters are on the classpath. Keep one per run: <code>allure-testng</code> or <code>allure-cucumber7-jvm</code>, chosen through Maven profiles.</p></details>
   <details><summary>Typing a date gives the wrong value</summary>
-    <p>Date inputs read typed keys according to the browser's locale. Use <code>setValue("2026-12-01")</code> or the step <code>I set the value "&#x2026;" into "&#x2026;"</code>.</p></details>
+    <p>Date inputs read typed keys according to the browser's locale. Use <code>fill("2026-12-01")</code>, which sets date inputs directly, or the step <code>I set the value "&#x2026;" into "&#x2026;"</code>.</p></details>
   <details><summary>A dropdown has no options yet when the test selects</summary>
     <p>Use <code>selectContaining(...)</code> or <code>I select the option containing "&#x2026;" from "&#x2026;"</code>. Both wait for options that arrive from an API.</p></details>
   <details><summary>The page doesn't update after work the server does in the background</summary>
     <p>Use <code>refreshUntilVisible(element)</code> in a page object, or <code>I refresh the page until "&#x2026;" is visible</code> in a feature.</p></details>
   <details><summary>A click lands on an overlay or a toast</summary>
-    <p><code>click()</code> already falls back to a JavaScript click when another element covers the target. If the page still swallows it, use <code>clickAndWait(condition)</code>, which clicks again until the condition holds.</p></details>
+    <p><code>click()</code> waits until nothing covers the target, and the error names what does (<code>covered by &lt;div.toast&gt;</code>). Wait for the overlay to go (<code>waitUntilHidden</code>), close it, or, if a person could click there too, use <code>force().click()</code>.</p></details>
   <details><summary>Tests pass alone but fail in parallel</summary>
     <p>They share data, such as one record both tests change. Create the data inside each test and use <code>${random&#x2026;}</code> placeholders or unique names.</p></details>
   <details><summary>The generator says a page was "not saved, the scan failed"</summary>

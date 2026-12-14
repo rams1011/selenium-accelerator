@@ -24,6 +24,10 @@
         { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
       ]
     },
+    "engine": {
+      "enum": ["smart", "standard"],
+      "description": "Which kind of element acts on this page's elements: smart (checks first, the default) or standard (acts first, retries what WebDriver refuses)."
+    },
     "frames": {
       "type": "object",
       "description": "Named iframes of the page: name -> locator of the <iframe> element. Elements say which one they are in with frame:.",
@@ -126,6 +130,19 @@
           "type": "string",
           "minLength": 1,
           "description": "What to wait for after acting on the element, e.g. \"api /api/orders\"."
+        },
+        "nth": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Which of several matches is meant, from 0. Without it, a locator that matches several elements is an error."
+        },
+        "stable": {
+          "type": "boolean",
+          "description": "false: actions don't wait for the element to stop moving (spinners, carousels). true: they do, even with actionability.stable=false."
+        },
+        "engine": {
+          "enum": ["smart", "standard"],
+          "description": "Which kind of element acts on this element; overrides the page's engine:."
         }
       }
     }

@@ -28,6 +28,9 @@ public final class HealingReport {
     private static final Logger LOG = LoggerFactory.getLogger(HealingReport.class);
     private static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
     private static final List<Event> EVENTS = Collections.synchronizedList(new ArrayList<>());
+    /** The heals of the test running on this thread, for {@code healing.fail}. */
+    private static final ThreadLocal<java.util.Map<String, Event>> THIS_TEST =
+            ThreadLocal.withInitial(java.util.LinkedHashMap::new);
 
     /**
      * @param page      page file name (e.g. "login", "common"), null for elements not from a page file
@@ -58,8 +61,45 @@ public final class HealingReport {
 
     public static void record(String page, String element, List<String> locators, List<String> failed,
                               String working, String method, double score, List<String> matched, List<String> compared) {
-        EVENTS.add(new Event(page, element, List.copyOf(locators), List.copyOf(failed), working, method, score,
-                MDC.get("test"), List.copyOf(matched), List.copyOf(compared)));
+        Event event = new Event(page, element, List.copyOf(locators), List.copyOf(failed), working, method, score,
+                MDC.get("test"), List.copyOf(matched), List.copyOf(compared));
+        EVENTS.add(event);
+        THIS_TEST.get().put(page + "|" + element, event);
+    }
+
+    /** A test starts on this thread: its heals are counted from now ({@code healing.fail}). */
+    public static void startTest() {
+        THIS_TEST.get().clear();
+    }
+
+    /**
+     * Why the test that just ran on this thread fails because it needed healing, or null: with {@code healing.fail}
+     * (default true when the CI environment variable is set) a test that needed a fallback or a fingerprint fails, so
+     * a green run means the page files are right. Clears the test's heals.
+     */
+    public static String failureForTest() {
+        java.util.Map<String, Event> heals = THIS_TEST.get();
+        if (heals.isEmpty()) {
+            return null;
+        }
+        List<Event> list = List.copyOf(heals.values());
+        heals.clear();
+        if (!healingFails()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(list.size() + " element(s) needed healing (healing.fail=true); update the page"
+                + " files, e.g. generate-page --heal:");
+        for (Event e : list) {
+            sb.append("\n  ").append(e.page() == null ? "" : e.page() + " > ").append(e.element()).append(": ")
+                    .append(e.failed()).append(" failed, ").append(e.working()).append(" worked (").append(e.method()).append(')');
+        }
+        return sb.toString();
+    }
+
+    /** healing.fail, by default true when the CI environment variable is set. */
+    public static boolean healingFails() {
+        String ci = System.getenv("CI");
+        return com.accelerator.config.ConfigManager.getBoolean("healing.fail", ci != null && !ci.isBlank() && !"false".equalsIgnoreCase(ci));
     }
 
     /** One event per element (the latest), in the order they first healed. */

@@ -74,9 +74,9 @@ public class CodeGeneratorTest {
         Assert.assertTrue(sources.size() >= 8, "one class per page file: " + sources);
         String login = Files.readString(out.resolve("java/gen/pages/LoginPageBase.java"));
         Assert.assertTrue(login.contains("public abstract class LoginPageBase extends BasePage"), login);
-        Assert.assertTrue(login.contains("protected final SmartElement loginButton = element(\"Login button\");"), login);
+        Assert.assertTrue(login.contains("protected final PageElement loginButton = element(\"Login button\");"), login);
         Assert.assertTrue(login.contains("public LoginPage clickLogin()"), login);
-        Assert.assertTrue(login.contains("public LoginPage enterUsername(String value)"), login);
+        Assert.assertTrue(login.contains("public LoginPage fillUsername(String value)"), login);
         Assert.assertTrue(login.contains("public String usernameValue()"), login);
         Assert.assertTrue(login.contains("return \"Login\";"), login);
         Assert.assertTrue(login.contains("public LoginPage waitUntilLoaded()") && login.contains("protected void onOpened()"), login);
@@ -96,7 +96,7 @@ public class CodeGeneratorTest {
         Assert.assertTrue(test.contains("public class LoginTest extends BaseTest") && test.contains("LoginPage page = new LoginPage().open();"), test);
         // the sign-in page (auth.page) starts signed out and gets a sign-in test; the other pages sign in first
         Assert.assertTrue(test.contains("public void validCredentialsSignIn()"), test);
-        Assert.assertTrue(test.contains("page.enterUsername(user.username())") && test.contains(".enterPassword(user.password())")
+        Assert.assertTrue(test.contains("page.fillUsername(user.username())") && test.contains(".fillPassword(user.password())")
                 && test.contains(".clickLogin();"), test);
         Assert.assertTrue(test.contains("new com.accelerator.auth.FormSignIn().isSignedIn(driver())"), test);
         String secure = Files.readString(out.resolve("java/gen/tests/SecureAreaTest.java"));
@@ -146,7 +146,7 @@ public class CodeGeneratorTest {
 
             String welcome = CodeGenerator.testClass(signIn, "gen.pages", "gen.tests", found);
             Assert.assertTrue(welcome.contains("public class WelcomeTest extends BaseTest"), welcome);
-            Assert.assertTrue(welcome.contains("page.enterEmail(user.username())") && welcome.contains(".enterSecret(user.password())")
+            Assert.assertTrue(welcome.contains("page.fillEmail(user.username())") && welcome.contains(".fillSecret(user.password())")
                     && welcome.contains(".clickEnter();"), welcome);
             String ordersTest = CodeGenerator.testClass(orders, "gen.pages", "gen.tests", found);
             Assert.assertTrue(ordersTest.contains("public class OrdersTest extends SignedInTest"), ordersTest);
@@ -207,11 +207,11 @@ public class CodeGeneratorTest {
                 element("Gift wrap checkbox", "id=gift"),
                 element("Express radio", "id=express")));
         String code = CodeGenerator.javaClass(page, "gen.pages", "OrdersDetailsPageBase", "OrdersDetailsPage");
-        Assert.assertTrue(code.contains("public String noteValue() {\n        return note.getValue();"), code);
+        Assert.assertTrue(code.contains("public String noteValue() {\n        return note.value();"), code);
         Assert.assertTrue(code.contains("public String sizeValue() {\n        return sizeDropdown.selectedText();"), code);
-        Assert.assertTrue(code.contains("public boolean isGiftWrap() {\n        return giftWrapCheckbox.isSelected();"), code);
+        Assert.assertTrue(code.contains("public boolean isGiftWrap() {\n        return giftWrapCheckbox.isChecked();"), code);
         Assert.assertTrue(code.contains("public boolean isExpress()"), code);
-        Assert.assertTrue(code.contains("if (!note.isDisplayed(ConfigManager.explicitTimeout()))"),
+        Assert.assertTrue(code.contains("if (!note.becomesVisible(ConfigManager.explicitTimeout()))"),
                 "the first stable element: not the record's heading, the positional link or the message: " + code);
         CodeGenerator.Page claim = new CodeGenerator.Page("Claim", "claim", "/claims/17", List.of(
                 element("ClientVisit EC-2026-00002 heading", "text=ClientVisit EC-2026-00002"),
@@ -314,15 +314,15 @@ public class CodeGeneratorTest {
                 + "        return new OrdersPage().whenLoaded();"), code);
         Assert.assertTrue(code.contains("public OrderPage clickThisOrder() {"), "a link to the same page returns it: " + code);
         Assert.assertTrue(code.contains("public OrderPage clickRemoveItem(String item) {\n        removeItemButton(item).click();"), code);
-        Assert.assertTrue(code.contains("public OrderPage enterQuantity(String item, String value)"), code);
-        Assert.assertTrue(code.contains("public OrderPage enterDeliverOn(LocalDate date) {\n        this.deliverOn.setValue(date.toString());"), code);
+        Assert.assertTrue(code.contains("public OrderPage fillQuantity(String item, String value)"), code);
+        Assert.assertTrue(code.contains("public OrderPage fillDeliverOn(LocalDate date) {\n        this.deliverOn.fill(date.toString());"), code);
         // a field called "Date" is not hidden by the parameter of the same name
         CodeGenerator.Page dated = new CodeGenerator.Page("Claim", "claim", "/claim",
                 List.of(withAttrs(element("Date", "id=date"), Map.of("type", "date"))));
-        Assert.assertTrue(CodeGenerator.javaClass(dated, "p", "ClaimPage", "ClaimPage").contains("this.date.setValue(date.toString());"));
-        Assert.assertTrue(code.contains("public OrderPage uploadReceipt(Path file)") && !code.contains("enterReceipt"), code);
-        Assert.assertTrue(code.contains("public WebTable itemsTable() {\n        return new WebTable(itemsTable.by());"), code);
-        Assert.assertTrue(code.contains("public boolean isSavedDisplayed()"), code);
+        Assert.assertTrue(CodeGenerator.javaClass(dated, "p", "ClaimPage", "ClaimPage").contains("this.date.fill(date.toString());"));
+        Assert.assertTrue(code.contains("public OrderPage uploadReceipt(Path file)") && !code.contains("fillReceipt"), code);
+        Assert.assertTrue(code.contains("public WebTable itemsTable() {\n        return new WebTable(itemsTable);"), code);
+        Assert.assertTrue(code.contains("public boolean isSavedVisible()"), code);
         Assert.assertTrue(code.contains("import java.time.LocalDate;") && code.contains("import java.nio.file.Path;")
                 && code.contains("import com.accelerator.components.WebTable;"), code);
 

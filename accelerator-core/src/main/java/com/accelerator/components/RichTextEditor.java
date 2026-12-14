@@ -1,6 +1,6 @@
 package com.accelerator.components;
 
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 import com.accelerator.driver.DriverManager;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.By;
@@ -22,9 +22,9 @@ import java.util.function.Function;
  */
 public class RichTextEditor {
 
-    private final SmartElement editor;
+    private final PageElement editor;
 
-    public RichTextEditor(SmartElement editor) {
+    public RichTextEditor(PageElement editor) {
         this.editor = editor;
     }
 

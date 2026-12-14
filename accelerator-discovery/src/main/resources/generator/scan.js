@@ -546,35 +546,182 @@ function pick(cands) {
   return chosen;
 }
 
+// ------------------------------------------------------------------ picked elements (--watch pick mode)
+// The person pointed at these, so they are kept even where a scan leaves elements out (inside a table, a repeated
+// card, plain text). Also used by watch.js to show what a picked element will be called.
+
+/**
+ * A dropdown that isn't a <select>: role combobox or listbox, aria-haspopup=listbox, or a class word select,
+ * dropdown, combobox or multiselect (oxd-select-text, react-select__control). Not its options, not a form field.
+ */
+function isCustomDropdown(el) {
+  const tag = el.tagName.toLowerCase();
+  if (['input', 'select', 'textarea', 'a', 'label', 'option', 'li'].includes(tag)) return false;
+  const role = (el.getAttribute('role') || '').toLowerCase();
+  if (role === 'option' || role === 'menuitem') return false;
+  if (role === 'combobox' || role === 'listbox' || (el.getAttribute('aria-haspopup') || '').toLowerCase() === 'listbox') return true;
+  const words = [...el.classList].filter(stableClass).flatMap(c => c.toLowerCase().split(/[-_]+/));
+  if (words.some(w => ['option', 'options', 'item', 'menu', 'list', 'listbox'].includes(w))) return false;
+  return words.some(w => ['select', 'dropdown', 'combobox', 'multiselect'].includes(w));
+}
+
+/**
+ * The control a click inside a custom dropdown means: the nearest focusable or ARIA dropdown around the text or icon
+ * clicked (OrangeHRM: div.oxd-select-text around "-- Select --"), else the element itself. A form control, a link, a
+ * button or an option of an open list is left as it is.
+ */
+function dropdownBox(el) {
+  if (el.matches('input, select, textarea, option, a, button, [role=option], [role=menuitem], [role=listbox]')
+    || el.closest('[role=option], [role=listbox], option')) {
+    return el.matches('button') && el.closest('[role=combobox]') ? el.closest('[role=combobox]') : el;
+  }
+  const optionWord = n => [...n.classList].some(c => /(^|[-_])options?([-_]|$)/i.test(c));
+  for (let n = el, i = 0; n && i < 3; n = n.parentElement, i++) if (optionWord(n)) return el;
+  const aria = el.closest('[role=combobox], [aria-haspopup=listbox]');
+  if (aria) return aria;
+  for (let n = el, i = 0; n && n !== document.body && i < 4; n = n.parentElement, i++) {
+    if (!isCustomDropdown(n)) continue;
+    const focusable = n.closest('[tabindex]');
+    return focusable && isCustomDropdown(focusable) ? focusable : n;
+  }
+  return el;
+}
+
+/** The kind of a picked element: as kindOf, with custom dropdowns as dropdowns and plain text (not a field) a message. */
+function kindOfPicked(el) {
+  if (isCustomDropdown(el)) return 'dropdown';
+  const kind = kindOf(el);
+  if (kind !== 'field') return kind;
+  const tag = el.tagName.toLowerCase();
+  const role = (el.getAttribute('role') || '').toLowerCase();
+  if (['input', 'select', 'textarea'].includes(tag) || el.isContentEditable
+    || ['textbox', 'searchbox', 'combobox', 'spinbutton', 'slider'].includes(role)) return 'field';
+  return /^h[4-6]$/.test(tag) ? 'heading' : 'message';
+}
+
+/**
+ * The text of the label of the group a control is in, when it isn't tied to it (<label> without for=, a label
+ * element in a sibling wrapper): OrangeHRM's "User Role" above its dropdown. The label element and its text, or null.
+ */
+function groupLabel(el) {
+  let n = el.parentElement;
+  for (let i = 0; i < 5 && n && n !== document.body; i++, n = n.parentElement) {
+    const l = [...n.querySelectorAll('label, legend')].find(x => !x.contains(el) && clean(x.textContent)
+      && clean(x.textContent).length <= 40);
+    if (l) return { el: l, text: clean(l.textContent) };
+  }
+  return null;
+}
+
+/** The part of a text that stays the same ("Total: 42.50" -> "Total"), or '' when there is none or it is long. */
+function stableTextOf(el) {
+  const t = normText(el);
+  if (!t || t.length > 80) return '';
+  const other = paramIn(t);
+  const cuts = [dataAt(t), other ? t.indexOf(other.value) : -1, t.search(/\d/)].filter(i => i >= 0);
+  const kept = (cuts.length ? t.slice(0, Math.min(...cuts)) : t).replace(/[\s·•|,:;–(=-]+$/, '').trim();
+  return kept.length >= 2 ? kept : '';
+}
+
+/** The kinds a typed name can end with, as the scanner names them. */
+const KIND_WORDS = ['file input', 'button', 'link', 'tab', 'dropdown', 'checkbox', 'radio', 'heading', 'message',
+  'table', 'field'];
+
+/** The kind word a typed name ends with ("Account status dropdown" -> dropdown), or ''. */
+function typedKind(el) {
+  const typed = clean(el.getAttribute('data-acc-pick-name')).toLowerCase();
+  return KIND_WORDS.find(k => typed === k || typed.endsWith(' ' + k)) || '';
+}
+
+/**
+ * The name typed for a picked element (data-acc-pick-name), kept as typed; '' when none. Its kind is added only when
+ * the name doesn't end with a kind of its own.
+ */
+function typedName(el, kind) {
+  const typed = clean(el.getAttribute('data-acc-pick-name'));
+  if (!typed) return '';
+  const suffix = kind === 'field' ? '' : kind;
+  return suffix && !typedKind(el) ? typed + ' ' + suffix : typed;
+}
+
+/** What a picked element is called: the typed name, else the scanner's, else its group's label or lasting text. */
+function pickedName(el, kind) {
+  const typed = typedName(el, kind);
+  if (typed) return typed;
+  const name = baseName(el, kind);
+  if (name.toLowerCase() === kind) {
+    const group = kind === 'dropdown' || kind === 'field' ? groupLabel(el) : null;
+    if (group) return cap(shorten(group.text, 40)) + (kind === 'field' ? '' : ' ' + kind);
+    const s = kind === 'message' ? stableTextOf(el) : '';
+    if (s) return cap(shorten(s, 40)) + ' message';
+  }
+  return name;
+}
+
+/**
+ * The scanner's locators for a picked element. With nothing better: a control found from its group's label
+ * ((//label[.='User Role']/following::div[contains(@class, 'oxd-select-text')])[1]), and plain text by its lasting text.
+ */
+function pickedCandidates(el, kind) {
+  const out = candidates(el, kind);
+  if (out.some(c => c.quality !== 'weak')) return out;
+  const tag = el.tagName.toLowerCase();
+  const group = ['dropdown', 'field', 'checkbox', 'radio'].includes(kind) ? groupLabel(el) : null;
+  if (group) {
+    const cls = [...el.classList].find(stableClass);
+    const pred = cls ? '[contains(concat(" ", normalize-space(@class), " "), " ' + cls + ' ")]' : '';
+    const xp = '(//' + group.el.tagName.toLowerCase() + '[normalize-space()=' + xlit(group.text) + ']/following::'
+      + tag + pred + ')[1]';
+    if (uniqueXpath(xp, el)) out.unshift({ strategy: 'group-label', locator: 'xpath=' + xp, quality: 'good' });
+  }
+  if (kind === 'message') {
+    const t = normText(el);
+    const s = stableTextOf(el);
+    if (s) {
+      const xp = s === t ? '//' + tag + '[normalize-space()=' + xlit(t) + ']'
+        : '//' + tag + '[starts-with(normalize-space(), ' + xlit(s) + ')]';
+      if (uniqueXpath(xp, el)) out.unshift({ strategy: 'text-start', locator: 'xpath=' + xp, quality: 'good' });
+    }
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ scan
 // [id]/[class] were only added to find message areas: drop everything else they matched
 const interesting = selectors.filter(s => s !== '[id]' && s !== '[class]');
-const all = [...root.querySelectorAll(selectors.join(','))]
-  .filter(e => isMessage(e) || interesting.some(s => e.matches(s)));
+// opts.picked: only the elements the person picked in --watch (marked with that css), whatever a scan leaves out.
+// opts.withRoot: the scope element itself counts too (a picked container that is itself, say, a table).
+const picking = !!opts.picked;
+const all = picking ? [...document.querySelectorAll(opts.picked)]
+  : [...root.querySelectorAll(selectors.join(','))].filter(e => isMessage(e) || interesting.some(s => e.matches(s)));
+if (!picking && opts.withRoot && opts.scope && (isMessage(root) || interesting.some(s => root.matches(s)))) all.unshift(root);
 const tables = all.filter(e => kindOf(e) === 'table');
 const clickables = all.filter(e => ['button', 'link'].includes(kindOf(e)));
 const messages = all.filter(e => kindOf(e) === 'message');
 const elements = [];
 for (const el of all) {
   if (elements.length >= max) break;
-  const kind = kindOf(el);
-  if (kind === 'message' && !include.has('messages')) continue;
-  // rows inside data tables repeat; they are handled by the table steps, not as single elements
-  if (kind !== 'table' && tables.some(t => t !== el && t.contains(el))) continue;
-  // e.g. <a role=button><span role=button>..</span></a>: keep only the outer one
-  if (clickables.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kind))) continue;
-  // nested message areas (div.alert > p.alert-text): keep the outer one
-  if (kind === 'message' && messages.some(m => m !== el && m.contains(el))) continue;
+  // a kind word at the end of a typed name says what it is ("Account status dropdown")
+  const kind = picking ? (typedKind(el) || kindOfPicked(el)) : kindOf(el);
+  if (!picking) {
+    if (kind === 'message' && !include.has('messages')) continue;
+    // rows inside data tables repeat; they are handled by the table steps, not as single elements
+    if (kind !== 'table' && tables.some(t => t !== el && t.contains(el))) continue;
+    // e.g. <a role=button><span role=button>..</span></a>: keep only the outer one
+    if (clickables.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kind))) continue;
+    // nested message areas (div.alert > p.alert-text): keep the outer one
+    if (kind === 'message' && messages.some(m => m !== el && m.contains(el))) continue;
+  }
   const param = paramOf(el, kind);
   // repeated cards / rows are data; one with a record number or known value becomes a ${...} element below,
   // the rest are left to a ${placeholder} locator written by hand
-  if (!param && ['button', 'link', 'heading', 'message'].includes(kind) && isRepeatedItem(el)) continue;
+  if (!picking && !param && ['button', 'link', 'heading', 'message'].includes(kind) && isRepeatedItem(el)) continue;
   const labelled = el.labels && el.labels.length && [...el.labels].some(isVisible);
   // message areas are kept even while hidden or empty: they fill in after an action
   if (kind !== 'message' && !isVisible(el) && !(['checkbox', 'radio', 'file input'].includes(kind) && labelled)) continue;
   // a control in the middle of an action ("Signing in…", "Saving...", aria-busy): it changes back in a moment
   if (isBusy(el, kind)) continue;
-  let cands = candidates(el, kind);
+  let cands = picking ? pickedCandidates(el, kind) : candidates(el, kind);
   if (param) {
     // one element for every row: the value becomes ${record}, ${name} or ${email}
     const role = el.getAttribute('role');
@@ -594,8 +741,11 @@ for (const el of all) {
   });
   const chosen = pick(cands);
   if (!chosen.length) continue;
-  let name = baseName(el, kind);
-  if (param) {
+  const typed = picking ? typedName(el, kind) : '';
+  let name = picking ? pickedName(el, kind) : baseName(el, kind);
+  if (typed) {
+    // the person's own name for it stays as typed
+  } else if (param) {
     name = ['button', 'link', 'tab'].includes(kind) && normText(el).includes(param.value)
       ? cap(param.param) + ' ' + kind
       : name.split(param.value).join(param.param).replace(/\s+/g, ' ').trim();
@@ -621,6 +771,7 @@ for (const el of all) {
     quality: chosen[0].quality,
     params: param ? { [param.param]: param.value } : {},
     rules: rulesOf(el, kind),
+    pick: picking ? el.getAttribute('data-acc-pick') : undefined,
     key
   });
 }
@@ -714,7 +865,7 @@ function walkShadow(scope, uniqueIn, hosts, depth) {
     walkShadow(shadow, shadow, chain, depth + 1);
   }
 }
-if (opts.shadow !== false) walkShadow(opts.scope ? root : document, document, [], 0);
+if (opts.shadow !== false && !picking) walkShadow(opts.scope ? root : document, document, [], 0);
 
 elements.forEach(e => delete e.key);
 return { title: document.title, url: location.href, elements };

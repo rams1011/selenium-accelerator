@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pick</title>
+<style>
+  form { padding: 10px 10px 60px; border: 1px solid #ccc; margin: 10px 0; }
+  .summary span { font-weight: bold; }
+  .oxd-select-text { display: flex; width: 200px; border: 1px solid #ccc; padding: 4px; cursor: pointer; }
+  .oxd-select-text-input { flex: 1; }
+  .oxd-select-text--after, .caret { display: inline-block; width: 16px; height: 16px; }
+</style>
+</head>
+<body>
+<!-- --watch pick mode: a form, a table with a button in every row, plain text, and a link outside the form -->
+<main>
+  <h1>New claim</h1>
+  <form id="claim">
+    <label for="email">Email</label> <input id="email" type="email">
+    <label for="amount">Amount</label> <input id="amount" type="number">
+    <button type="button" id="save">Save claim</button>
+  </form>
+  <table>
+    <thead><tr><th>Name</th><th></th></tr></thead>
+    <tbody>
+      <tr><td>Ann</td><td><button type="button">Edit</button></td></tr>
+      <tr><td>Ben</td><td><button type="button">Edit</button></td></tr>
+      <tr><td>Cal</td><td><button type="button">Edit</button></td></tr>
+    </tbody>
+  </table>
+  <!-- custom dropdowns as OrangeHRM writes them: no <select>, no role, the label in a sibling wrapper -->
+  <div class="oxd-input-group">
+    <div class="oxd-input-group__label-wrapper"><label class="oxd-label">User Role</label></div>
+    <div><div class="oxd-select-wrapper"><div class="oxd-select-text" tabindex="0">
+      <div class="oxd-select-text-input">-- Select --</div><div class="oxd-select-text--after"><i class="caret"></i></div>
+    </div></div></div>
+  </div>
+  <div class="oxd-input-group">
+    <div class="oxd-input-group__label-wrapper"><label class="oxd-label">Status</label></div>
+    <div><div class="oxd-select-wrapper"><div class="oxd-select-text" tabindex="0">
+      <div class="oxd-select-text-input">-- Select --</div><div class="oxd-select-text--after"><i class="caret"></i></div>
+    </div></div></div>
+  </div>
+  <p class="summary"><span>Total: 42.50</span></p>
+  <a href="/help.html" id="help">Help</a>
+</main>
+<script>
+  // what the page itself received: while picking it receives no clicks
+  window.pageClicks = 0;
+  document.addEventListener('click', () => { window.pageClicks++; });
+</script>
+</body>
+</html>

@@ -3,7 +3,7 @@ package com.accelerator.base;
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.config.ConfigManager;
 import com.accelerator.core.FormFiller;
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 import com.accelerator.core.Waits;
 import com.accelerator.driver.DriverManager;
 import io.qameta.allure.Allure;
@@ -31,7 +31,7 @@ public abstract class BasePage {
      * Override it to take locators (and the url) from the same files the Cucumber steps use:
      * <pre>
      *   protected String pageFile() { return "Login"; }
-     *   private final SmartElement login = element("Login button");
+     *   private final PageElement login = element("Login button");
      * </pre>
      */
     protected String pageFile() {
@@ -58,7 +58,7 @@ public abstract class BasePage {
      * @param placeholders name/value pairs for {@code ${...}} in the locators, e.g.
      *                     {@code element("Request in inbox", "requestNo", "TR-2026-00123")}
      */
-    protected SmartElement element(String name, String... placeholders) {
+    protected PageElement element(String name, String... placeholders) {
         String file = pageFile();
         if (file == null) {
             throw new IllegalStateException(getClass().getSimpleName()
@@ -211,11 +211,11 @@ public abstract class BasePage {
      * Reloads the page until the element shows up, for work the server finishes in the background on
      * pages that don't update themselves. Gives up after 3 x timeout.explicit.
      */
-    public void refreshUntilVisible(SmartElement element) {
+    public void refreshUntilVisible(PageElement element) {
         int limit = 3 * ConfigManager.explicitTimeout();
         long deadline = System.currentTimeMillis() + limit * 1000L;
         Allure.step("Refresh until '" + element.name() + "' is visible", () -> {
-            while (!element.isDisplayed(4)) {
+            while (!element.becomesVisible(4)) {
                 if (System.currentTimeMillis() > deadline) {
                     throw new AssertionError("'" + element.name() + "' did not appear after refreshing for " + limit + "s");
                 }

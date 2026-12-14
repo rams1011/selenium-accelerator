@@ -217,7 +217,7 @@ public class FlowsAndCoverageTest {
         Assert.assertTrue(test.contains("new CommonPage().clickInbox();   // in pages/common.yaml"), test);
         Assert.assertTrue(test.contains("ObjectRepository.element(\"Trips New\", \"Steps heading\", Map.of()).click();"),
                 "an element without a click method: " + test);
-        Assert.assertTrue(test.contains("ObjectRepository.toSmartElement(\"css=#me\", List.of(\"css=#me\", \"xpath=//a[.='Me']\")).click();"),
+        Assert.assertTrue(test.contains("ObjectRepository.toElement(\"css=#me\", List.of(\"css=#me\", \"xpath=//a[.='Me']\")).click();"),
                 "an element in no page file: " + test);
         Assert.assertTrue(test.contains("// Not reached by a click during the run (a typed address, the back button or a redirect): Executive"), test);
         Assert.assertEquals(test.lines().filter(l -> l.trim().startsWith("@Test")).count(), 4, test);

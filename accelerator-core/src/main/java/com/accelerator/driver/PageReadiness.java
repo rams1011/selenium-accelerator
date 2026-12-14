@@ -75,19 +75,6 @@ public final class PageReadiness {
         settle(driver, ConfigManager.getInt("wait.dom.quiet.ms", 300), ConfigManager.explicitTimeout(), "timeout.explicit");
     }
 
-    /**
-     * Waits while requests are in flight or Angular is busy. Never fails: after {@code wait.app.idle.timeout} seconds
-     * (default 10) it returns, with a warning naming what kept the page busy. Off with {@code wait.app.idle=false};
-     * requests that never end are left out with {@code wait.ignore.urls}, Angular's stability with
-     * {@code wait.angular=false}.
-     */
-    public static void appIdle(WebDriver driver) {
-        if (!ConfigManager.getBoolean("wait.app.idle", true)) {
-            return;
-        }
-        settle(driver, 0, ConfigManager.getInt("wait.app.idle.timeout", 10), "wait.app.idle.timeout");
-    }
-
     @SuppressWarnings("unchecked")
     private static void settle(WebDriver driver, int quietMs, int timeoutSeconds, String timeoutSetting) {
         long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;

@@ -32,14 +32,14 @@ public class FormFillerTest extends BaseTest {
 
         SampleFormPage page = new SampleFormPage().openLocal().fillFrom(booking);
 
-        Assert.assertEquals(page.traveller.getValue(), "Ravi Kumar");
-        Assert.assertEquals(page.project.getValue(), "ORB", "option chosen by text, after it loaded");
-        Assert.assertEquals(page.fromCity.getValue(), "Chennai");
-        Assert.assertEquals(page.toCity.getValue(), "Pune");
-        Assert.assertEquals(page.departOn.getValue(), "2026-12-14");
-        Assert.assertFalse(page.hotelNeeded.isSelected(), "hotelNeeded=false unticks");
-        Assert.assertTrue(page.cabNeeded.isSelected(), "cabNeeded=true ticks");
-        Assert.assertEquals(page.notes.getValue(), "Window seat", "typed over the old text");
+        Assert.assertEquals(page.traveller.value(), "Ravi Kumar");
+        Assert.assertEquals(page.project.value(), "ORB", "option chosen by text, after it loaded");
+        Assert.assertEquals(page.fromCity.value(), "Chennai");
+        Assert.assertEquals(page.toCity.value(), "Pune");
+        Assert.assertEquals(page.departOn.value(), "2026-12-14");
+        Assert.assertFalse(page.hotelNeeded.isChecked(), "hotelNeeded=false unticks");
+        Assert.assertTrue(page.cabNeeded.isChecked(), "cabNeeded=true ticks");
+        Assert.assertEquals(page.notes.value(), "Window seat", "typed over the old text");
     }
 
     @Test(dataProvider = "testDataInOrder", dataProviderClass = DataProviders.class, groups = {"regression"})
@@ -48,18 +48,18 @@ public class FormFillerTest extends BaseTest {
     public void fillsFromEachRow(Map<String, Object> row) {
         SampleFormPage page = new SampleFormPage().openLocal().fillFrom(row);
 
-        Assert.assertEquals(page.traveller.getValue(), row.get("traveller"));
-        Assert.assertFalse(page.project.getValue().isEmpty(), "a project is chosen");
-        Assert.assertFalse(page.fromCity.getValue().isEmpty(), "nested itinerary values are filled");
+        Assert.assertEquals(page.traveller.value(), row.get("traveller"));
+        Assert.assertFalse(page.project.value().isEmpty(), "a project is chosen");
+        Assert.assertFalse(page.fromCity.value().isEmpty(), "nested itinerary values are filled");
         if ("business-trip".equals(row.get("key"))) {
-            Assert.assertEquals(page.project.getValue(), "NOV", "'Nova' matches 'Nova (NOV-02)'");
-            Assert.assertTrue(page.business.isSelected(), "business=true clicks the radio");
-            Assert.assertTrue(page.cabNeeded.isSelected(), "cabNeeded=yes ticks");
-            Assert.assertFalse(page.hotelNeeded.isSelected());
+            Assert.assertEquals(page.project.value(), "NOV", "'Nova' matches 'Nova (NOV-02)'");
+            Assert.assertTrue(page.business.isChecked(), "business=true clicks the radio");
+            Assert.assertTrue(page.cabNeeded.isChecked(), "cabNeeded=yes ticks");
+            Assert.assertFalse(page.hotelNeeded.isChecked());
         } else {
-            Assert.assertEquals(page.project.getValue(), "ORB", "'ORB' matches the option value");
-            Assert.assertTrue(page.hotelNeeded.isSelected(), "not in the row: left as it was");
-            Assert.assertFalse(page.cabNeeded.isSelected(), "empty value: left as it was");
+            Assert.assertEquals(page.project.value(), "ORB", "'ORB' matches the option value");
+            Assert.assertTrue(page.hotelNeeded.isChecked(), "not in the row: left as it was");
+            Assert.assertFalse(page.cabNeeded.isChecked(), "empty value: left as it was");
         }
     }
 

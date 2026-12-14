@@ -3,7 +3,7 @@ package com.example.local;
 import com.accelerator.base.BasePage;
 import com.accelerator.base.BaseTest;
 import com.accelerator.core.FormRules;
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 import com.accelerator.data.DataSource;
 import com.accelerator.repository.ObjectRepository;
 import io.qameta.allure.Feature;
@@ -29,11 +29,11 @@ public class FormDataBrowserTest extends BaseTest {
 
         String signUp() {
             element("Sign up button").click();
-            return element("Result").getText();
+            return element("Result").text();
         }
     }
 
-    private static SmartElement el(String name) {
+    private static PageElement el(String name) {
         return ObjectRepository.element("Local Signup", name, Map.of());
     }
 
@@ -73,7 +73,7 @@ public class FormDataBrowserTest extends BaseTest {
         SignUpPage page = new SignUpPage().open();
         page.fillFrom(row);
         if (String.valueOf(row.get("rule")).contains("maxLength")) {
-            Assert.assertEquals(el("Username").getValue().length(), 12, "cut at maxlength");
+            Assert.assertEquals(el("Username").value().length(), 12, "cut at maxlength");
             return;
         }
         Assert.assertEquals(page.signUp(), "", key + " should not sign up");

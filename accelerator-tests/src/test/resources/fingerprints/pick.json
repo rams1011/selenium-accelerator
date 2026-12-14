@@ -1,0 +1,118 @@
+{
+  "Account status dropdown" : {
+    "attrs" : { },
+    "captured" : "2026-12-12",
+    "classes" : [ "oxd-select-text" ],
+    "h" : 28,
+    "index" : 0,
+    "label" : "",
+    "near" : "-- Select --",
+    "parent" : "div",
+    "tag" : "div",
+    "text" : "-- Select --",
+    "w" : 210,
+    "x" : 8,
+    "y" : 346
+  },
+  "Amount" : {
+    "attrs" : {
+      "id" : "amount",
+      "type" : "number"
+    },
+    "captured" : "2026-12-12",
+    "classes" : [ ],
+    "h" : 21,
+    "index" : 3,
+    "label" : "Amount",
+    "near" : "Email Amount Save claim",
+    "parent" : "form#claim",
+    "tag" : "input",
+    "text" : "",
+    "w" : 177,
+    "x" : 298,
+    "y" : 91
+  },
+  "Edit button" : {
+    "attrs" : {
+      "type" : "button"
+    },
+    "captured" : "2026-12-12",
+    "classes" : [ ],
+    "h" : 21,
+    "index" : 0,
+    "label" : "",
+    "near" : "Edit",
+    "parent" : "td",
+    "tag" : "button",
+    "text" : "Edit",
+    "w" : 39,
+    "x" : 55,
+    "y" : 233
+  },
+  "Email" : {
+    "attrs" : {
+      "id" : "email",
+      "type" : "email"
+    },
+    "captured" : "2026-12-12",
+    "classes" : [ ],
+    "h" : 21,
+    "index" : 1,
+    "label" : "Email",
+    "near" : "Email Amount Save claim",
+    "parent" : "form#claim",
+    "tag" : "input",
+    "text" : "",
+    "w" : 177,
+    "x" : 61,
+    "y" : 91
+  },
+  "Save the claim button" : {
+    "attrs" : {
+      "id" : "save",
+      "type" : "button"
+    },
+    "captured" : "2026-12-12",
+    "classes" : [ ],
+    "h" : 21,
+    "index" : 4,
+    "label" : "",
+    "near" : "Email Amount Save claim",
+    "parent" : "form#claim",
+    "tag" : "button",
+    "text" : "Save claim",
+    "w" : 81,
+    "x" : 479,
+    "y" : 91
+  },
+  "Total message" : {
+    "attrs" : { },
+    "captured" : "2026-12-12",
+    "classes" : [ ],
+    "h" : 17,
+    "index" : 0,
+    "label" : "",
+    "near" : "Total: 42.50",
+    "parent" : "p",
+    "tag" : "span",
+    "text" : "Total: 42.50",
+    "w" : 80,
+    "x" : 8,
+    "y" : 390
+  },
+  "User Role dropdown" : {
+    "attrs" : { },
+    "captured" : "2026-12-12",
+    "classes" : [ "oxd-select-text" ],
+    "h" : 28,
+    "index" : 0,
+    "label" : "",
+    "near" : "-- Select --",
+    "parent" : "div",
+    "tag" : "div",
+    "text" : "-- Select --",
+    "w" : 210,
+    "x" : 8,
+    "y" : 300
+  }
+}

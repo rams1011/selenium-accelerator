@@ -1,6 +1,11 @@
 # Pick the elements to capture in --watch
 
-Status: plan only, not implemented.
+Status: implemented on branch `nav-test-from-watch` (not committed), with the proposed answers to the four decisions
+(plain text is a `message`, `--watch-first-scan none` added, weak locators added with a warning, Alt+Shift+P).
+Differences from the plan:
+- renaming is done in a list above the Pick button (one name box per pick), not by double-clicking the outline's label;
+- `window.__accWatchPicked()` and `window.__accWatchRename(n, name)` let scripts and tests read and rename the picks;
+- the test page is `site/pick.html` (the site's pages are one folder), tested by `PickTest` with and without BiDi.
 
 ## Context
 

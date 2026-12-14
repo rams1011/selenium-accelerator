@@ -3,7 +3,7 @@ package com.example.local;
 import com.accelerator.base.BasePage;
 import com.accelerator.base.BaseTest;
 import com.accelerator.core.FormFiller;
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 import com.accelerator.repository.ObjectRepository;
 import io.qameta.allure.Feature;
 import org.openqa.selenium.By;
@@ -28,7 +28,7 @@ public class RuntimeTest extends BaseTest {
         }
     }
 
-    private static SmartElement el(String name) {
+    private static PageElement el(String name) {
         return ObjectRepository.element("Local Runtime", name, Map.of());
     }
 
@@ -51,15 +51,15 @@ public class RuntimeTest extends BaseTest {
     @Test
     public void elementsInAFrameAreUsedWithoutSwitching() {
         open();
-        el("Card number").type("4111111111111111");
+        el("Card number").fill("4111111111111111");
         el("Pay now button").click();
-        Assert.assertEquals(el("Paid status").getText(), "paid");
-        Assert.assertEquals(el("Card number").getValue(), "4111111111111111");
+        Assert.assertEquals(el("Paid status").text(), "paid");
+        Assert.assertEquals(el("Card number").value(), "4111111111111111");
 
         // and the page itself is used again afterwards
-        el("Name").type("Ada");
+        el("Name").fill("Ada");
         Assert.assertEquals(driver().findElement(By.id("name")).getDomProperty("value"), "Ada");
-        Assert.assertTrue(el("Paid status").isDisplayed());
+        Assert.assertTrue(el("Paid status").isVisible());
         Assert.assertTrue(driver().findElement(By.id("save")).isDisplayed(), "back on the page after a frame element");
     }
 
@@ -95,7 +95,7 @@ public class RuntimeTest extends BaseTest {
         Assert.assertEquals(now("document.getElementById('size').value"), "Large");
         Assert.assertEquals(now("document.getElementById('name').value"), "Grace");
         Assert.assertEquals(now("document.getElementById('colour').textContent"), "Dark blue", "a dropdown that isn't a select");
-        Assert.assertEquals(el("Card number").getValue(), "4000000000000002");
+        Assert.assertEquals(el("Card number").value(), "4000000000000002");
 
         FormFiller.set(el("Agree"), "false");
         Assert.assertEquals(now("document.getElementById('agree').checked"), false);

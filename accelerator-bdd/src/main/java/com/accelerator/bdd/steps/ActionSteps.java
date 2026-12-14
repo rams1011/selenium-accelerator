@@ -1,16 +1,11 @@
 package com.accelerator.bdd.steps;
 
-import com.accelerator.locator.LocatorParser;
 import com.accelerator.core.FormFiller;
-import com.accelerator.core.SmartElement;
-import com.accelerator.core.Verify;
+import com.accelerator.core.PageElement;
 import com.accelerator.core.Waits;
-import org.openqa.selenium.support.ui.Select;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.When;
-import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
-import org.openqa.selenium.WebElement;
 import org.openqa.selenium.interactions.Actions;
 
 import java.nio.file.Path;
@@ -55,23 +50,23 @@ public class ActionSteps extends StepSupport {
 
     @When("I enter {string} into {string}")
     public void enter(String text, String element) {
-        el(element).type(v(text));
+        el(element).fill(v(text));
     }
 
     /** Same as "I enter", but the value is masked in logs and the report. */
     @When("I enter the secret {string} into {string}")
     public void enterSecret(String text, String element) {
-        el(element).typeSecret(v(text));
+        el(element).fillSecret(v(text));
     }
 
     /**
-     * Sets an input's value directly and fires input/change events the way a user edit would, so React, Vue
-     * and Angular forms see it. Use it for date, time, range and colour inputs, where typed keys depend on the
-     * browser's locale. Dates use the HTML format: "2026-12-24", or "${today+14:yyyy-MM-dd}".
+     * Same as "I enter": date, time, range and colour inputs get the value set directly (typed keys depend on the
+     * browser's locale), with input and change events. Dates use the HTML format: "2026-12-24", or
+     * "${today+14:yyyy-MM-dd}".
      */
     @When("I set the value {string} into {string}")
     public void setValue(String value, String element) {
-        el(element).setValue(v(value));
+        el(element).fill(v(value));
     }
 
     @When("I append {string} to {string}")
@@ -81,7 +76,7 @@ public class ActionSteps extends StepSupport {
 
     @When("I clear {string}")
     public void clear(String element) {
-        el(element).clearAndType("");
+        el(element).clear();
     }
 
     /**
@@ -112,7 +107,7 @@ public class ActionSteps extends StepSupport {
 
     @When("I press {string} in {string}")
     public void pressKeyIn(String key, String element) {
-        el(element).pressKey(key(key));
+        el(element).press(key(key));
     }
 
     // ---------------------------------------------------------------- selections
@@ -120,15 +115,7 @@ public class ActionSteps extends StepSupport {
     /** Works for native &lt;select&gt; and for custom dropdowns (opens it, then clicks the option by its text). */
     @When("I select {string} from {string}")
     public void select(String option, String element) {
-        SmartElement dropdown = el(element);
-        String text = v(option);
-        if ("select".equalsIgnoreCase(dropdown.element().getTagName())) {
-            dropdown.selectByText(text);
-        } else {
-            dropdown.click();
-            By optionBy = LocatorParser.parse("text=" + text);
-            Waits.clickable(optionBy).click();
-        }
+        el(element).select(v(option));
     }
 
     /**
@@ -153,19 +140,19 @@ public class ActionSteps extends StepSupport {
     /** Path is relative to the project folder, e.g. "src/test/resources/files/sample.pdf". */
     @When("I upload the file {string} to {string}")
     public void upload(String file, String element) {
-        el(element).uploadFile(Path.of(v(file)).toAbsolutePath().toString());
+        el(element).upload(Path.of(v(file)));
     }
 
     // ---------------------------------------------------------------- waits
 
     @When("I wait for {string} to be visible")
     public void waitVisible(String element) {
-        el(element).element();
+        el(element).waitUntilVisible();
     }
 
     @When("I wait for {string} to disappear")
     public void waitGone(String element) {
-        el(element).waitUntilInvisible();
+        el(element).waitUntilHidden();
     }
 
     /**
@@ -174,9 +161,9 @@ public class ActionSteps extends StepSupport {
      */
     @When("I refresh the page until {string} is visible")
     public void refreshUntilVisible(String element) {
-        SmartElement target = el(element);
+        PageElement target = el(element);
         long deadline = System.currentTimeMillis() + 3000L * com.accelerator.config.ConfigManager.explicitTimeout();
-        while (!target.isDisplayed(4)) {
+        while (!target.becomesVisible(4)) {
             if (System.currentTimeMillis() > deadline) {
                 throw new AssertionError("'" + target.name() + "' did not appear after refreshing for "
                         + 3 * com.accelerator.config.ConfigManager.explicitTimeout() + "s");
@@ -196,17 +183,17 @@ public class ActionSteps extends StepSupport {
 
     @When("I store the text of {string} as {string}")
     public void storeText(String element, String variable) {
-        ctx().put(v(variable), el(element).getText());
+        ctx().put(v(variable), el(element).text());
     }
 
     @When("I store the value of {string} as {string}")
     public void storeValue(String element, String variable) {
-        ctx().put(v(variable), el(element).getValue());
+        ctx().put(v(variable), el(element).value());
     }
 
     @When("I store the attribute {string} of {string} as {string}")
     public void storeAttribute(String attribute, String element, String variable) {
-        ctx().put(v(variable), el(element).getAttribute(v(attribute)));
+        ctx().put(v(variable), el(element).attribute(v(attribute)));
     }
 
     @When("I store the current url as {string}")

@@ -2,7 +2,7 @@ package ${package}.pages;
 
 import com.accelerator.base.BasePage;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 
 /**
  * The Home page. Elements and url: pages/home.yaml.
@@ -11,7 +11,7 @@ import com.accelerator.core.SmartElement;
  */
 public abstract class HomePageBase extends BasePage {
 
-    protected final SmartElement pageBody = element("Page body");
+    protected final PageElement pageBody = element("Page body");
 
     @Override
     protected String pageFile() {
@@ -24,12 +24,12 @@ public abstract class HomePageBase extends BasePage {
 
     /** True when "Page body" shows: the page has loaded. */
     public boolean isLoaded() {
-        return pageBody.isDisplayed();
+        return pageBody.isVisible();
     }
 
     /** Waits up to timeout.explicit for "Page body"; fails if the page does not load. */
     public HomePage waitUntilLoaded() {
-        if (!pageBody.isDisplayed(ConfigManager.explicitTimeout())) {
+        if (!pageBody.becomesVisible(ConfigManager.explicitTimeout())) {
             throw new AssertionError("Home page did not load: 'Page body' is not visible at " + currentUrl());
         }
         return self();
@@ -41,6 +41,6 @@ public abstract class HomePageBase extends BasePage {
     }
 
     public String pageBodyText() {
-        return pageBody.getText();
+        return pageBody.text();
     }
 }

@@ -2,6 +2,7 @@ package com.example.local;
 
 import com.accelerator.auth.Auth;
 import com.accelerator.base.BaseTest;
+import com.accelerator.core.PageElement;
 import com.accelerator.core.SmartElement;
 import com.accelerator.core.Verify;
 import com.accelerator.data.DataSource;
@@ -31,12 +32,12 @@ public class ProductionFeaturesTest extends BaseTest {
     public void signInOnceThenReuseTheSession() {
         Auth.signInAs("local");
         LocalHomePage home = new LocalHomePage();
-        Verify.equals("Main browser", home.signedInAs::getText, "Signed in as ada");
+        Verify.equals("Main browser", home.signedInAs::text, "Signed in as ada");
         int signInsAfterFirst = LocalSite.SIGN_INS.get();
 
         DriverManager.switchTo("second");
         Auth.signInAs("local");
-        Verify.equals("Second browser", home.signedInAs::getText, "Signed in as ada");
+        Verify.equals("Second browser", home.signedInAs::text, "Signed in as ada");
         Assert.assertEquals(LocalSite.SIGN_INS.get(), signInsAfterFirst, "the second browser reused the session");
         Assert.assertEquals(SecretMasker.mask("pw " + LocalSite.PASSWORD), "pw " + SecretMasker.MASK);
     }
@@ -47,9 +48,9 @@ public class ProductionFeaturesTest extends BaseTest {
         Auth.signInAs("local");
         LocalHomePage home = new LocalHomePage();
         DriverManager.inBrowser("anonymous", () ->
-                Verify.equals("Anonymous browser", home.signedInAs::getText, "Not signed in"));
+                Verify.equals("Anonymous browser", home.signedInAs::text, "Not signed in"));
         Assert.assertEquals(DriverManager.current(), DriverManager.MAIN);
-        Verify.equals("Main browser", home.signedInAs::getText, "Signed in as ada");
+        Verify.equals("Main browser", home.signedInAs::text, "Signed in as ada");
     }
 
     @Test
@@ -58,7 +59,7 @@ public class ProductionFeaturesTest extends BaseTest {
         LocalHomePage page = new LocalHomePage();
         Network.stubJson("/api/items", 200, "[]");
         page.go("/items.html");
-        Assert.assertTrue(page.noItems.isDisplayed(), "'No items' with the stubbed empty list");
+        Assert.assertTrue(page.noItems.isVisible(), "'No items' with the stubbed empty list");
 
         Network.clear();
         page.go("/items.html");
@@ -94,15 +95,15 @@ public class ProductionFeaturesTest extends BaseTest {
     public void shadowDom() {
         LocalHomePage page = new LocalHomePage().go("/shadow.html");
         page.shadowSignOut.click();
-        Verify.equals("Result", page.shadowResult::getText, "signed out from the shadow DOM");
+        Verify.equals("Result", page.shadowResult::text, "signed out from the shadow DOM");
     }
 
     @Test
     @Description("Page sources attached to reports never contain passwords")
     public void pageSourcesAreMasked() {
         driver().get(com.accelerator.config.ConfigManager.baseUrl() + "/login.html");
-        SmartElement password = SmartElement.of("Password", By.id("password"));
-        password.typeSecret("Typed-In-Pw-9");
+        PageElement password = SmartElement.of("Password", By.id("password"));
+        password.fillSecret("Typed-In-Pw-9");
         // Frameworks such as React mirror the typed value into the attribute
         ((JavascriptExecutor) driver()).executeScript(
                 "document.getElementById('password').setAttribute('value', arguments[0]);"

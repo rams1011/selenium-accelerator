@@ -6,6 +6,74 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Added (StandardElement: a second engine)
+- **`PageElement`** is the element API; steps, components, `ObjectRepository`, `BasePage.element(...)` and generated
+  page objects use it (fields are typed `PageElement`; `ObjectRepository.smartElement`/`toSmartElement` are now
+  `pageElement`/`toElement`). `SmartElement` implements it unchanged.
+- **`StandardElement`** acts first and retries what WebDriver refuses (covered, not interactable, replaced,
+  read-only); before a click or typing it asks only `isEnabled()`. Same finding, deadlines, assertions, messages and
+  reporting; no movement, `aria-disabled` or editable checks; `isVisible()` is `isDisplayed()`; no fingerprints
+  unless `healing.fingerprint.standard=true`.
+- **Choosing the engine**: `element.engine=smart|standard`, `engine:` at the top of a page file or on one element
+  (model, reader and schema), `StandardElement.of(...)`, `element.standard()` / `.smart()`. Steps on the non-default
+  engine are marked `[standard]` / `[smart]`.
+- **Settings**: `element.strict` (default true; false uses the first match), `actionability.stable` (default true;
+  `stable: true` on an element keeps the check when it is off), `element.timing` (per-call find/check/act times and a
+  run summary, `ElementTiming`).
+- A click refused as covered now names what covers it from WebDriver's message, in both engines; a refused typing
+  reads `read-only or disabled (...)`, a refused hidden element `not interactable (hidden or no size)`.
+
+### Changed (SmartElement acts like Playwright; no backward compatibility)
+- **Actions wait for their element, not the page.** Before an action, `SmartElement` waits until its element can take
+  it: attached, visible, not moving (its box the same in two animation frames), in view, not covered at its centre
+  (`elementFromPoint`), enabled, and editable for typing (`accelerator/actionability.js`). The global wait for
+  requests before every action is gone (`wait.app.idle`, `wait.app.idle.timeout`, `Waits.appIdle` removed): wait for
+  a request with `waitFor: api ...` or `Waits.response("/api/x", save::click)`, and for data with an assertion.
+  `pageReady` after navigation is unchanged.
+- **Found again on every try, one deadline per call.** Nothing found is kept, so no stale elements. The locators are
+  tried in one look and the first that finds anything decides, even a hidden element: a fallback never stands in for
+  it. Actions use `timeout.action` (new, default 15), waits and assertions `timeout.explicit`, for all locators
+  together (before: the primary waited the full timeout and each fallback 2 s more).
+- **Strict.** A locator that matches two elements fails at once with `AmbiguousElementException`; say which match is
+  meant with `nth:` in the page file or `nth(i)` / `first()`.
+- **No silent JavaScript.** A click is a real click; the JavaScript fallback is gone (and `components/Clicks` with
+  it: components click through `Actionability.click`). `force()` skips the checks, acts with JavaScript, and is
+  marked `[forced]` in the report. `stable: false` in the page file (or `unstable()`) is for elements that never stop
+  moving.
+- **Errors say why**: `'Save button' can't be clicked: covered by <div#backdrop.overlay> (after 15 s)`,
+  `... read-only`, `... disabled`, `... moving`, `'Edit button': 2 elements match ...`.
+- **Healing**: fingerprint healing starts once no locator has found anything for `healing.after.ms` (2000) and is
+  used for that call only (no sticky healed locator). **`healing.fail`** (default: on when the `CI` environment variable
+  is set) fails a test or scenario that needed a fallback or a fingerprint, naming what to fix.
+- **API renamed**: `type`/`clearAndType`/`setValue` → `fill` (date-like inputs are set directly), `typeSecret` →
+  `fillSecret`, `selectByText` → `select` (native and custom dropdowns), `selectByValue` → `selectValue`, `pressKey`
+  → `press`, `uploadFile(String)` → `upload(Path)`, `getText`/`getValue`/`getAttribute` → `text`/`value`/`attribute`,
+  `isSelected` → `isChecked`, `isDisplayed()`/`isDisplayedNow()` → `isVisible()` (now),
+  `isDisplayed(s)` → `becomesVisible(s)`, `waitUntilInvisible` → `waitUntilHidden(s)` (every locator counts),
+  `visibleNowBy` → `shownBy`, `clickAndWait(c)` → `click().thenWait(c)`; `by()` is gone. New: assertions that retry
+  (`shouldBeVisible`, `shouldBeHidden`, `shouldHaveText`, `shouldContainText`, `shouldHaveValue`,
+  `shouldHaveSelected`, `shouldHaveCount`, `shouldBeEnabled`, `shouldBeChecked` ...), `count()`, `clear()`.
+  Builder methods (`kind`, `inFrame`, `waitAfter`, `definedIn`, `nth`, `force`) return a new element.
+- **Generated page objects**: `fillX(...)` instead of `enterX(...)`, `isXVisible()` instead of `isXDisplayed()`,
+  `isLoaded()` uses `isVisible()`. The "should (not) be visible", text, value, count and selected steps use the
+  retrying assertions.
+- Design: `docs/design/smart-element.md`.
+
+### Added (pick elements in a watch)
+- **Pick mode in `--watch`**: a **Pick** button next to Capture (or Alt+Shift+P, or `p` + Enter in the console). Hover
+  shows the name each element will get (and "weak locator" when only its place finds it); click the elements you want
+  (Shift+click: everything inside a container; arrow Up/Down: its parent or back), rename them in the list if you like,
+  and press Enter: only those are added, merged like a capture with fingerprints. A picked element is kept even where
+  a scan leaves it out: inside a table, a repeated card, or plain text (added as a `message`, found by the part of its
+  text that stays, e.g. `Total message`). The page gets no clicks while you pick; Esc cancels.
+  Custom dropdowns (no `<select>`: role `combobox`/`listbox`, `aria-haspopup=listbox`, or a class word `select`,
+  `dropdown`, `combobox`, `multiselect`, as OrangeHRM's `oxd-select-text`) are picked as dropdowns: a click on the text
+  or arrow inside picks the dropdown's box, named after its group's label (`User Role dropdown`) and found from it
+  when nothing else finds only it. A name you type that ends with a kind (`Account status dropdown`) is kept as typed
+  and gives the element that kind.
+- **`--watch-first-scan none`**: a page isn't scanned when it first opens; only what you pick or capture goes into its
+  file (created then). The default, `all`, is unchanged.
+
 ### Added (pages that poll)
 - **`wait.angular`** (default `true`): `false` skips Angular's stability check in the wait before each action and in
   `pageReady`, for apps that poll with a timer in Angular's zone and so are never stable. Requests are still waited for.

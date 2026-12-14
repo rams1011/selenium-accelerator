@@ -34,6 +34,7 @@ public class RunListener implements ITestListener, IInvokedMethodListener, IExec
     @Override
     public void onTestStart(ITestResult result) {
         TestLog.start(Quarantine.name(result));
+        com.accelerator.healing.HealingReport.startTest();
         ATTEMPT.set(RunSummary.get().retriesOf(key(result)) + 1);
     }
 
@@ -48,6 +49,12 @@ public class RunListener implements ITestListener, IInvokedMethodListener, IExec
         if (browserErrors != null && result.getStatus() == ITestResult.SUCCESS) {
             result.setStatus(ITestResult.FAILURE);
             result.setThrowable(new AssertionError(browserErrors));
+        }
+        // An element found only by a fallback or its fingerprint fails the test with healing.fail (default on CI).
+        String healed = com.accelerator.healing.HealingReport.failureForTest();
+        if (healed != null && result.getStatus() == ITestResult.SUCCESS) {
+            result.setStatus(ITestResult.FAILURE);
+            result.setThrowable(new AssertionError(healed));
         }
         if (result.getStatus() != ITestResult.FAILURE) {
             return;
@@ -104,6 +111,7 @@ public class RunListener implements ITestListener, IInvokedMethodListener, IExec
     public void onExecutionFinish() {
         com.accelerator.healing.Fingerprints.save();
         com.accelerator.healing.HealingReport.write();
+        com.accelerator.core.ElementTiming.report();
         Notifier.finish(RunSummary.get());
     }
 

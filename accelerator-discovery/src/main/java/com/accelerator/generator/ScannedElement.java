@@ -21,6 +21,8 @@ final class ScannedElement {
     final Map<String, Object> rules = new java.util.LinkedHashMap<>();
     /** The page file's name of the iframe the element is in ({@code frames:}), null on the page itself. */
     String frame;
+    /** In --watch pick mode: the number of the pick it came from (watch.js's data-acc-pick); null otherwise. */
+    String pick;
 
     ScannedElement(String name, String kind, List<String> locators, String quality) {
         this(name, kind, locators, quality, Map.of());

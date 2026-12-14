@@ -75,11 +75,14 @@ public final class Waits {
     }
 
     /**
-     * Before every element action: waits while requests are in flight or Angular is busy, so a click doesn't land
-     * on a page that is about to re-render. Never fails: after {@code wait.app.idle.timeout} seconds (default 10) the
-     * action goes ahead. Off with {@code wait.app.idle=false}.
+     * Runs {@code action}, then waits until a request it started, whose url contains {@code urlPart}, has finished
+     * (timeout.explicit): {@code Waits.response("/api/claims", save::click)}. The code form of
+     * {@code waitFor: api /api/claims} in a page file. A method can be given first: {@code "POST /api/claims"}.
      */
-    public static void appIdle() {
-        PageReadiness.appIdle(DriverManager.getDriver());
+    public static void response(String urlPart, Runnable action) {
+        ActionWait wait = new ActionWait(com.accelerator.model.WaitFor.parse("api " + urlPart), () -> null);
+        long since = wait.before();
+        action.run();
+        wait.after(since, "request " + urlPart);
     }
 }

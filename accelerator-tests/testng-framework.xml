@@ -35,6 +35,23 @@
         </classes>
     </test>
 
+    <!-- On its own: sets summary.dir, which the crawl tests read. -->
+    <test name="Actionability" parallel="none">
+        <classes>
+            <class name="com.example.local.ActionabilityTest"/>
+        </classes>
+    </test>
+    <test name="StandardElement" parallel="none">
+        <classes>
+            <class name="com.example.local.StandardElementTest"/>
+        </classes>
+    </test>
+    <test name="Pick" parallel="none">
+        <classes>
+            <class name="com.example.local.PickTest"/>
+        </classes>
+    </test>
+
     <test name="Browser" parallel="methods" thread-count="3">
         <classes>
             <class name="com.example.local.ProductionFeaturesTest"/>

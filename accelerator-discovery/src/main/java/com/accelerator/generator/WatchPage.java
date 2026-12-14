@@ -42,6 +42,12 @@ final class WatchPage {
             if ("capture".equals(m)) {
                 captures.incrementAndGet();
                 wake.release();
+            } else if (m instanceof String text && text.startsWith("pick:")) {
+                Pick p = Pick.parse(text.substring("pick:".length()));
+                if (p != null) {
+                    picks.add(p);
+                    wake.release();
+                }
             } else if (m instanceof String text && text.startsWith("click:")) {
                 Click c = Click.parse(text.substring("click:".length()));
                 if (c != null) {
@@ -90,6 +96,74 @@ final class WatchPage {
         }
     }
 
+    /** Elements the person picked (the Pick button): the page they were on and each pick's number and name. */
+    record Pick(String url, List<Capture.PickItem> items) {
+
+        private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
+        /** The pick from watch.js's JSON ({url, items: [{n, all, label}]}), or null if it can't be read or is empty. */
+        static Pick parse(String json) {
+            try {
+                com.fasterxml.jackson.databind.JsonNode n = JSON.readTree(json);
+                List<Capture.PickItem> items = new ArrayList<>();
+                n.path("items").forEach(i -> {
+                    String number = i.path("n").asText("");
+                    if (!number.isEmpty()) {
+                        items.add(new Capture.PickItem(number, i.path("all").asBoolean(false), i.path("label").asText("")));
+                    }
+                });
+                return items.isEmpty() ? null : new Pick(Urls.clean(n.path("url").asText("")), List.copyOf(items));
+            } catch (IOException | RuntimeException e) {
+                return null;
+            }
+        }
+    }
+
+    /** Picks that came over the BiDi channel, until {@link #takePicks()} takes them. */
+    private final java.util.concurrent.ConcurrentLinkedQueue<Pick> picks = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /** The picks sent since the last call: from the BiDi channel, else from the page's queue. */
+    List<Pick> takePicks() {
+        List<Pick> out = new ArrayList<>();
+        for (Pick p; (p = picks.poll()) != null; ) {
+            out.add(p);
+        }
+        try {
+            Object r = js("return window.__accWatchTakePicks ? window.__accWatchTakePicks() : [];");
+            if (r instanceof List<?> queued) {
+                for (Object json : queued) {
+                    Pick p = Pick.parse(String.valueOf(json));
+                    if (p != null) {
+                        out.add(p);
+                    }
+                }
+            }
+        } catch (WebDriverException e) {
+            // loading, or an alert is open: anything queued was on a page that has gone
+        }
+        return out;
+    }
+
+    /** Takes the pick marks (data-acc-pick, data-acc-pick-all, data-acc-pick-name) off the page. */
+    void clearPickMarks() {
+        try {
+            js("document.querySelectorAll('[data-acc-pick], [data-acc-pick-all], [data-acc-pick-name]').forEach(e => {"
+                    + " e.removeAttribute('data-acc-pick'); e.removeAttribute('data-acc-pick-all');"
+                    + " e.removeAttribute('data-acc-pick-name'); });");
+        } catch (WebDriverException ignored) {
+            // the page has gone: so have the marks
+        }
+    }
+
+    /** Starts pick mode in the page, as the Pick button does (the console's p). */
+    void startPicking() {
+        try {
+            js("if (!window.__accWatchPick) { " + script + " } window.__accWatchPick();");
+        } catch (WebDriverException e) {
+            System.out.println("  pick: the page isn't ready (" + Cli.brief(e) + "); try again when it has loaded");
+        }
+    }
+
     /** The last click the BiDi channel brought, until {@link #takeClick()} takes it. */
     private final java.util.concurrent.atomic.AtomicReference<Click> lastClick = new java.util.concurrent.atomic.AtomicReference<>();
 
@@ -115,7 +189,7 @@ final class WatchPage {
         return viaChannel != null ? viaChannel : stored;   // the same click both ways: the channel's came first
     }
 
-    /** Waits up to {@code ms} between steps; a capture request ends the wait at once. */
+    /** Waits up to {@code ms} between steps; a capture or pick request ends the wait at once. */
     void pause(long ms) throws InterruptedException {
         if (wake.tryAcquire(ms, java.util.concurrent.TimeUnit.MILLISECONDS)) {
             wake.drainPermits();

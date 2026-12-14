@@ -16,14 +16,19 @@ import java.util.Optional;
  */
 public class WebTable {
 
-    private final By tableLocator;
+    private final java.util.function.Supplier<WebElement> table;
 
     public WebTable(By tableLocator) {
-        this.tableLocator = tableLocator;
+        this.table = () -> Waits.visible(tableLocator);
+    }
+
+    /** The table a page file names (its frame, fallbacks and healing included). */
+    public WebTable(com.accelerator.core.PageElement table) {
+        this.table = () -> table.waitUntilVisible().element();
     }
 
     private WebElement table() {
-        return Waits.visible(tableLocator);
+        return table.get();
     }
 
     public List<String> headers() {
@@ -77,7 +82,8 @@ public class WebTable {
         for (WebElement row : bodyRows()) {
             List<WebElement> cells = row.findElements(By.tagName("td"));
             if (cells.size() > col && matchValue.equals(cells.get(col).getText().trim())) {
-                row.findElement(inner).click();
+                com.accelerator.core.Actionability.click(row.findElement(inner), inner + " in the row with " + matchHeader
+                        + " '" + matchValue + "'");
                 return;
             }
         }

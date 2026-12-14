@@ -27,6 +27,7 @@ final class WatchConsole {
         System.out.println();
         System.out.println(">>> Watching. Use the application in the browser: each page you open is added to " + o.outDir);
         System.out.println(">>> A dialog, tab or panel: click Capture (bottom right), press Alt+Shift+C, or type c and Enter here.");
+        System.out.println(">>> Only some elements: click Pick, press Alt+Shift+P, or type p and Enter here; then click them and press Enter.");
         System.out.println(">>> Finish: type q and Enter here, or close the browser.");
         Thread input = new Thread(() -> {
             try {
@@ -39,8 +40,10 @@ final class WatchConsole {
                     }
                     if (c.equals("c") || c.equals("capture")) {
                         w.capture();
+                    } else if (c.equals("p") || c.equals("pick")) {
+                        w.pick();
                     } else {
-                        System.out.println("  c + Enter: capture what is on screen; q + Enter: finish");
+                        System.out.println("  c + Enter: capture what is on screen; p + Enter: pick elements; q + Enter: finish");
                     }
                 }
             } catch (IOException ignored) {

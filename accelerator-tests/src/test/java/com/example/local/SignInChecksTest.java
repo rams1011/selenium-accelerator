@@ -7,6 +7,7 @@ import com.accelerator.auth.SignInStrategy;
 import com.accelerator.base.BaseTest;
 import com.accelerator.base.SignedInTest;
 import com.accelerator.config.ConfigManager;
+import com.accelerator.core.PageElement;
 import com.accelerator.core.SmartElement;
 import com.accelerator.core.Waits;
 import com.accelerator.driver.DriverManager;
@@ -58,15 +59,15 @@ public class SignInChecksTest extends BaseTest {
     }
 
     @Test
-    @Description("isDisplayedNow tries every locator without waiting, and names the one that matched")
-    public void isDisplayedNowTriesEveryLocatorWithoutWaiting() {
+    @Description("isVisible and shownBy answer without waiting; shownBy names the locator that matched")
+    public void visibilityIsAnsweredWithoutWaiting() {
         openSignInPage();
-        SmartElement fallbackMatches = SmartElement.of("Decoy", By.id("not-here"), By.id("sign-in"));
-        Assert.assertTrue(fallbackMatches.isDisplayedNow(), "the second locator finds the Sign in button");
-        Assert.assertEquals(fallbackMatches.visibleNowBy(), Optional.of(By.id("sign-in")));
+        PageElement fallbackMatches = SmartElement.of("Decoy", By.id("not-here"), By.id("sign-in"));
+        Assert.assertTrue(fallbackMatches.isVisible(), "the second locator finds the Sign in button");
+        Assert.assertEquals(fallbackMatches.shownBy(), By.id("sign-in").toString());
 
         long start = System.currentTimeMillis();
-        Assert.assertFalse(SmartElement.of("Absent", By.id("not-here"), By.id("nor-here")).isDisplayedNow());
+        Assert.assertFalse(SmartElement.of("Absent", By.id("not-here"), By.id("nor-here")).isVisible());
         Assert.assertTrue(System.currentTimeMillis() - start < 2000, "no waiting for an absent element");
     }
 
@@ -111,7 +112,7 @@ public class SignInChecksTest extends BaseTest {
         set("auth.default.user", "local");
         new SignedInTest() { }.signIn();
         LocalHomePage home = new LocalHomePage();
-        Assert.assertEquals(home.signedInAs.getText(), "Signed in as ada");
+        Assert.assertEquals(home.signedInAs.text(), "Signed in as ada");
 
         driver().manage().deleteAllCookies();
         new SignedInTest() {
@@ -120,7 +121,7 @@ public class SignInChecksTest extends BaseTest {
                 return "local";
             }
         }.signIn();
-        Assert.assertEquals(home.go("/home.html").signedInAs.getText(), "Signed in as ada");
+        Assert.assertEquals(home.go("/home.html").signedInAs.text(), "Signed in as ada");
     }
 
     @Test
@@ -150,7 +151,7 @@ public class SignInChecksTest extends BaseTest {
 
         DriverManager.switchTo("second");
         Auth.signInAs("local");
-        Assert.assertEquals(new LocalHomePage().go("/home.html").signedInAs.getText(), "Signed in as ada");
+        Assert.assertEquals(new LocalHomePage().go("/home.html").signedInAs.text(), "Signed in as ada");
         Assert.assertEquals(LocalSite.SIGN_INS.get(), afterFirst + 1, "the second browser signed in through the form");
     }
 
@@ -182,7 +183,7 @@ public class SignInChecksTest extends BaseTest {
 
         Auth.signInAs("local");   // restores the stored session, isn't sure of it, clears it, signs in
         Assert.assertEquals(Unsure.leftOver, "0 cookie(s), 0 storage item(s)");
-        Assert.assertEquals(new LocalHomePage().go("/home.html").signedInAs.getText(), "Signed in as ada");
+        Assert.assertEquals(new LocalHomePage().go("/home.html").signedInAs.text(), "Signed in as ada");
     }
 
     @Test

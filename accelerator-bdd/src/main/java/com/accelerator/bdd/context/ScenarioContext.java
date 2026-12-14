@@ -3,7 +3,7 @@ package com.accelerator.bdd.context;
 import com.accelerator.locator.LocatorParser;
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.model.PageModel;
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 
 import java.util.HashMap;
 import java.util.List;
@@ -12,14 +12,14 @@ import java.util.TreeSet;
 
 /**
  * Per-scenario (per-thread) state: the page the scenario is currently on, stored variables,
- * and the SmartElements already built (so self-healing state is kept within a scenario).
+ * and the PageElements already built (so self-healing state is kept within a scenario).
  */
 public final class ScenarioContext {
 
     private static final ThreadLocal<ScenarioContext> CURRENT = ThreadLocal.withInitial(ScenarioContext::new);
 
     private PageModel page;
-    private final Map<String, SmartElement> elements = new HashMap<>();
+    private final Map<String, PageElement> elements = new HashMap<>();
 
     private ScenarioContext() {
     }
@@ -64,14 +64,14 @@ public final class ScenarioContext {
      * current page -> pages/common.yaml -> inline locator ("css=...", "xpath=...", "id=..." etc.).
      * "Page name > Element" addresses an element on another page explicitly.
      */
-    public SmartElement element(String reference) {
+    public PageElement element(String reference) {
         String ref = reference.trim();
         Definition def = definition(ref);
         // Locators may contain ${placeholders} (e.g. "the inbox row for ${requestNo}"); they are resolved now,
         // and the resolved text is part of the cache key so a changed variable gives a fresh element.
         List<String> resolved = def.locators().stream().map(ValueResolver::resolve).toList();
         String key = (page == null ? "" : page.name()) + "|" + ref + "|" + String.join("\u0001", resolved);
-        return elements.computeIfAbsent(key, k -> ObjectRepository.smartElement(def.entry(), resolved));
+        return elements.computeIfAbsent(key, k -> ObjectRepository.pageElement(def.entry(), resolved));
     }
 
     /** An element from a page file, or an inline locator (an entry without a page file or element). */

@@ -43,7 +43,7 @@ public final class FormRules {
      * @param lookup  builds the element for a name (as steps and page objects do)
      * @return one line per rule the form didn't enforce, and per valid value it rejected; empty if all is well
      */
-    public static List<String> check(PageModel page, String only, Function<String, SmartElement> lookup) {
+    public static List<String> check(PageModel page, String only, Function<String, PageElement> lookup) {
         FormData.Result data = FormData.rows(page);
         List<FormData.Field> fields = data.fields().stream()
                 .filter(f -> only == null || f.element().equalsIgnoreCase(only)).toList();
@@ -62,12 +62,12 @@ public final class FormRules {
             }
             String bad = row.values().get(f.column());
             Allure.step("'" + f.element() + "' should reject " + show(bad) + " (" + row.rule() + ")", () -> {
-                SmartElement el = lookup.apply(f.element());
+                PageElement el = lookup.apply(f.element());
                 if (!put(el, f, bad)) {
                     return;   // e.g. a radio can't be unchosen, a dropdown without an empty option can't be emptied
                 }
                 boolean cut = f.rules().maxLength() != null && row.rule().endsWith("maxLength " + f.rules().maxLength())
-                        && Optional.ofNullable(el.getValue()).orElse("").length() <= f.rules().maxLength();
+                        && Optional.ofNullable(el.value()).orElse("").length() <= f.rules().maxLength();
                 if (!cut && !invalid(el)) {
                     problems.add("'" + f.element() + "' accepts " + show(bad) + " (" + row.rule() + ")");
                 }
@@ -84,7 +84,7 @@ public final class FormRules {
     }
 
     /** As {@link #check}, failing with every problem found. */
-    public static void assertEnforced(PageModel page, String only, Function<String, SmartElement> lookup) {
+    public static void assertEnforced(PageModel page, String only, Function<String, PageElement> lookup) {
         List<String> problems = check(page, only, lookup);
         if (!problems.isEmpty()) {
             throw new AssertionError((only == null ? page.name() : "'" + only + "'") + " does not enforce its rules:\n  "
@@ -96,14 +96,14 @@ public final class FormRules {
      * Sets a value. Empty clears a field, or picks a select's empty option ("Choose ..."). Returns false if the value
      * can't be put (a radio can't be unchosen; a dropdown without an empty option can't be emptied).
      */
-    private static boolean put(SmartElement el, FormData.Field f, String value) {
+    private static boolean put(PageElement el, FormData.Field f, String value) {
         if (value != null && !value.isEmpty()) {
             FormFiller.set(el, value);   // a text field is typed into, so minlength and maxlength apply as for a person
             return true;
         }
         return switch (f.kind()) {
             case FIELD -> {
-                el.clearAndType("");
+                el.clear();
                 yield true;
             }
             case DROPDOWN -> Boolean.TRUE.equals(((JavascriptExecutor) DriverManager.getDriver()).executeScript(EMPTY_OPTION,
@@ -124,7 +124,7 @@ public final class FormRules {
             return true;
             """;
 
-    private static boolean invalid(SmartElement el) {
+    private static boolean invalid(PageElement el) {
         WebElement raw = el.element();
         return Boolean.TRUE.equals(((JavascriptExecutor) DriverManager.getDriver()).executeScript(INVALID, raw));
     }

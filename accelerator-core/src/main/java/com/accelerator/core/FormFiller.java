@@ -51,7 +51,6 @@ public final class FormFiller {
     /** Kinds that can't take a value; never filled even if a column has the same name. */
     private static final Pattern NOT_FILLABLE = Pattern.compile(
             "\\s+(button|link|tab|table|heading|message|step)$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern DIRECT_VALUE_TYPES = Pattern.compile("date|time|datetime-local|month|week|color|range");
     private static final Pattern TRUE = Pattern.compile("true|yes|y|1|on|checked", Pattern.CASE_INSENSITIVE);
     private static final Pattern FALSE = Pattern.compile("false|no|n|0|off|unchecked", Pattern.CASE_INSENSITIVE);
 
@@ -76,7 +75,7 @@ public final class FormFiller {
      * @param lookup       builds the element for a name, e.g. {@code name -> element(name)} in a page object
      * @throws IllegalArgumentException if no column matches any element (usually the wrong page)
      */
-    public static Result fill(Object data, Collection<String> elementNames, Function<String, SmartElement> lookup) {
+    public static Result fill(Object data, Collection<String> elementNames, Function<String, PageElement> lookup) {
         return fill(data, elementNames, Map.of(), lookup);
     }
 
@@ -85,7 +84,7 @@ public final class FormFiller {
      * column (an element's {@code data:} in the page file): column -> element name. These matches come first.
      */
     public static Result fill(Object data, Collection<String> elementNames, Map<String, String> columns,
-                              Function<String, SmartElement> lookup) {
+                              Function<String, PageElement> lookup) {
         Map<String, String> index = new LinkedHashMap<>();
         columns.forEach((column, element) -> index.putIfAbsent(normalize(column), element));
         index(elementNames).forEach(index::putIfAbsent);
@@ -126,7 +125,7 @@ public final class FormFiller {
      *
      * @throws IllegalArgumentException for a kind that takes no value (a button, a link ...)
      */
-    public static void set(SmartElement field, String value) {
+    public static void set(PageElement field, String value) {
         Kind kind = field.kind();
         if (kind != null && !kind.takesValue() && kind != Kind.OTHER) {
             throw new IllegalArgumentException("'" + field.name() + "' is a " + kind.label() + " and takes no value"
@@ -134,11 +133,11 @@ public final class FormFiller {
                     ? ": use 'I click \"" + field.name() + "\"'" : ""));
         }
         if (kind == Kind.DROPDOWN && !field.element().getTagName().equalsIgnoreCase("select")) {
-            pickFromList(field, value);
+            field.select(value);
             return;
         }
         if (kind == Kind.FILE) {
-            field.uploadFile(Paths.get(value).toAbsolutePath().toString());
+            field.upload(Paths.get(value));
             return;
         }
         if (kind == Kind.CHECKBOX || kind == Kind.RADIO) {
@@ -155,17 +154,15 @@ public final class FormFiller {
         } else if (type.equals("radio")) {
             setTicked(field, Kind.RADIO, value);
         } else if (type.equals("file")) {
-            field.uploadFile(Paths.get(value).toAbsolutePath().toString());
-        } else if (DIRECT_VALUE_TYPES.matcher(type).matches()) {
-            field.setValue(value);
+            field.upload(Paths.get(value));
         } else {
-            field.type(value);
+            field.fill(value);   // date-like inputs get the value set directly
         }
     }
 
     // ------------------------------------------------------------------ values
 
-    private static void setTicked(SmartElement field, Kind kind, String value) {
+    private static void setTicked(PageElement field, Kind kind, String value) {
         if (bool(field, value)) {
             field.check();
         } else if (kind == Kind.CHECKBOX) {
@@ -174,23 +171,10 @@ public final class FormFiller {
     }
 
     /**
-     * A dropdown that isn't a {@code <select>}: clicks it, then the option with that text in the list it opens
-     * (role=option, a list item or anything else showing exactly the text).
-     */
-    private static void pickFromList(SmartElement field, String wanted) {
-        String w = wanted.trim();
-        String literal = w.contains("'") ? "concat('" + w.replace("'", "', \"'\", '") + "')" : "'" + w + "'";
-        field.click();
-        field.alongside("option '" + w + "' of " + field.name(), By.xpath(
-                "(//*[@role='option' or self::li][normalize-space()=" + literal + "]"
-                        + " | //*[not(*)][normalize-space()=" + literal + "])[1]")).click();
-    }
-
-    /**
      * Picks an option by its text, its value, its text in any case, then text containing the value; waits for
      * options that arrive from an API.
      */
-    private static void select(SmartElement field, String wanted) {
+    private static void select(PageElement field, String wanted) {
         String w = wanted.trim();
         String[] pick = new String[1];
         Verify.eventually("'" + field.name() + "' should have an option '" + w + "'", () -> {
@@ -212,10 +196,10 @@ public final class FormFiller {
             }
             return null;
         }, found -> (pick[0] = found) != null);
-        field.selectByText(pick[0]);
+        field.select(pick[0].trim());
     }
 
-    private static boolean bool(SmartElement field, String value) {
+    private static boolean bool(PageElement field, String value) {
         if (TRUE.matcher(value.trim()).matches()) {
             return true;
         }

@@ -2,6 +2,7 @@ package com.example.tests;
 
 import com.accelerator.base.BaseTest;
 import com.accelerator.config.ConfigManager;
+import com.accelerator.core.PageElement;
 import com.accelerator.core.SmartElement;
 import com.example.pages.DropdownPage;
 import com.example.pages.TablesPage;
@@ -41,13 +42,14 @@ public class ComponentsTest extends BaseTest {
     @Description("Self-healing: primary locator is broken on purpose, fallback is used and reported")
     public void selfHealingFallbackLocator() {
         driver().get(ConfigManager.baseUrl() + "/login");
-        SmartElement user = SmartElement.of("Username (broken primary)",
+        PageElement user = SmartElement.of("Username (broken primary)",
                 By.id("user-name-renamed"),        // simulates a locator broken by a UI change
                 By.cssSelector("input[name='username']"));
 
-        user.type("healed");
+        user.fill("healed");
 
-        Assert.assertEquals(user.getValue(), "healed");
-        Assert.assertEquals(user.by(), By.cssSelector("input[name='username']"));
+        Assert.assertEquals(user.value(), "healed");
+        Assert.assertTrue(com.accelerator.healing.HealingReport.events().stream().anyMatch(e ->
+                e.element().equals("Username (broken primary)") && "fallback".equals(e.method())), "the fallback is reported");
     }
 }

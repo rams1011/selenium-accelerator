@@ -10,7 +10,7 @@ import com.accelerator.components.Modal;
 import com.accelerator.components.RichTextEditor;
 import com.accelerator.components.Toast;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 import com.accelerator.core.Verify;
 import com.accelerator.core.Waits;
 import io.qameta.allure.Feature;
@@ -34,27 +34,27 @@ public class ComponentLibraryTest extends BaseTest {
         Waits.pageReady();
     }
 
-    private static SmartElement el(String name) {
+    private static PageElement el(String name) {
         return ObjectRepository.element("Local Widgets", name, Map.of());
     }
 
     @Test
     public void datePickers() {
         new DatePicker(el("Travel date")).set(LocalDate.of(2027, 3, 14));
-        Assert.assertEquals(el("Travel date").getValue(), "14/03/2027");
+        Assert.assertEquals(el("Travel date").value(), "14/03/2027");
 
         DatePicker checkIn = new DatePicker(el("Check-in")).pick(LocalDate.of(2027, 3, 14));
-        Assert.assertEquals(el("Check-in").getValue(), "14/03/2027");
+        Assert.assertEquals(el("Check-in").value(), "14/03/2027");
         Assert.assertEquals(checkIn.get(), LocalDate.of(2027, 3, 14));
         new DatePicker(el("Check-in")).pick(LocalDate.of(2026, 11, 30));   // backwards, and not the "outside" 30
-        Assert.assertEquals(el("Check-in").getValue(), "30/11/2026");
+        Assert.assertEquals(el("Check-in").value(), "30/11/2026");
     }
 
     @Test
     public void autocomplete() {
         Autocomplete city = new Autocomplete(el("City"));
         Assert.assertEquals(city.choose("Pu", "Pune"), "Pune", "the exact match wins over Puducherry");
-        Assert.assertEquals(el("City").getValue(), "Pune");
+        Assert.assertEquals(el("City").value(), "Pune");
         Assert.assertEquals(city.choose("pud", "pudu"), "Puducherry", "contains, any case");
     }
 
@@ -79,7 +79,7 @@ public class ComponentLibraryTest extends BaseTest {
         Assert.assertEquals(orders.rowCount(), 1000);
         Assert.assertEquals(orders.cell("Order", "TR-1903", "Status"), "Approved", "row 903 is far below the first screen");
         orders.clickInRow("Order", "TR-1777", By.cssSelector("button.edit"));
-        Verify.equals("Log", el("Log")::getText, "edit TR-1777");
+        Verify.equals("Log", el("Log")::text, "edit TR-1777");
         Assert.assertTrue(orders.findRow("Order", "TR-9999").isEmpty());
     }
 
@@ -100,7 +100,7 @@ public class ComponentLibraryTest extends BaseTest {
         Path b = Files.createTempFile("notes", ".txt");
         Files.writeString(b, "some notes");
         new FileDropZone(el("Drop zone")).drop(a, b);
-        Verify.contains("Dropped", el("Dropped files")::getText, a.getFileName() + " (6 bytes)");
-        Verify.contains("Dropped", el("Dropped files")::getText, b.getFileName() + " (10 bytes)");
+        Verify.contains("Dropped", el("Dropped files")::text, a.getFileName() + " (6 bytes)");
+        Verify.contains("Dropped", el("Dropped files")::text, b.getFileName() + " (10 bytes)");
     }
 }

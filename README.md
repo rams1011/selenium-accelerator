@@ -17,7 +17,7 @@ accelerator-model/        page file format (version 2), JSON Schema, locator gra
 accelerator-core/         the Selenium runtime
   config/ConfigManager              layered config: default -> {env} -> -Dkey=value
   driver/DriverFactory, DriverManager   local/Grid browsers, ThreadLocal for parallel runs
-  core/SmartElement                 locator wrapper: auto-wait, retry, fallback locators (self-healing), Allure steps
+  core/PageElement                  the element API; SmartElement (checks first) and StandardElement (acts first)
   core/Waits, Verify                explicit waits; assertions that retry until timeout
   base/BasePage, BaseTest           page/test parents (navigation, frames, windows, alerts, browser lifecycle)
   repository/ObjectRepository       page files on the classpath -> elements (extends, common.yaml)
@@ -306,18 +306,23 @@ public class LoginPage extends BasePage {
     @Override protected String path() { return "/login"; }
 
     public SecureAreaPage loginAs(String user, String pass) {
-        username.type(user);
-        password.typeSecret(pass);   // value hidden in logs/report
-        login.click();               // waits, retries, falls back to JS click if intercepted
+        username.fill(user);
+        password.fillSecret(pass);   // value hidden in logs/report
+        login.click();               // waits until visible, still, uncovered and enabled; a real click
         return new SecureAreaPage();
     }
 }
 ```
 
-Besides `click`, `type`, `selectByText` and the reads, `SmartElement` has:
+`SmartElement` acts the way Playwright does: it finds the element again on every call, waits until it can take the action (visible, not moving, not covered, enabled; editable for typing), never clicks with JavaScript unless you say `force()`, fails when a locator matches two elements (`nth:` says which one is meant), and names the reason when it gives up (`covered by <div.modal-backdrop>`). It waits for its element, not for the page's requests. Besides `click`, `fill`, `select` (native and custom dropdowns) and the reads (`text()`, `value()` ...), it has:
 - `selectContaining("PRJ-ORBIT")`: picks the first option containing the text, and waits for options that load from an API.
-- `setValue("2026-12-01")`: for date, time and range inputs, where typed keys depend on the browser's locale. React, Vue and Angular forms see the change.
+- `fill("2026-12-01")` on date, time and range inputs sets the value directly, since typed keys depend on the browser's locale.
 - `check()` / `uncheck()`: click only if the box isn't already in that state.
+- `isVisible()` (now), `waitUntilVisible(s)` / `waitUntilHidden(s)`, and assertions that retry: `shouldHaveText`, `shouldBeHidden`, `shouldHaveCount` ...
+
+See `docs/design/smart-element.md`.
+
+`SmartElement` is the default of two engines behind the `PageElement` interface. `StandardElement` acts first, the way plain Selenium does, and retries what WebDriver refuses (covered, hidden, replaced, read-only): cheaper, without the movement, `aria-disabled` and editable checks. Switch with `element.engine=standard`, `engine: standard` in a page file or on one element, or `element.standard()`; measure first with `element.timing=true`, and try `actionability.stable=false` before switching. See `docs/design/standard-element.md`.
 
 `BasePage.refreshUntilVisible(element)` reloads until the element appears. Use it for work the server finishes in the background. The Cucumber steps use these same methods. `../traveldesk-ui-tests` has a complete page-object suite (`mvn test -Ptestng`).
 
@@ -327,10 +332,10 @@ Besides `click`, `type`, `selectByText` and the reads, `SmartElement` has:
 public class LoginPage extends BasePage {
     @Override protected String pageFile() { return "Login"; }      // pages/login.yaml; its url becomes path()
 
-    private final SmartElement username = element("Username");
-    private final SmartElement login    = element("Login button");  // primary + fallbacks from the file
+    private final PageElement username = element("Username");
+    private final PageElement login    = element("Login button");  // primary + fallbacks from the file
 
-    SmartElement row(String orderId) {                              // ${orderId} in the locator
+    PageElement row(String orderId) {                               // ${orderId} in the locator
         return element("Order row", "orderId", orderId);
     }
 }
@@ -466,7 +471,7 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 | Tabs | `DriverManager.openTab("/reports")`, `switchToTab("Reports")`. | |
 | Shadow DOM | `shadow=app-shell >> user-menu >> button.sign-out` in page files and steps. | |
 | Self-healing | When every locator fails, the element is found by its recorded fingerprint (text, attributes, label, position); look-alikes are rejected. `target/healing-report.md` lists what healed; `.\generate-page.ps1 heal` updates the page files (`heal --pr`: on a branch, as a pull request). Heals you apply teach it which parts of a fingerprint hold in your app (`healing-history.json` next to the fingerprints: ids that change every release count for less), and `stability` scores the locators that are likely to break next. | `healing.*` |
-| App-aware waits | Waits for requests in flight, jQuery/Angular and a quiet DOM after navigation and before every action. | `wait.dom.quiet.ms`, `wait.app.idle`, `wait.ignore.urls` |
+| App-aware waits | After navigation: waits for requests in flight, jQuery/Angular and a quiet DOM. Actions wait for their element to be actionable, not for requests (`waitFor:` in the page file waits for one). | `wait.dom.quiet.ms`, `wait.ignore.urls`, `timeout.action` |
 | Browser errors | JavaScript errors and failed requests are attached to every test; optionally fail it. | `browser.errors.*` |
 | WebDriver BiDi | On by default for Chrome, Edge and Firefox (local and Grid): the accelerator's scripts are in every page before the page's own (Firefox included), the browser reports exceptions, console errors and failed requests itself (page loads and form posts too, and they survive leaving the site), `waitFor: api` watches the browser's network, and the recorder and watch get events as they happen instead of polling. Safari, or `browser.bidi=false`: the DevTools Protocol and polling. | `browser.bidi`, `cap.webSocketUrl` |
 | Replay | Failed tests get a "Replay" attachment: frames, actions, requests and errors in one page. | `replay` |

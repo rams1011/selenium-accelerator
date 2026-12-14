@@ -113,7 +113,7 @@ public final class Replay {
     /**
      * Before an action of the current browser (screenshot mode only: the state the previous action left). Taken here
      * rather than after an action: right after a click that opened a JavaScript alert, any browser command would
-     * close the alert before the test could handle it. Called by SmartElement.
+     * close the alert before the test could handle it. Called by PageElement.
      */
     public static void beforeAction() {
         if (!DriverManager.hasDriver()) {
@@ -128,7 +128,7 @@ public final class Replay {
 
     /**
      * Records an action of the current browser. Sends no command to the browser (see {@link #beforeAction()}).
-     * Called by SmartElement and BasePage.
+     * Called by PageElement and BasePage.
      */
     public static void action(String description, long start, long end, Throwable error) {
         if (!DriverManager.hasDriver()) {

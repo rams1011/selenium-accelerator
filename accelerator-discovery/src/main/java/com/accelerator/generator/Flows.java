@@ -439,7 +439,7 @@ public final class Flows {
         }
         String where = from == null ? "its page file" : "pages/" + from.fileName() + ".yaml";
         return "        // not in " + where + ": add it (Capture during --watch), then use the page object's method\n"
-                + "        ObjectRepository.toSmartElement(\"" + q(t.inline().get(0)) + "\", List.of(" + locs + ")).click();\n";
+                + "        ObjectRepository.toElement(\"" + q(t.inline().get(0)) + "\", List.of(" + locs + ")).click();\n";
     }
 
     /** The no-argument click methods codegen writes for a page ({@code clickSaveButton}, ...). */

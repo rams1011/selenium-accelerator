@@ -2,7 +2,8 @@ package com.accelerator.repository;
 
 import com.accelerator.config.Resources;
 import com.accelerator.core.ActionWait;
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.ElementEngine;
+import com.accelerator.core.PageElement;
 import com.accelerator.data.ValueResolver;
 import com.accelerator.locator.LocatorParser;
 import com.accelerator.model.ElementModel;
@@ -151,35 +152,44 @@ public final class ObjectRepository {
      *
      * @throws IllegalArgumentException if the page or element isn't defined (the message lists the known names)
      */
-    public static SmartElement element(String pageName, String elementName, Map<String, String> values) {
+    public static PageElement element(String pageName, String elementName, Map<String, String> values) {
         PageModel page = page(pageName);
         Entry entry = find(page, elementName).orElseThrow(() -> unknown(elementName, page));
         List<String> resolved = entry.locators().stream()
                 .map(locator -> fill(locator, values, entry.name()))
                 .toList();
-        return smartElement(entry, resolved);
+        return pageElement(entry, resolved);
     }
 
     /**
-     * The SmartElement for an entry, with {@code resolved} locators (placeholders filled): where it is defined (for
-     * healing), its kind, its iframe ({@code frame:} and the page's {@code frames:}) and its {@code waitFor:}.
+     * The element for an entry, with {@code resolved} locators (placeholders filled): where it is defined (for
+     * healing), its engine (the element's {@code engine:}, else its page file's, else element.engine), its kind, its
+     * iframe ({@code frame:} and the page's {@code frames:}) and its {@code waitFor:}.
      */
-    public static SmartElement smartElement(Entry entry, List<String> resolved) {
-        SmartElement el = toSmartElement(entry.name(), resolved).definedIn(entry.file(), entry.locators());
+    public static PageElement pageElement(Entry entry, List<String> resolved) {
         ElementModel model = entry.element();
+        PageModel defined = entry.file() == null ? null
+                : COMMON.equals(entry.file()) ? common() : page(entry.file());
+        String engine = model != null && model.engine() != null ? model.engine()
+                : defined != null ? defined.engine() : null;
+        PageElement el = toElement(engine, entry.name(), resolved).definedIn(entry.file(), entry.locators());
         if (model == null) {
             return el;
         }
-        el.kind(model.kind());
-        PageModel defined = entry.file() == null ? null
-                : COMMON.equals(entry.file()) ? common() : page(entry.file());
+        el = el.kind(model.kind());
+        if (model.nth() != null) {
+            el = el.nth(model.nth());
+        }
+        if (model.stable() != null) {
+            el = el.stable(model.stable());
+        }
         if (model.frame() != null && defined != null) {
             String frameLocator = defined.frames().get(model.frame());
             if (frameLocator == null) {
                 throw new IllegalArgumentException("pages/" + entry.file() + ".yaml > " + model.name() + ": frame '"
                         + model.frame() + "' is not in the page's frames: " + defined.frames().keySet());
             }
-            el.inFrame(model.frame(), LocatorParser.parse(frameLocator));
+            el = el.inFrame(model.frame(), LocatorParser.parse(frameLocator));
         }
         if (model.waitFor() != null) {
             WaitFor spec;
@@ -189,20 +199,20 @@ public final class ObjectRepository {
                 throw new IllegalArgumentException("pages/" + entry.file() + ".yaml > " + model.name() + ": " + e.getMessage(), e);
             }
             PageModel where = defined;
-            el.waitAfter(new ActionWait(spec, () -> target(where, spec.target())));
+            el = el.waitAfter(new ActionWait(spec, () -> target(where, spec.target())));
         }
         return el;
     }
 
     /** An element of {@code page} (its own, extended or common), or a locator: what ready: and waitFor: name. */
-    private static SmartElement target(PageModel page, String reference) {
+    private static PageElement target(PageModel page, String reference) {
         Optional<Entry> found = find(page, reference);
         if (found.isPresent()) {
             List<String> resolved = found.get().locators().stream().map(ValueResolver::resolve).toList();
-            return smartElement(found.get(), resolved);
+            return pageElement(found.get(), resolved);
         }
         if (LocatorParser.isExplicitLocator(reference)) {
-            return toSmartElement(reference, List.of(reference));
+            return toElement(page.engine(), reference, List.of(reference));
         }
         throw unknown(reference, page);
     }
@@ -220,15 +230,20 @@ public final class ObjectRepository {
             target(page, v).waitUntilVisible();
         }
         for (String g : page.ready().gone()) {
-            target(page, g).waitUntilInvisible();
+            target(page, g).waitUntilHidden();
         }
     }
 
-    /** Builds a SmartElement: the first locator is the primary, the rest are fallbacks. */
-    public static SmartElement toSmartElement(String name, List<String> locators) {
+    /** Builds an element on element.engine: the first locator is the primary, the rest are fallbacks. */
+    public static PageElement toElement(String name, List<String> locators) {
+        return toElement(null, name, locators);
+    }
+
+    /** Builds an element on {@code engine} ("smart", "standard", or null for element.engine). */
+    public static PageElement toElement(String engine, String name, List<String> locators) {
         By primary = LocatorParser.parse(locators.get(0));
         By[] fallbacks = locators.stream().skip(1).map(LocatorParser::parse).toArray(By[]::new);
-        return SmartElement.of(name, primary, fallbacks);
+        return ElementEngine.create(engine, name, primary, fallbacks);
     }
 
     /** Error for an element that isn't defined, listing what is. */

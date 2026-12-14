@@ -23,8 +23,8 @@ public final class PageFileReader {
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory())
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
 
-    static final Set<String> PAGE_KEYS = Set.of("schemaVersion", "url", "extends", "frames", "ready", "elements");
-    static final Set<String> ELEMENT_KEYS = Set.of("kind", "locators", "frame", "rules", "data", "waitFor");
+    static final Set<String> PAGE_KEYS = Set.of("schemaVersion", "url", "extends", "frames", "ready", "elements", "engine");
+    static final Set<String> ELEMENT_KEYS = Set.of("kind", "locators", "frame", "rules", "data", "waitFor", "nth", "stable", "engine");
     static final Set<String> RULE_KEYS = Set.of("required", "minLength", "maxLength", "pattern", "min", "max",
             "options", "readonly");
     static final Set<String> READY_KEYS = Set.of("visible", "gone");
@@ -124,7 +124,9 @@ public final class PageFileReader {
                 elements.put(name, element);
             }
         }
-        return new PageModel(pageName, PageModel.fileName(pageName), version, (String) url, extendsPages, frames, ready, elements);
+        String engine = engine(root.get("engine"), source, null);
+        return new PageModel(pageName, PageModel.fileName(pageName), version, (String) url, extendsPages, frames, ready, elements,
+                engine);
     }
 
     private static int version(Object v, String source) {
@@ -167,12 +169,25 @@ public final class PageFileReader {
         try {
             return new ElementModel(name, locators(map.get("locators"), source, name), kind,
                     text(map.get("frame"), source, name, "frame"), rules(map.get("rules"), source, name),
-                    text(map.get("data"), source, name, "data"), text(map.get("waitFor"), source, name, "waitFor"));
+                    text(map.get("data"), source, name, "data"), text(map.get("waitFor"), source, name, "waitFor"),
+                    integer(map.get("nth"), source, name, "nth"), bool(map.get("stable"), source, name, "stable"),
+                    engine(map.get("engine"), source, name));
         } catch (PageFileException e) {
             throw e;
         } catch (IllegalArgumentException e) {
             throw new PageFileException(source, name, e.getMessage());
         }
+    }
+
+    private static String engine(Object v, String source, String name) {
+        if (v == null) {
+            return null;
+        }
+        String e = String.valueOf(v);
+        if (!ElementModel.ENGINES.contains(e)) {
+            throw new PageFileException(source, name, "engine is smart or standard, not '" + e + "'");
+        }
+        return e;
     }
 
     private static List<String> locators(Object v, String source, String name) {

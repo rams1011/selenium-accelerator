@@ -28,4 +28,24 @@ public class WatcherTest {
         Assert.assertTrue(WatchPage.browserGone(new WebDriverException("Could not start a new session",
                 new ConnectException("Connection refused"))));
     }
+
+    @Test
+    public void aPickMessageIsRead() {
+        WatchPage.Pick p = WatchPage.Pick.parse("{\"url\":\"http://127.0.0.1:8080/claims#top\",\"items\":["
+                + "{\"n\":\"1\",\"all\":false,\"label\":\"Save claim button\"},{\"n\":\"2\",\"all\":true,\"label\":\"Filters\"},"
+                + "{\"all\":false,\"label\":\"no number\"}]}");
+        Assert.assertNotNull(p);
+        Assert.assertEquals(p.items(), java.util.List.of(new Capture.PickItem("1", false, "Save claim button"),
+                new Capture.PickItem("2", true, "Filters")), "an item without its number is left out");
+        Assert.assertNull(WatchPage.Pick.parse("{\"url\":\"x\",\"items\":[]}"), "nothing picked");
+        Assert.assertNull(WatchPage.Pick.parse("not json"));
+    }
+
+    @Test
+    public void watchFirstScanIsAllOrNone() {
+        Assert.assertEquals(Options.parse(new String[]{"--url", "/", "--watch"}).watchFirstScan, "all");
+        Assert.assertEquals(Options.parse(new String[]{"--url", "/", "--watch", "--watch-first-scan", "NONE"}).watchFirstScan, "none");
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> Options.parse(new String[]{"--url", "/", "--watch", "--watch-first-scan", "some"}));
+    }
 }

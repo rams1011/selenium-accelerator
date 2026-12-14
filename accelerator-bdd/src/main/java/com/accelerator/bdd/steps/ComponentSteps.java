@@ -33,7 +33,7 @@ public class ComponentSteps extends StepSupport {
     public void pickDate(String date, String field) {
         LocalDate d = LocalDate.parse(v(date));
         DatePicker picker = new DatePicker(el(field));
-        if (el(field).getAttribute("readonly") != null) {
+        if (el(field).attribute("readonly") != null) {
             picker.pick(d);
         } else {
             picker.set(d);

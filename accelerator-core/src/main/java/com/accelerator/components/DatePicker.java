@@ -1,7 +1,7 @@
 package com.accelerator.components;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 import com.accelerator.core.Verify;
 import com.accelerator.core.Waits;
 import io.qameta.allure.Allure;
@@ -53,30 +53,29 @@ public class DatePicker {
         }
     }
 
-    private final SmartElement field;
+    private final PageElement field;
     private final Calendar calendar;
 
-    public DatePicker(SmartElement field) {
+    public DatePicker(PageElement field) {
         this(field, Calendar.defaults());
     }
 
-    public DatePicker(SmartElement field, Calendar calendar) {
+    public DatePicker(PageElement field, Calendar calendar) {
         this.field = field;
         this.calendar = calendar;
     }
 
     /** Sets the date: directly in a native date input, typed in {@code date.format} otherwise. */
     public DatePicker set(LocalDate date) {
-        WebElement el = field.element();
-        if ("date".equalsIgnoreCase(el.getDomAttribute("type"))) {
-            field.setValue(date.toString());
+        if ("date".equalsIgnoreCase(field.attribute("type"))) {
+            field.fill(date.toString());
             return this;
         }
         String text = date.format(formatter());
         Allure.step("Type the date " + text + " into '" + field.name() + "'", () -> {
-            field.clearAndType(text);
-            field.pressKey(Keys.ESCAPE);   // close a pop-up that opened on focus
-            Verify.equals("'" + field.name() + "' value", field::getValue, text);
+            field.fill(text);
+            field.press(Keys.ESCAPE);   // close a pop-up that opened on focus
+            field.shouldHaveValue(text);
         });
         return this;
     }
@@ -93,18 +92,18 @@ public class DatePicker {
                     break;
                 }
                 By move = shown.isBefore(target) ? calendar.next() : calendar.previous();
-                Clicks.click(visible(popup, move));
+                com.accelerator.core.Actionability.click(visible(popup, move), "the calendar's " + (shown.isBefore(target) ? "next" : "previous") + " button");
                 Waits.until(d -> !shownMonth(popup).equals(shown));
             }
             By day = By.xpath(String.format(calendar.dayXpath(), date.getDayOfMonth()));
-            Clicks.click(visible(popup, day));
+            com.accelerator.core.Actionability.click(visible(popup, day), "day " + date.getDayOfMonth());
         });
         return this;
     }
 
     /** The field's value as a date ({@code date.format}, or ISO for native inputs); null if empty. */
     public LocalDate get() {
-        String v = field.getValue();
+        String v = field.value();
         if (v == null || v.isBlank()) {
             return null;
         }

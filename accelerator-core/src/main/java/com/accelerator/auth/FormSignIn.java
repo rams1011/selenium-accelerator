@@ -2,7 +2,7 @@ package com.accelerator.auth;
 
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 import com.accelerator.core.Waits;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -44,20 +44,20 @@ public class FormSignIn implements SignInStrategy {
             driver.get(url.startsWith("http") ? url : ConfigManager.baseUrl() + url);
             Waits.pageReady();
         }
-        el("auth.username", page, ConfigManager.get("auth.username", "Username")).type(user.username());
+        el("auth.username", page, ConfigManager.get("auth.username", "Username")).fill(user.username());
         checkMarkerNotOnSignInForm();
         String next = ConfigManager.get("auth.next", "");
         if (!next.isEmpty()) {
             el("auth.next", page, next).click();
         }
-        el("auth.password", page, ConfigManager.get("auth.password", "Password")).typeSecret(user.password());
+        el("auth.password", page, ConfigManager.get("auth.password", "Password")).fillSecret(user.password());
         String submit = ConfigManager.get("auth.submit", "Sign in button");
         el("auth.submit", page, submit).click();
         String otp = ConfigManager.get("auth.otp", "");
         if (!otp.isEmpty()) {
             String code = user.oneTimeCode().orElseThrow(() -> new IllegalStateException(
                     "auth.otp is set but user '" + user.alias() + "' has no TOTP secret users." + user.alias() + ".totp"));
-            el("auth.otp", page, otp).typeSecret(code);
+            el("auth.otp", page, otp).fillSecret(code);
             el("auth.otp.submit", page, ConfigManager.get("auth.otp.submit", submit)).click();
         }
         if (!waitUntilSignedIn(driver)) {
@@ -84,7 +84,7 @@ public class FormSignIn implements SignInStrategy {
         }
         boolean markerSeen = marker.startsWith("url:")
                 ? driver.getCurrentUrl().contains(marker.substring(4))
-                : el("auth.signed.in", ConfigManager.get("auth.page", "Login"), marker).isDisplayed(3);
+                : el("auth.signed.in", ConfigManager.get("auth.page", "Login"), marker).becomesVisible(3);
         return markerSeen && !formShown();
     }
 
@@ -93,11 +93,11 @@ public class FormSignIn implements SignInStrategy {
         if (marker.isEmpty()) {
             Waits.pageReady();   // no marker: signed in once the page has settled and the form has gone
         }
-        SmartElement element = marker.isEmpty() || marker.startsWith("url:")
+        PageElement element = marker.isEmpty() || marker.startsWith("url:")
                 ? null : el("auth.signed.in", ConfigManager.get("auth.page", "Login"), marker);
         ExpectedCondition<Boolean> signedIn = d -> {
             boolean markerSeen = marker.isEmpty()
-                    || (element == null ? d.getCurrentUrl().contains(marker.substring(4)) : element.isDisplayedNow());
+                    || (element == null ? d.getCurrentUrl().contains(marker.substring(4)) : element.isVisible());
             return markerSeen && !formShown();
         };
         try {
@@ -116,7 +116,7 @@ public class FormSignIn implements SignInStrategy {
         if (marker.isEmpty() || marker.startsWith("url:") || !MARKERS_CHECKED.add(marker + "@" + ConfigManager.baseUrl())) {
             return;
         }
-        Optional<By> match = el("auth.signed.in", ConfigManager.get("auth.page", "Login"), marker).visibleNowBy();
+        Optional<String> match = Optional.ofNullable(el("auth.signed.in", ConfigManager.get("auth.page", "Login"), marker).shownBy());
         if (match.isPresent()) {
             MARKERS_CHECKED.remove(marker + "@" + ConfigManager.baseUrl());
             throw new IllegalStateException("auth.signed.in '" + marker + "' is visible on the sign-in page (locator "
@@ -131,7 +131,7 @@ public class FormSignIn implements SignInStrategy {
             return false;
         }
         try {
-            return el("auth.password", ConfigManager.get("auth.page", "Login"), ConfigManager.get("auth.password", "Password")).isDisplayedNow();
+            return el("auth.password", ConfigManager.get("auth.page", "Login"), ConfigManager.get("auth.password", "Password")).shownBy() != null;
         } catch (RuntimeException e) {
             return false;   // no such element in the page file (e.g. a custom form): can't tell, so don't block
         }
@@ -154,7 +154,7 @@ public class FormSignIn implements SignInStrategy {
      * The element the {@code setting} names ("Other Page > Name" works too, e.g. a header element from common.yaml or
      * another page). If the page files don't define it, the error says which setting to change.
      */
-    private static SmartElement el(String setting, String page, String name) {
+    private static PageElement el(String setting, String page, String name) {
         try {
             return ObjectRepository.element(page, name, Map.of());
         } catch (IllegalArgumentException e) {

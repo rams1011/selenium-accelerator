@@ -14,7 +14,7 @@ import java.util.function.Supplier;
 
 /**
  * What an element waits for after each action on it, from its {@code waitFor:} in the page file ({@link WaitFor}):
- * a request to finish, another element to show or go, or the browser to reach a url. Set on a {@link SmartElement}
+ * a request to finish, another element to show or go, or the browser to reach a url. Set on a {@link PageElement}
  * by the object repository.
  */
 public final class ActionWait {
@@ -29,13 +29,13 @@ public final class ActionWait {
             """;
 
     private final WaitFor spec;
-    private final Supplier<SmartElement> target;
+    private final Supplier<PageElement> target;
 
     /**
      * @param spec   what to wait for
      * @param target for {@code visible} and {@code gone}: the element waited on (built when first needed); else null
      */
-    public ActionWait(WaitFor spec, Supplier<SmartElement> target) {
+    public ActionWait(WaitFor spec, Supplier<PageElement> target) {
         this.spec = spec;
         this.target = target;
     }
@@ -72,7 +72,7 @@ public final class ActionWait {
                         ? Bidi.requestDone(d, since, spec.target(), spec.method())
                         : Boolean.TRUE.equals(((JavascriptExecutor) d).executeScript(REQUEST_DONE, since, spec.target(), spec.method())));
                 case VISIBLE -> target.get().waitUntilVisible();
-                case GONE -> target.get().waitUntilInvisible();
+                case GONE -> target.get().waitUntilHidden();
                 case URL -> Waits.fluent(timeout).until(d -> UrlPattern.isPattern(spec.target())
                         ? UrlPattern.matches(spec.target(), d.getCurrentUrl())
                         : d.getCurrentUrl().contains(spec.target()));

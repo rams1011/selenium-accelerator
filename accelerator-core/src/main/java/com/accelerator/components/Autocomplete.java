@@ -1,6 +1,6 @@
 package com.accelerator.components;
 
-import com.accelerator.core.SmartElement;
+import com.accelerator.core.PageElement;
 import com.accelerator.core.Verify;
 import com.accelerator.driver.DriverManager;
 import io.qameta.allure.Allure;
@@ -24,14 +24,14 @@ public class Autocomplete {
     public static final By DEFAULT_OPTIONS = By.cssSelector("[role=option], .autocomplete-suggestion, "
             + ".ui-menu-item, .mat-option, .mat-mdc-option, .select2-results__option, .tt-suggestion, .MuiAutocomplete-option");
 
-    private final SmartElement input;
+    private final PageElement input;
     private final By options;
 
-    public Autocomplete(SmartElement input) {
+    public Autocomplete(PageElement input) {
         this(input, DEFAULT_OPTIONS);
     }
 
-    public Autocomplete(SmartElement input, By options) {
+    public Autocomplete(PageElement input, By options) {
         this.input = input;
         this.options = options;
     }
@@ -40,7 +40,7 @@ public class Autocomplete {
     public String choose(String typed, String option) {
         String[] chosen = new String[1];
         Allure.step("Type '" + typed + "' into '" + input.name() + "' and choose '" + option + "'", () -> {
-            input.clearAndType(typed);
+            input.fill(typed);
             // Lists are rebuilt after each keystroke: find and click in one go, again if the option was replaced.
             Verify.eventually("a suggestion '" + option + "' for '" + input.name() + "'", () -> {
                 try {
@@ -49,7 +49,7 @@ public class Autocomplete {
                         return null;
                     }
                     String text = m.get().getText().trim();
-                    Clicks.click(m.get());
+                    com.accelerator.core.Actionability.click(m.get(), "suggestion '" + text + "'");
                     return text;
                 } catch (org.openqa.selenium.StaleElementReferenceException
                          | org.openqa.selenium.ElementNotInteractableException e) {

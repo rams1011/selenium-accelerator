@@ -10,8 +10,12 @@ import org.openqa.selenium.WebElement;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Scans the open page and writes what it found to a page file, with the elements' fingerprints: the one step every
@@ -46,17 +50,22 @@ final class Capture {
     static Result capture(WebDriver driver, String pageName, Path file, ScanRequest request, WritePolicy policy)
             throws IOException {
         Scanner.ScannedPage page = Scanner.scan(driver, request);
-        List<ScannedElement> elements = page.elements();
+        return write(driver, pageName, file, page.elements(), page.frames(), policy);
+    }
+
+    /** Writes, merges or prints {@code elements} as {@link #capture} does; merging leaves only the new ones in it. */
+    private static Result write(WebDriver driver, String pageName, Path file, List<ScannedElement> elements,
+                                Map<String, String> frames, WritePolicy policy) throws IOException {
         boolean merging = policy.merge() && Files.exists(file) && !PageFiles.placeholder(file);
         String yaml;
         if (merging) {
-            yaml = PageFiles.merge(file, elements, page.frames());
+            yaml = PageFiles.merge(file, elements, frames);
             if (yaml == null) {
                 return new Result(List.of(), true, policy.print(), 0);
             }
         } else {
             yaml = PageFiles.render(Urls.pattern(driver.getCurrentUrl()), driver.getCurrentUrl(), elements,
-                    PageFiles.schemaReference(file.getParent()), page.frames());
+                    PageFiles.schemaReference(file.getParent()), frames);
         }
         if (policy.print()) {
             System.out.println(yaml);
@@ -77,6 +86,96 @@ final class Capture {
         } catch (IllegalArgumentException e) {
             return 0;   // the scope isn't there in this state
         }
+    }
+
+    /**
+     * One element, or one container ({@code all}), the person picked in --watch: its number in the page's
+     * {@code data-acc-pick} / {@code data-acc-pick-all} marker and the name the browser showed for it.
+     */
+    record PickItem(String n, boolean all, String label) {
+    }
+
+    /** What a pick added: how many elements, and a line for each pick (added, already there, not added, weak). */
+    record PickOutcome(int added, int already, List<String> notes) {
+    }
+
+    /**
+     * Adds the elements the person picked (marked in the page by watch.js) to the page file: the scanner's names and
+     * locators, merged like a capture, with fingerprints. A picked element is kept even where a scan leaves it out
+     * (inside a table, a repeated card, plain text). Creates the file when there is none yet.
+     */
+    static PickOutcome addPicked(WebDriver driver, String pageName, Path file, ScanRequest base, List<PickItem> items,
+                                 WritePolicy policy) throws IOException {
+        List<ScannedElement> scanned = new ArrayList<>();
+        Map<String, String> frames = Map.of();
+        if (items.stream().anyMatch(i -> !i.all())) {
+            scanned.addAll(Scanner.scan(driver, base.picked("[data-acc-pick]")).elements());
+        }
+        for (PickItem item : items) {
+            if (!item.all()) {
+                continue;
+            }
+            try {
+                List<ScannedElement> inside = Scanner.scan(driver, base.container("[data-acc-pick-all=\"" + item.n() + "\"]")).elements();
+                inside.forEach(e -> e.pick = "all:" + item.n());
+                scanned.addAll(inside);
+            } catch (IllegalArgumentException e) {
+                // the container went away: reported below as not added
+            }
+        }
+        // the same element picked twice (alone and inside a container): once
+        Set<String> firsts = new HashSet<>();
+        scanned.removeIf(e -> !firsts.add(e.locators.get(0).trim()));
+        // the names the file already has for these elements, by locator
+        Map<String, String> inFile = new HashMap<>();
+        boolean exists = Files.exists(file) && !PageFiles.placeholder(file);
+        if (exists) {
+            PageFiles.read(Files.readString(file, java.nio.charset.StandardCharsets.UTF_8)).elements()
+                    .forEach((name, locators) -> locators.forEach(l -> inFile.putIfAbsent(l.trim(), name)));
+        }
+        Map<ScannedElement, String> already = new java.util.IdentityHashMap<>();
+        for (ScannedElement e : scanned) {
+            String name = inFile.get(e.locators.get(0).trim());
+            if (name != null) {
+                already.put(e, name);
+            }
+        }
+        List<ScannedElement> fresh = new ArrayList<>(scanned);
+        fresh.removeIf(already::containsKey);
+        List<ScannedElement> written = fresh.isEmpty() ? List.of()
+                : write(driver, pageName, file, fresh, frames, policy.merging(true)).elements();
+
+        List<String> notes = new ArrayList<>();
+        int added = 0;
+        for (PickItem item : items) {
+            String key = item.all() ? "all:" + item.n() : item.n();
+            List<ScannedElement> mine = scanned.stream().filter(e -> key.equals(e.pick)).toList();
+            List<ScannedElement> mineAdded = written.stream().filter(e -> key.equals(e.pick)).toList();
+            added += mineAdded.size();
+            if (mine.isEmpty()) {
+                notes.add("'" + item.label() + "' not added: it had gone when it was scanned, or no locator finds only it"
+                        + (item.all() ? " (nothing inside it either)" : ""));
+                continue;
+            }
+            if (item.all()) {
+                long there = mine.stream().filter(already::containsKey).count();
+                notes.add(mineAdded.size() + " added from inside '" + item.label() + "'"
+                        + (there > 0 ? ", " + there + " already in the file" : ""));
+            } else if (already.containsKey(mine.get(0))) {
+                notes.add("'" + item.label() + "' is already in the file as '" + already.get(mine.get(0)) + "'");
+            } else if (!mineAdded.isEmpty()) {
+                notes.add("added '" + mineAdded.get(0).name + "'");
+            } else {
+                notes.add("'" + item.label() + "' not added: the file has it already");
+            }
+            for (ScannedElement e : mineAdded) {
+                if ("weak".equals(e.quality)) {
+                    notes.add("'" + e.name + "' has only a positional locator (weak): check it, or pick something"
+                            + " with an id, label or text around it");
+                }
+            }
+        }
+        return new PickOutcome(added, already.size(), notes);
     }
 
     /** Records the fingerprint of every element written, so tests can heal them later. Returns how many. */

@@ -3,6 +3,7 @@ package com.example.local;
 import com.accelerator.base.BaseTest;
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.config.ConfigManager;
+import com.accelerator.core.PageElement;
 import com.accelerator.core.SmartElement;
 import com.accelerator.core.Waits;
 import com.accelerator.driver.BrowserErrors;
@@ -29,7 +30,7 @@ public class StabilityFeaturesTest extends BaseTest {
         Waits.pageReady();
     }
 
-    private static SmartElement el(String page, String name) {
+    private static PageElement el(String page, String name) {
         return ObjectRepository.element(page, name, Map.of());
     }
 
@@ -42,13 +43,19 @@ public class StabilityFeaturesTest extends BaseTest {
     }
 
     @Test
-    @Description("Element actions wait while the app is loading, so they see the final state")
-    public void actionsWaitForTheAppToBeIdle() {
+    @Description("Actions don't wait for requests; an assertion that retries, or Waits.response, waits for the data")
+    public void dataThatArrivesLaterIsWaitedForByAnAssertionOrTheRequest() {
         go("/slow.html");
-        SmartElement reload = SmartElement.of("Reload button", By.id("reload"));
-        SmartElement result = SmartElement.of("Result", By.id("result"));
+        PageElement reload = SmartElement.of("Reload button", By.id("reload"));
+        PageElement result = SmartElement.of("Result", By.id("result"));
         reload.click();
-        Assert.assertEquals(result.getText(), "Loaded 3 items", "not the 'Loading...' shown while the request runs");
+        Assert.assertEquals(result.text(), "Loading...", "the click doesn't wait for the request it starts");
+        result.shouldHaveText("Loaded 3 items");
+
+        long start = System.currentTimeMillis();
+        Waits.response("/api/slow", reload::click);
+        Assert.assertTrue(System.currentTimeMillis() - start >= 1000, "waited for the request the click started");
+        result.shouldHaveText("Loaded 3 items");
     }
 
     @Test
@@ -73,14 +80,14 @@ public class StabilityFeaturesTest extends BaseTest {
         go("/heal.html?v=1");
         el("Local Heal", "Save button").click();
         el("Local Heal", "Cancel button").click();
-        Assert.assertEquals(el("Local Heal", "Result").getText(), "clicked Cancel");
+        Assert.assertEquals(el("Local Heal", "Result").text(), "clicked Cancel");
 
         // v2: new ids, classes and order. Cancel heals through its fallback, Save through its fingerprint.
         go("/heal.html?v=2");
         el("Local Heal", "Save button").click();
-        Assert.assertEquals(el("Local Heal", "Result").getText(), "clicked Save changes");
+        Assert.assertEquals(el("Local Heal", "Result").text(), "clicked Save changes");
         el("Local Heal", "Cancel button").click();
-        Assert.assertEquals(el("Local Heal", "Result").getText(), "clicked Cancel");
+        Assert.assertEquals(el("Local Heal", "Result").text(), "clicked Cancel");
 
         Map<String, HealingReport.Event> healed = HealingReport.events().stream()
                 .filter(e -> "local-heal".equals(e.page()))
@@ -94,7 +101,7 @@ public class StabilityFeaturesTest extends BaseTest {
         // v3: Save is gone. "Save draft" looks similar, but must not be clicked instead.
         go("/heal.html?v=3");
         Assert.expectThrows(NoSuchElementException.class, () -> el("Local Heal", "Save button").click());
-        Assert.assertEquals(el("Local Heal", "Result").getText(), "nothing yet");
+        Assert.assertEquals(el("Local Heal", "Result").text(), "nothing yet");
     }
 
     @Test
@@ -118,7 +125,7 @@ public class StabilityFeaturesTest extends BaseTest {
     public void replayRecordsTheTest() {
         go("/slow.html");
         SmartElement.of("Reload button", By.id("reload")).click();
-        SmartElement.of("Result", By.id("result")).getText();
+        SmartElement.of("Result", By.id("result")).text();
 
         String html = Replay.html("replay test", "an example failure");
         Assert.assertNotNull(html);

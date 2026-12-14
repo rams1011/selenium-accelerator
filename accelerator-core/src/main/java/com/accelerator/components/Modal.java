@@ -74,8 +74,9 @@ public final class Modal {
 
     /** Clicks the button or link in the dialog whose text (or aria-label) is {@code label}. */
     public void click(String label) {
-        Allure.step("Click '" + label + "' in the dialog", () -> Clicks.click(button(label)
-                .orElseThrow(() -> new org.openqa.selenium.NoSuchElementException("No '" + label + "' in the dialog: " + text()))));
+        Allure.step("Click '" + label + "' in the dialog", () -> com.accelerator.core.Actionability.click(button(label)
+                .orElseThrow(() -> new org.openqa.selenium.NoSuchElementException("No '" + label + "' in the dialog: " + text())),
+                "'" + label + "' in the dialog"));
     }
 
     /** Something inside the dialog. */
@@ -90,7 +91,7 @@ public final class Modal {
                     + "[data-dismiss=modal], [data-bs-dismiss=modal], .modal-close")).stream().filter(WebElement::isDisplayed).findFirst();
             Optional<WebElement> b = x.or(() -> button("Close")).or(() -> button("Cancel"));
             if (b.isPresent()) {
-                Clicks.click(b.get());
+                com.accelerator.core.Actionability.click(b.get(), "the dialog's close button");
             } else {
                 new Actions(DriverManager.getDriver()).sendKeys(Keys.ESCAPE).perform();
             }

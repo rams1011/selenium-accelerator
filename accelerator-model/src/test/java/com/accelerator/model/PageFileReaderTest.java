@@ -92,6 +92,17 @@ public class PageFileReaderTest {
         Assert.assertTrue(error("elements:\n  A: []\n").contains("needs at least one locator"));
         Assert.assertTrue(error("elements:\n  A: id=a\n  A: id=b\n").contains("duplicate name 'A'"));
         Assert.assertTrue(error("ready: {shown: [A]}\n").contains("unknown key 'ready.shown'"));
+        Assert.assertTrue(error("engine: fast\n").contains("engine is smart or standard, not 'fast'"));
+        Assert.assertTrue(error("elements:\n  A: {locators: id=a, engine: fast}\n").startsWith("x.yaml > A: engine is smart or standard"));
+    }
+
+    @Test
+    public void theEngineIsReadForThePageAndForOneElement() {
+        PageModel page = PageFileReader.read("X", "engine: standard\nelements:\n  A: id=a\n  B: {locators: id=b, engine: smart}\n", "x.yaml");
+        Assert.assertEquals(page.engine(), "standard");
+        Assert.assertNull(page.elements().get("A").engine());
+        Assert.assertEquals(page.elements().get("B").engine(), "smart");
+        Assert.assertFalse(page.elements().get("B").isShortForm());
     }
 
     @Test

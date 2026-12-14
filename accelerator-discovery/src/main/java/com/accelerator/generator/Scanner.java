@@ -147,6 +147,8 @@ final class Scanner {
         options.put("max", request.max());
         options.put("dataValues", new ArrayList<>(DataValues.all()));
         options.put("shadow", request.shadow());
+        options.put("picked", request.picked());
+        options.put("withRoot", request.withRoot());
 
         Object raw = ((JavascriptExecutor) driver).executeScript(script, options);
         if (!(raw instanceof Map)) {
@@ -166,6 +168,9 @@ final class Scanner {
                     new ArrayList<>((List<String>) e.get("locators")), (String) e.get("quality"), params);
             if (e.get("rules") instanceof Map<?, ?> r) {
                 element.rules.putAll(rules((Map<String, Object>) r));
+            }
+            if (e.get("pick") != null) {
+                element.pick = String.valueOf(e.get("pick"));
             }
             elements.add(element);
         }
