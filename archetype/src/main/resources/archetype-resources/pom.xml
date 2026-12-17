@@ -11,7 +11,7 @@
     <description>UI tests built on the Selenium accelerator: Cucumber features and TestNG page-object tests</description>
 
     <properties>
-        <maven.compiler.release>21</maven.compiler.release>
+        <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <accelerator.version>${acceleratorVersion}</accelerator.version>
         <allure.version>2.29.0</allure.version>

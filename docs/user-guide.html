@@ -196,7 +196,7 @@ td.wrap code, .tbl.prose td code { white-space: normal; overflow-wrap: anywhere;
 
 <main>
 <header class="intro">
-  <div class="eyebrow">Developer guide &#xB7; Java 21 &#xB7; Selenium 4 &#xB7; TestNG &#xB7; Cucumber &#xB7; Allure</div>
+  <div class="eyebrow">Developer guide &#xB7; Java 17 or later &#xB7; Selenium 4 &#xB7; TestNG &#xB7; Cucumber &#xB7; Allure</div>
   <h1>Selenium Accelerator</h1>
   <p class="lede">A reusable layer on top of Selenium for UI test projects. You describe pages once, in YAML, and write tests either as Cucumber features with a ready-made step library or as Java page objects with TestNG. Both styles share the same waits, retries, self-healing locators, test data, parallel browsers and Allure reporting.</p>
 </header>
@@ -317,9 +317,9 @@ Verify.equals("Heading", secure::heading, "Secure Area");</code></pre>
   </div>
 
   <h3 id="start-1">Step 1 &#xB7; Check your tools</h3>
-  <p>You need Java 21, Maven 3.9 or later, Chrome (or Edge or Firefox) and an IDE. Check the first two in a terminal:</p>
-<pre><code>java -version      <span class="c"># openjdk version "21..."</span>
-mvn -v             <span class="c"># Apache Maven 3.9... and Java version: 21...</span></code></pre>
+  <p>You need Java 17 or later, Maven 3.9 or later, Chrome (or Edge or Firefox) and an IDE. Check the first two in a terminal:</p>
+<pre><code>java -version      <span class="c"># openjdk version "17..." or later</span>
+mvn -v             <span class="c"># Apache Maven 3.9... and Java version: 17... or later</span></code></pre>
   <ul>
     <li><b>IDE</b>: IntelliJ IDEA (Community is enough) or VS Code with the Java extension pack. Page files get autocomplete and checks from the schema the project ships with (<code>schemas/page.schema.json</code>). In VS Code, install the Red Hat <b>YAML</b> extension: it finds the schema by itself. In IntelliJ, open a page file and look at the status bar (bottom right): if it shows <b>No JSON schema</b>, map it once in <b>Settings &#x2192; Languages &amp; Frameworks &#x2192; Schemas and DTDs &#x2192; JSON Schema Mappings &#x2192; +</b>: schema file <code>schemas/page.schema.json</code>, version 7, and <b>Add Directory</b> <code>src/test/resources/pages</code>. The mapping is kept in <code>.idea/jsonSchemas.xml</code>.</li>
     <li>No browser driver to download: Selenium Manager fetches the right one on the first run.</li>

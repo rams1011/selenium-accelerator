@@ -6,6 +6,12 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Changed (Java 17)
+- The accelerator, the archetype's project template and the CI pipeline and Docker image target **Java 17**
+  (`maven.compiler.release=17`; the release check accepts Java 17 or later). No code changes were needed, and every
+  dependency runs on 17. Projects generated earlier ask for release 21: set `maven.compiler.release` to 17 in their
+  `pom.xml` to build on Java 17.
+
 ### Added (StandardElement: a second engine)
 - **`PageElement`** is the element API; steps, components, `ObjectRepository`, `BasePage.element(...)` and generated
   page objects use it (fields are typed `PageElement`; `ObjectRepository.smartElement`/`toSmartElement` are now

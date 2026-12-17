@@ -70,8 +70,8 @@ jobs:
               restoreKeys: 'maven | "$(Agent.OS)"'
               path: $(MAVEN_CACHE_FOLDER)
 
-          - script: echo "##vso[task.setvariable variable=JAVA_HOME]$(JAVA_HOME_21_X64)"
-            displayName: Use JDK 21
+          - script: echo "##vso[task.setvariable variable=JAVA_HOME]$(JAVA_HOME_17_X64)"
+            displayName: Use JDK 17
 
           - script: docker compose up -d --wait selenium-hub ${{ browser }}
             displayName: Start Selenium Grid (${{ browser }})
