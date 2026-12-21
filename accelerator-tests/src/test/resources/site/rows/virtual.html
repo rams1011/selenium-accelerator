@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Orders</title><style>.viewport{height:250px;overflow:auto;position:relative}.spacer{height:25000px;position:relative}[role=row]{display:flex;height:25px}.line{position:absolute}[role=row]>*{width:140px}</style></head>
+<body>
+<main>
+  <h1>Orders</h1>
+  <div role="grid" id="orders" aria-rowcount="1001">
+    <div role="row"><div role="columnheader">Order</div><div role="columnheader">Customer</div><div role="columnheader">Action</div></div>
+    <div class="viewport"><div class="spacer"></div></div>
+  </div>
+  <script>
+    // 10 of 1000 rows are on the page, each in its place
+    const spacer = document.querySelector('.spacer'), viewport = document.querySelector('.viewport');
+    function draw() {
+      const first = Math.floor(viewport.scrollTop / 25);
+      spacer.innerHTML = '';
+      for (let i = first; i < first + 10; i++) {
+        spacer.insertAdjacentHTML('beforeend', `<div role="row" class="line" style="top:${i * 25}px"><div role="gridcell">Order ${'ABCDEFGHIJ'[i % 10]}${i}</div>`
+          + `<div role="gridcell">Customer ${i % 3}</div><div role="gridcell"><button type="button">Open</button></div></div>`);
+      }
+    }
+    viewport.addEventListener('scroll', draw);
+    draw();
+  </script>
+</main>
+</body>
+</html>

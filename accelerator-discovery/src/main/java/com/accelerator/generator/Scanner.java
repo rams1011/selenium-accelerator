@@ -71,8 +71,8 @@ final class Scanner {
      * iframes elements were found in: the page file's name of each frame -> its locator.
      */
     record ScannedPage(String title, List<ScannedElement> elements, Map<String, String> frames) {
-        ScannedPage(String title, List<ScannedElement> elements) {
-            this(title, elements, Map.of());
+        ScannedPage {
+            frames = frames == null ? Map.of() : frames;
         }
     }
 
@@ -84,7 +84,15 @@ final class Scanner {
      * when the scope isn't on the page, and WebDriverException when the page's scripts break the scan.
      */
     static ScannedPage scan(WebDriver driver, ScanRequest request) throws IOException {
-        ScannedPage raw = run(driver, request);
+        hoverRows(driver, request);
+        ScannedPage raw;
+        try {
+            raw = run(driver, request);
+        } finally {
+            if (RowSettings.hover() && request.picked() == null) {
+                ((JavascriptExecutor) driver).executeScript(UNMARK_HOVER);
+            }
+        }
         Set<String> names = new HashSet<>();
         List<ScannedElement> elements = verify(driver, raw.elements(), names);
         Map<String, String> frames = request.frames() ? frames(driver, request, elements, names) : Map.of();
@@ -134,13 +142,79 @@ final class Scanner {
 
     @SuppressWarnings("unchecked")
     private static ScannedPage run(WebDriver driver, ScanRequest request) throws IOException {
-        String script;
-        try (InputStream in = Scanner.class.getClassLoader().getResourceAsStream("generator/scan.js")) {
-            if (in == null) {
-                throw new IllegalStateException("generator/scan.js missing from classpath");
-            }
-            script = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        Map<String, Object> result = execute(driver, request, Map.of());
+        List<ScannedElement> elements = new ArrayList<>();
+        for (Map<String, Object> e : (List<Map<String, Object>>) result.get("elements")) {
+            elements.add(element(e));
         }
+        for (Object note : (List<Object>) result.getOrDefault("notes", List.of())) {
+            System.out.println("  rows: " + note);
+        }
+        return new ScannedPage((String) result.get("title"), elements, Map.of());
+    }
+
+    /**
+     * For each of {@code entries} (elements found by a page file's entries; null for one not found), the element of
+     * the page file that covers it because it is in a row, card or list item ("Edit row button"), else null. Its
+     * name is the scan's, before names are made unique; elements of the same control are equal by first locator.
+     */
+    @SuppressWarnings("unchecked")
+    static List<ScannedElement> rowsOf(WebDriver driver, ScanRequest request, List<WebElement> entries) throws IOException {
+        Map<String, Object> result = execute(driver, request, Map.of("rowsOf", entries));
+        List<ScannedElement> out = new ArrayList<>();
+        ((List<Map<String, Object>>) result.get("rowsOf")).forEach(e -> out.add(e == null ? null : element(e)));
+        return out;
+    }
+
+    private static final String UNMARK_HOVER =
+            "document.querySelectorAll('[data-acc-hover]').forEach(e => e.removeAttribute('data-acc-hover'));";
+
+    /** Marks the controls of a row that show while the mouse is over it, and weren't on screen before. */
+    private static final String MARK_HOVER = """
+            const shown = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+              return r.width > 0 && r.height > 0 && s.visibility !== 'hidden'; };
+            const all = [...arguments[0].querySelectorAll('a[href], button, input, select, [role=button], [role=link]')];
+            if (arguments[1]) { all.filter(e => !shown(e)).forEach(e => e.setAttribute('data-acc-hover', 'no')); return; }
+            all.filter(e => e.getAttribute('data-acc-hover') === 'no').forEach(e => {
+              if (shown(e)) e.setAttribute('data-acc-hover', 'yes'); else e.removeAttribute('data-acc-hover'); });
+            """;
+
+    /** With generator.rows.hover: moves the mouse over the first rows of each list, to see the buttons that shows. */
+    @SuppressWarnings("unchecked")
+    private static void hoverRows(WebDriver driver, ScanRequest request) throws IOException {
+        if (!RowSettings.hover() || request.picked() != null) {
+            return;
+        }
+        JavascriptExecutor js = (JavascriptExecutor) driver;
+        Object items = execute(driver, request, Map.of("rowItems", true)).get("rowItems");
+        for (WebElement row : items instanceof List<?> l ? (List<WebElement>) l : List.<WebElement>of()) {
+            try {
+                js.executeScript(MARK_HOVER, row, true);
+                new org.openqa.selenium.interactions.Actions(driver).moveToElement(row)
+                        .pause(java.time.Duration.ofMillis(200)).perform();
+                js.executeScript(MARK_HOVER, row, false);
+            } catch (WebDriverException e) {
+                System.out.println("  note: a row could not be hovered: " + Cli.brief(e));
+            }
+        }
+    }
+
+    /** scan.js with the row detection (rows.js) put in. */
+    static String script() throws IOException {
+        return resource("generator/scan.js").replace("/*ROWS*/", resource("generator/rows.js"));
+    }
+
+    private static String resource(String name) throws IOException {
+        try (InputStream in = Scanner.class.getClassLoader().getResourceAsStream(name)) {
+            if (in == null) {
+                throw new IllegalStateException(name + " missing from the accelerator jar");
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> execute(WebDriver driver, ScanRequest request, Map<String, Object> more) throws IOException {
         Map<String, Object> options = new LinkedHashMap<>();
         options.put("scope", request.scope());
         options.put("include", request.include());
@@ -149,8 +223,10 @@ final class Scanner {
         options.put("shadow", request.shadow());
         options.put("picked", request.picked());
         options.put("withRoot", request.withRoot());
+        options.put("rows", RowSettings.options());
+        options.putAll(more);
 
-        Object raw = ((JavascriptExecutor) driver).executeScript(script, options);
+        Object raw = ((JavascriptExecutor) driver).executeScript(script(), options);
         if (!(raw instanceof Map)) {
             throw new IllegalStateException("Scanner returned no data");
         }
@@ -158,23 +234,33 @@ final class Scanner {
         if (result.get("error") != null) {
             throw new IllegalArgumentException(String.valueOf(result.get("error")));
         }
-        List<ScannedElement> elements = new ArrayList<>();
-        for (Map<String, Object> e : (List<Map<String, Object>>) result.get("elements")) {
-            Map<String, String> params = new LinkedHashMap<>();
-            if (e.get("params") instanceof Map<?, ?> p) {
-                p.forEach((k, v) -> params.put(String.valueOf(k), String.valueOf(v)));
-            }
-            ScannedElement element = new ScannedElement((String) e.get("name"), (String) e.get("kind"),
-                    new ArrayList<>((List<String>) e.get("locators")), (String) e.get("quality"), params);
-            if (e.get("rules") instanceof Map<?, ?> r) {
-                element.rules.putAll(rules((Map<String, Object>) r));
-            }
-            if (e.get("pick") != null) {
-                element.pick = String.valueOf(e.get("pick"));
-            }
-            elements.add(element);
+        return result;
+    }
+
+    /** One element as scan.js returns it. */
+    @SuppressWarnings("unchecked")
+    private static ScannedElement element(Map<String, Object> e) {
+        Map<String, String> params = new LinkedHashMap<>();
+        if (e.get("params") instanceof Map<?, ?> p) {
+            p.forEach((k, v) -> params.put(String.valueOf(k), String.valueOf(v)));
         }
-        return new ScannedPage((String) result.get("title"), elements);
+        // in the order the locators use them (the browser's map has none)
+        String best = ((List<String>) e.get("locators")).get(0);
+        Map<String, String> ordered = new LinkedHashMap<>();
+        params.entrySet().stream().sorted(java.util.Comparator.comparingInt(p -> best.indexOf("${" + p.getKey() + "}")))
+                .forEach(p -> ordered.put(p.getKey(), p.getValue()));
+        ScannedElement element = new ScannedElement((String) e.get("name"), (String) e.get("kind"),
+                new ArrayList<>((List<String>) e.get("locators")), (String) e.get("quality"), ordered);
+        if (e.get("rules") instanceof Map<?, ?> r) {
+            element.rules.putAll(rules((Map<String, Object>) r));
+        }
+        if (e.get("pick") != null) {
+            element.pick = String.valueOf(e.get("pick"));
+        }
+        element.slot = Boolean.TRUE.equals(e.get("slot"));
+        element.review = (String) e.get("review");
+        element.rows = (String) e.get("rows");
+        return element;
     }
 
     /** The order rules are written in. */

@@ -47,7 +47,7 @@ import java.util.stream.Stream;
  */
 public final class Flows {
 
-    private static final Pattern CLICK_METHOD = Pattern.compile("public \\S+ (click\\w+)\\(\\)");
+    private static final Pattern CLICK_METHOD = Pattern.compile("public \\S+ (click\\w+)\\(([^)]*)\\)");
 
     private Flows() {
     }
@@ -192,7 +192,14 @@ public final class Flows {
             }
             for (NavGraph.Link l : e.getValue()) {
                 Target t = target(files.byName().get(l.from()), files.common(), l);
-                sb.append("    When I click \"").append(q(t.element() != null ? t.element() : t.inline().get(0))).append("\"\n");
+                Map<String, String> row = values(t, files.byName().get(l.from()), files.common(), l);
+                String and = "When";
+                for (Map.Entry<String, String> v : row.entrySet()) {
+                    sb.append("    ").append(and).append(" I set the variable \"").append(q(v.getKey())).append("\" to \"")
+                            .append(q(v.getValue())).append("\"\n");
+                    and = "And";
+                }
+                sb.append("    ").append(and).append(" I click \"").append(q(t.element() != null ? t.element() : t.inline().get(0))).append("\"\n");
                 sb.append("    Then I should be on the \"").append(l.to()).append("\" page\n");
             }
         }
@@ -244,6 +251,36 @@ public final class Flows {
         }
         return new Target(null, false, !recorded.isEmpty() ? recorded
                 : List.of(("link".equals(link.how()) ? "link=" : "text=") + label));
+    }
+
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]+)}");
+
+    /**
+     * The values of a click in a row for the ${...} placeholders of what the step clicks, in the order its locators
+     * have them: by name, or by place when the file's placeholder was renamed. Empty for a click outside a row.
+     */
+    static Map<String, String> values(Target t, PageModel page, PageModel common, NavGraph.Link link) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (link.values() == null) {
+            return out;
+        }
+        List<String> locators = t.inline();
+        if (t.element() != null) {
+            locators = (t.common() ? common : page).element(t.element()).map(ElementModel::locators).orElse(List.of());
+        }
+        List<String> given = new ArrayList<>(link.values().values());
+        for (String l : locators) {
+            Matcher m = PLACEHOLDER.matcher(l);
+            while (m.find()) {
+                String name = m.group(1);
+                String byPlace = out.size() < given.size() ? given.get(out.size()) : null;
+                String value = link.values().getOrDefault(name, byPlace);
+                if (value != null) {
+                    out.putIfAbsent(name, value);
+                }
+            }
+        }
+        return out;
     }
 
     private static String byLabel(PageModel page, String label) {
@@ -356,7 +393,8 @@ public final class Flows {
                     break;
                 }
                 Target t = target(files.byName().get(l.from()), files.common(), l);
-                body.append(click(t, from, var, commonPage, pkg, hasClass, methods, imports));
+                Map<String, String> row = values(t, files.byName().get(l.from()), files.common(), l);
+                body.append(click(t, row, from, var, commonPage, pkg, hasClass, methods, imports));
                 String toCls = CodeGenerator.className(to);
                 var = variable(toCls);
                 imports.add(pkg + "." + toCls);
@@ -411,38 +449,47 @@ public final class Flows {
     }
 
     /** The line that clicks {@code t} on the page held in {@code var}. */
-    private static String click(Target t, CodeGenerator.Page from, String var, CodeGenerator.Page commonPage, String pkg,
+    private static String click(Target t, Map<String, String> row, CodeGenerator.Page from, String var, CodeGenerator.Page commonPage, String pkg,
                                 java.util.function.Predicate<String> hasClass, Map<String, Set<String>> methods,
                                 Set<String> imports) {
+        String args = String.join(", ", row.values().stream().map(v -> "\"" + q(v) + "\"").toList());
         if (t.element() != null) {
             CodeGenerator.Page owner = t.common() ? commonPage : from;
             String method = "click" + CodeGenerator.identifier(CodeGenerator.kind(t.element())[0], true);
-            if (owner != null && hasClass.test(CodeGenerator.className(owner)) && clickMethods(owner, pkg, methods).contains(method)) {
+            if (owner != null && hasClass.test(CodeGenerator.className(owner)) && clickMethods(owner, pkg, methods).contains(row.isEmpty() ? method : method + "/" + row.size())) {
                 if (t.common()) {
                     String commonCls = CodeGenerator.className(owner);
                     imports.add(pkg + "." + commonCls);
-                    return "        new " + commonCls + "()." + method + "();   // in pages/common.yaml\n";
+                    return "        new " + commonCls + "()." + method + "(" + args + ");   // in pages/common.yaml\n";
                 }
-                return "        " + var + "." + method + "();\n";
+                return "        " + var + "." + method + "(" + args + ");\n";
             }
             imports.add("com.accelerator.repository.ObjectRepository");
             imports.add("java.util.Map");
             String pageName = owner == null ? "Common" : owner.pageName();
-            return "        ObjectRepository.element(\"" + q(pageName) + "\", \"" + q(t.element()) + "\", Map.of()).click();"
+            return "        ObjectRepository.element(\"" + q(pageName) + "\", \"" + q(t.element()) + "\", Map.of(" + String.join(", ", row.entrySet().stream()
+                            .map(e -> "\"" + q(e.getKey()) + "\", \"" + q(e.getValue()) + "\"").toList()) + ")).click();"
                     + "   // its page object has no " + method + "()\n";
         }
         imports.add("com.accelerator.repository.ObjectRepository");
         imports.add("java.util.List");
         StringBuilder locs = new StringBuilder();
-        for (String l : t.inline()) {
+        List<String> inline = t.inline().stream().map(l -> {
+            String filled = l;
+            for (Map.Entry<String, String> v : row.entrySet()) {
+                filled = filled.replace("${" + v.getKey() + "}", v.getValue());
+            }
+            return filled;
+        }).toList();
+        for (String l : inline) {
             locs.append(locs.isEmpty() ? "" : ", ").append('"').append(q(l)).append('"');
         }
         String where = from == null ? "its page file" : "pages/" + from.fileName() + ".yaml";
         return "        // not in " + where + ": add it (Capture during --watch), then use the page object's method\n"
-                + "        ObjectRepository.toElement(\"" + q(t.inline().get(0)) + "\", List.of(" + locs + ")).click();\n";
+                + "        ObjectRepository.toElement(\"" + q(inline.get(0)) + "\", List.of(" + locs + ")).click();\n";
     }
 
-    /** The no-argument click methods codegen writes for a page ({@code clickSaveButton}, ...). */
+    /** The click methods codegen writes for a page: {@code clickSave}, or {@code clickEditRow/1} for one with a value. */
     private static Set<String> clickMethods(CodeGenerator.Page page, String pkg, Map<String, Set<String>> cache) {
         return cache.computeIfAbsent(page.fileName(), f -> {
             Set<String> found = new HashSet<>();
@@ -450,7 +497,8 @@ public final class Flows {
                 String cls = CodeGenerator.className(page);
                 Matcher m = CLICK_METHOD.matcher(CodeGenerator.javaClass(page, pkg, cls + "Base", cls));
                 while (m.find()) {
-                    found.add(m.group(1));
+                    // clickEditRow(String name) is kept as clickEditRow/1
+                    found.add(m.group(2).isBlank() ? m.group(1) : m.group(1) + "/" + m.group(2).split(",").length);
                 }
             } catch (RuntimeException e) {
                 // an unusual page file: its elements are clicked through the repository instead

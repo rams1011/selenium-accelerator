@@ -40,9 +40,11 @@ final class CrawlReport {
     private final List<String> notClicked = new ArrayList<>();
     private final List<String> states = new ArrayList<>();
     private final List<String> data = new ArrayList<>();
+    private final List<String> rowHints = new ArrayList<>();
     private final Map<String, String> found = new LinkedHashMap<>();
     /** From one url to another (or to a page state, by name), by link, click or visit. */
-    private record Edge(String fromUrl, String toUrl, String toName, String label, String how, List<String> locators) {
+    private record Edge(String fromUrl, String toUrl, String toName, String label, String how, List<String> locators,
+                        Map<String, String> values) {
     }
 
     private final List<Edge> edges = new ArrayList<>();
@@ -74,17 +76,18 @@ final class CrawlReport {
      * clicked element's label (null for a visit). Repeats and links to the same page are ignored.
      */
     synchronized void edge(String fromUrl, String toUrl, String label, String how) {
-        edge(fromUrl, toUrl, label, how, null);
+        edge(fromUrl, toUrl, label, how, null, null);
     }
 
-    /** As {@link #edge(String, String, String, String)}, with the clicked element's locators (--watch). */
-    synchronized void edge(String fromUrl, String toUrl, String label, String how, List<String> locators) {
+    /** As {@link #edge(String, String, String, String)}, with the clicked element's locators and, in a row, the row's values (--watch). */
+    synchronized void edge(String fromUrl, String toUrl, String label, String how, List<String> locators,
+                           Map<String, String> values) {
         if (fromUrl == null || toUrl == null || Urls.key(fromUrl).equals(Urls.key(toUrl))) {
             return;
         }
         String l = label == null ? null : label.lines().map(String::trim).filter(x -> !x.isEmpty()).findFirst().orElse(null);
         if (edgeKeys.add(Urls.key(fromUrl) + "|" + Urls.key(toUrl) + "|" + l)) {
-            edges.add(new Edge(fromUrl, toUrl, null, l, how, locators));
+            edges.add(new Edge(fromUrl, toUrl, null, l, how, locators, values));
         }
     }
 
@@ -93,7 +96,7 @@ final class CrawlReport {
         statePages.putIfAbsent(name, new Entry(url, "click on '" + label + "' on " + url, name,
                 file == null ? "" : file.toString().replace('\\', '/'), "another state of " + url));
         if (edgeKeys.add(Urls.key(url) + "|state:" + name)) {
-            edges.add(new Edge(url, url, name, label, "click", null));
+            edges.add(new Edge(url, url, name, label, "click", null, null));
         }
     }
 
@@ -137,6 +140,13 @@ final class CrawlReport {
     /** Something the scanner treated as test data rather than part of the page, for the "Looks like data" list. */
     synchronized void data(Path file, String what) {
         data.add(code(file.getFileName().toString()) + ": " + what);
+    }
+
+    /** Entries a page file has once per row ({@link RowEntries#hint}); null for none. */
+    synchronized void rows(String hint) {
+        if (hint != null) {
+            rowHints.add(hint);
+        }
     }
 
     /** Elements that became one element per row (${...}). */
@@ -264,6 +274,10 @@ final class CrawlReport {
                     .append(code(DataValues.DEFAULT_FILE)).append(".\n\n");
             data.forEach(d -> sb.append("- ").append(shorten(d, site)).append('\n'));
         }
+        if (!rowHints.isEmpty()) {
+            sb.append("\n## Entries written once per row\n\n");
+            rowHints.forEach(h -> sb.append("- ").append(h).append('\n'));
+        }
         if (!notVisited.isEmpty()) {
             sb.append("\n## Found but not visited (--max-pages)\n\n");
             notVisited.forEach(u -> sb.append("- ").append(code(shorten(u, site))).append(" (").append(shorten(howFound(u), site)).append(")\n"));
@@ -299,7 +313,7 @@ final class CrawlReport {
             String from = nameByKey.get(Urls.key(e.fromUrl()));
             String to = e.toName() != null ? e.toName() : nameByKey.get(Urls.key(e.toUrl()));
             if (from != null && to != null && !from.equals(to)) {
-                links.add(new NavGraph.Link(from, to, e.label(), e.how(), e.locators()));
+                links.add(new NavGraph.Link(from, to, e.label(), e.how(), e.locators(), e.values()));
             }
         }
         return new NavGraph(site(), started, nodes, links);
@@ -322,13 +336,16 @@ final class CrawlReport {
         diffs.forEach((page, r) -> sb.append("| ").append(cell(page)).append(" | ").append(code(diffFiles.get(page)))
                 .append(" | ").append(cell(r.summary())).append(" |\n"));
         diffs.forEach((page, r) -> {
-            if (r.clean()) {
+            if (r.clean() && r.rowHint() == null) {
                 return;
             }
             sb.append("\n## ").append(page).append(" (").append(code(diffFiles.get(page))).append(")\n\n");
             r.missing().forEach(m -> sb.append("- **missing:** ").append(m).append('\n'));
             r.healed().forEach(m -> sb.append("- **found by a fallback:** ").append(m).append('\n'));
             r.added().forEach(m -> sb.append("- **new:** ").append(m).append('\n'));
+            if (r.rowHint() != null) {
+                sb.append("- **rows:** ").append(r.rowHint()).append('\n');
+            }
         });
         return sb.toString();
     }

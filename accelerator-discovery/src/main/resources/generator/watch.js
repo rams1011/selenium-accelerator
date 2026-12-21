@@ -27,7 +27,8 @@
     if (!helpers || !helpers.kindOf) {
       helpers = (() => {
         /*SCAN*/
-        return { kindOf, candidates, pick, baseName, kindOfPicked, pickedName, pickedCandidates, dropdownBox };
+        return { kindOf, candidates, pick, baseName, kindOfPicked, pickedName, pickedCandidates, dropdownBox,
+          findRows, slotElement, paramOf };
       })();
     }
     return helpers;
@@ -39,6 +40,11 @@
   function describe(target) {
     const s = S();
     const kind = s.kindOf(target);
+    // in a row: the row's element ("Edit row button") and the values that say which row it was
+    const at = s.findRows(document.body).at(target);
+    const row = at && (at.c.table || !s.paramOf(target, kind))
+      ? s.slotElement(at, at.slot.members.find(m => m.el === target).row) : null;
+    if (row) return { name: row.name, kind: kind, locators: row.locators, values: row.params };
     const chosen = s.pick(s.candidates(target, kind));
     return { name: s.baseName(target, kind), kind: kind, locators: chosen.map(c => c.locator) };
   }
@@ -54,7 +60,7 @@
     let d;
     try { d = describe(el); } catch (x) { return; }
     if (!d.locators.length) return;
-    const click = JSON.stringify({ name: d.name, kind: d.kind, locators: d.locators, url: location.href, time: Date.now() });
+    const click = JSON.stringify({ name: d.name, kind: d.kind, locators: d.locators, values: d.values || {}, url: location.href, time: Date.now() });
     try { sessionStorage.setItem(CLICK_KEY, click); } catch (x) { }
     if (typeof __accSend === 'function') __accSend('click:' + click);
   }, true);

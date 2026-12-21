@@ -127,6 +127,9 @@ final class PageFiles {
     private static void appendElements(StringBuilder sb, List<ScannedElement> elements) {
         for (ScannedElement e : elements) {
             String review = "weak".equals(e.quality) ? "   # REVIEW: position-based" : "";
+            if (e.review != null) {
+                review += "   # REVIEW: " + e.review;
+            }
             if (!e.params.isEmpty()) {
                 review += "   # " + String.join(", ", e.params.entrySet().stream()
                         .map(p -> "${" + p.getKey() + "}: e.g. " + p.getValue()).toList());
@@ -200,8 +203,34 @@ final class PageFiles {
         if (knownLocators.contains(e.locators.get(0).trim())) {
             return true;
         }
-        return knownNames.contains(e.name.toLowerCase())
+        if (e.slot) {
+            // one element per row: the file has it under this name, or with a placeholder of another name
+            return knownNames.contains(e.name.toLowerCase()) || knownLocators.stream().filter(l -> l.contains("${"))
+                    .anyMatch(l -> e.locators.stream().anyMatch(own -> sameForRow(l, own, e)));
+        }
+        // a table's select-all is known by any locator: files from before rows call it "Checkbox"
+        return (knownNames.contains(e.name.toLowerCase()) || e.name.equals("Select all checkbox"))
                 && e.locators.stream().anyMatch(l -> knownLocators.contains(l.trim()));
+    }
+
+    private static final java.util.regex.Pattern ANY_PLACEHOLDER = java.util.regex.Pattern.compile("\\$\\{[^}]+}");
+
+    /** Both locators are the same once the placeholders of {@code mine} and of the scanned one hold this page's row. */
+    private static boolean sameForRow(String mine, String scanned, ScannedElement e) {
+        String value = e.params.values().stream().findFirst().orElse("");
+        return e.params.size() == 1 && ANY_PLACEHOLDER.matcher(mine)
+                .replaceAll(java.util.regex.Matcher.quoteReplacement(value)).equals(e.resolved(scanned));
+    }
+
+    /** {@code content} without the element {@code name}: its name line and everything under it. */
+    static String removeElement(String content, String name) {
+        List<String> lines = new ArrayList<>(List.of(content.split("\n", -1)));
+        int start = keyLine(lines, name);
+        if (start < 0) {
+            return content;
+        }
+        lines.subList(start, blockEnd(lines, start)).clear();
+        return String.join("\n", lines);
     }
 
     /**

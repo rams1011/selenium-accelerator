@@ -61,7 +61,7 @@ final class WatchPage {
      * An element the person clicked: its name and locators as the page scanner gives them, the page it was on, and
      * when the generator learnt of it (its own clock: the browser's may differ on a remote grid).
      */
-    record Click(String name, String kind, List<String> locators, String url, long seen) {
+    record Click(String name, String kind, List<String> locators, java.util.Map<String, String> values, String url, long seen) {
 
         private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 
@@ -88,7 +88,9 @@ final class WatchPage {
                 if (locators.isEmpty()) {
                     return null;
                 }
-                return new Click(n.path("name").asText(""), n.path("kind").asText(""), List.copyOf(locators),
+                java.util.Map<String, String> values = new java.util.LinkedHashMap<>();
+                n.path("values").fields().forEachRemaining(v -> values.put(v.getKey(), v.getValue().asText()));
+                return new Click(n.path("name").asText(""), n.path("kind").asText(""), List.copyOf(locators), values,
                         Urls.clean(n.path("url").asText("")), System.currentTimeMillis() - Math.max(0, agoMs));
             } catch (IOException | RuntimeException e) {
                 return null;

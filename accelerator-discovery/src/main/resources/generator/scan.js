@@ -35,7 +35,7 @@ if (include.has('links')) {
   selectors.push('a[href]', '[role=link]');
 }
 if (include.has('tables')) {
-  selectors.push('table', '[role=grid]');
+  selectors.push('table', '[role=grid]', '[role=table]', '[role=treegrid]');
 }
 if (include.has('headings')) {
   selectors.push('h1', 'h2', 'h3');
@@ -106,7 +106,7 @@ function kindOf(el) {
   const tag = el.tagName.toLowerCase();
   const type = (el.getAttribute('type') || '').toLowerCase();
   const role = (el.getAttribute('role') || '').toLowerCase();
-  if (tag === 'table' || role === 'grid') return 'table';
+  if (tag === 'table' || ['grid', 'table', 'treegrid'].includes(role)) return 'table';
   if (/^h[1-3]$/.test(tag)) return 'heading';
   if (tag === 'select' || role === 'combobox') return 'dropdown';
   if (type === 'checkbox' || role === 'checkbox' || role === 'switch') return 'checkbox';
@@ -284,6 +284,7 @@ function baseName(el, kind) {
     case 'table': {
       const caption = el.querySelector('caption');
       name = (caption ? clean(caption.textContent) : '') || labelText(el) || fromIdOrName();
+      if (!name && el.matches('[role=table], [role=treegrid]')) name = (sectionTitle(el) || { text: '' }).text;
       break;
     }
     case 'heading': {
@@ -686,6 +687,8 @@ function pickedCandidates(el, kind) {
   return out;
 }
 
+/*ROWS*/
+
 // ------------------------------------------------------------------ scan
 // [id]/[class] were only added to find message areas: drop everything else they matched
 const interesting = selectors.filter(s => s !== '[id]' && s !== '[class]');
@@ -695,18 +698,39 @@ const picking = !!opts.picked;
 const all = picking ? [...document.querySelectorAll(opts.picked)]
   : [...root.querySelectorAll(selectors.join(','))].filter(e => isMessage(e) || interesting.some(s => e.matches(s)));
 if (!picking && opts.withRoot && opts.scope && (isMessage(root) || interesting.some(s => root.matches(s)))) all.unshift(root);
-const tables = all.filter(e => kindOf(e) === 'table');
+const tables = all.filter(e => e.matches('table, [role=grid]'));
 const clickables = all.filter(e => ['button', 'link'].includes(kindOf(e)));
 const messages = all.filter(e => kindOf(e) === 'message');
+// rows, cards and list items with the same controls: one element per control (see rows.js)
+const rows = findRows(picking ? document.createElement('div') : root);
+if (opts.rowItems) {
+  // --hover: the first rows of each list, for the mouse to go over before the scan
+  return { rowItems: rows.list.flatMap(c => c.items.slice(0, 3)) };
+}
+const written = new Set();
 const elements = [];
+const notes = [];   // printed by the scanner: what couldn't be lined up in rows
 for (const el of all) {
   if (elements.length >= max) break;
   // a kind word at the end of a typed name says what it is ("Account status dropdown")
   const kind = picking ? (typedKind(el) || kindOfPicked(el)) : kindOf(el);
   if (!picking) {
     if (kind === 'message' && !include.has('messages')) continue;
-    // rows inside data tables repeat; they are handled by the table steps, not as single elements
-    if (kind !== 'table' && tables.some(t => t !== el && t.contains(el))) continue;
+    const at = rows.at(el);
+    if (at && (at.c.table || !paramOf(el, kind))) {
+      if (!written.has(at.slot)) {
+        written.add(at.slot);
+        at.slot.one = slotElement(at);
+        if (at.slot.one) elements.push(at.slot.one);
+        else notes.push(unlinedNote(at));
+      }
+      // no locator finds the control in every row: each one stays an element of its own, as without rows
+      if (at.slot.one) continue;
+    }
+    // a heading or message of a card is the card's data
+    if (['heading', 'message'].includes(kind) && rows.itemOf(el)) continue;
+    // what else is inside a data table is handled by the table steps, not as single elements
+    if (kind !== 'table' && !rows.headerOf(el) && tables.some(t => t !== el && t.contains(el))) continue;
     // e.g. <a role=button><span role=button>..</span></a>: keep only the outer one
     if (clickables.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kind))) continue;
     // nested message areas (div.alert > p.alert-text): keep the outer one
@@ -739,12 +763,28 @@ for (const el of all) {
     const rest = param ? c.locator.split('${' + param.param + '}').join('') : c.locator;
     return c.strategy === 'position' || (dataAt(rest) < 0 && !paramIn(rest.replace(/^css=|^xpath=|^id=|^name=/, '').replace(/@[\w-]+/g, '')));
   });
+  const head = !picking && kind === 'checkbox' ? rows.headerOf(el) : null;
+  if (head && !cands.some(c => ['strong', 'good'].includes(c.quality))) {
+    // the select-all checkbox: the one in the header row
+    const type = el.getAttribute('type');
+    const self = '//' + el.tagName.toLowerCase() + (type ? '[@type=' + xlit(type) + ']' : '');
+    for (const a of containerXpaths(head.container, head.items)) {
+      const xp = a + (el.closest('thead') ? '//thead' : el.closest('th') ? '//th' : "//*[@role='columnheader']") + self;
+      if (uniqueXpath(xp, el)) {
+        cands.unshift({ strategy: 'header', locator: 'xpath=' + xp, quality: 'good' });
+        break;
+      }
+    }
+  }
   const chosen = pick(cands);
   if (!chosen.length) continue;
   const typed = picking ? typedName(el, kind) : '';
   let name = picking ? pickedName(el, kind) : baseName(el, kind);
+  const inHeader = !picking && kind === 'checkbox' && !labelText(el) ? rows.headerOf(el) : null;
   if (typed) {
     // the person's own name for it stays as typed
+  } else if (inHeader) {
+    name = 'Select all checkbox';
   } else if (param) {
     name = ['button', 'link', 'tab'].includes(kind) && normText(el).includes(param.value)
       ? cap(param.param) + ' ' + kind
@@ -868,4 +908,9 @@ function walkShadow(scope, uniqueIn, hosts, depth) {
 if (opts.shadow !== false && !picking) walkShadow(opts.scope ? root : document, document, [], 0);
 
 elements.forEach(e => delete e.key);
-return { title: document.title, url: location.href, elements };
+// opts.rowsOf: for each of these elements (of a page file's entries), the element of the page file that covers it
+const rowsOf = (opts.rowsOf || []).map(el => {
+  const at = el ? rows.at(el) : null;
+  return at && (at.c.table || !paramOf(el, kindOf(el))) ? slotElement(at) : null;
+});
+return { title: document.title, url: location.href, elements, rowsOf, notes };

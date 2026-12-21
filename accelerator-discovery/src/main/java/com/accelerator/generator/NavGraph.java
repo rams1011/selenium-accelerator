@@ -48,18 +48,28 @@ public record NavGraph(String site, String created, List<Node> pages, List<Link>
     /**
      * @param label    the link's text or the clicked element's label; null for a visit
      * @param locators the clicked element's locators, best first, as --watch recorded them; null otherwise
+     * @param values   for a click in a row: what the locators' ${...} placeholders were (name = Freelance); null otherwise
      */
     public record Link(String from, String to, String label, String how,
                        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                       List<String> locators) {
+                       List<String> locators,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                       Map<String, String> values) {
 
         public Link {
+            values = values == null || values.isEmpty() ? null
+                    : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(values));
             locators = locators == null ? null : List.copyOf(locators);
         }
 
         /** A link without recorded locators (crawl, explore, or a visit). */
         public Link(String from, String to, String label, String how) {
-            this(from, to, label, how, null);
+            this(from, to, label, how, null, null);
+        }
+
+        /** A click outside a row. */
+        public Link(String from, String to, String label, String how, List<String> locators) {
+            this(from, to, label, how, locators, null);
         }
     }
 

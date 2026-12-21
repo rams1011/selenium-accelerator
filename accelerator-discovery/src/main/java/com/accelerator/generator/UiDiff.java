@@ -30,7 +30,7 @@ import java.util.Set;
  */
 final class UiDiff {
 
-    record Result(List<String> missing, List<String> healed, List<String> added, int checked, int notChecked) {
+    record Result(List<String> missing, List<String> healed, List<String> added, int checked, int notChecked, String rowHint) {
 
         boolean clean() {
             return missing.isEmpty() && healed.isEmpty() && added.isEmpty();
@@ -95,7 +95,8 @@ final class UiDiff {
                 added.add(s.name + " (" + s.locators.get(0) + ")");
             }
         }
-        return new Result(missing, healed, added, checked, notChecked);
+        return new Result(missing, healed, added, checked, notChecked,
+                RowEntries.hint(file.getFileName().toString(), RowEntries.find(driver, page, request)));
     }
 
     private static boolean finds(WebDriver driver, String locator) {

@@ -451,13 +451,15 @@ public final class Recorder {
      * comment (recorder.js, watch.js): the same names and locators as the page files get.
      */
     static String withScanHelpers(String script) throws IOException {
-        String scan = resource("generator/scan.js");
+        String scan = Scanner.script();
         int start = scan.indexOf("const opts = arguments[0]");
         int end = scan.indexOf("// ------------------------------------------------------------------ scan");
         if (start < 0 || end < 0) {
             throw new IllegalStateException("generator/scan.js has changed: the recorder can't find its helpers");
         }
-        String helpers = scan.substring(start, end).replace("const opts = arguments[0] || {};", "const opts = {};");
+        String helpers = scan.substring(start, end)
+                .replace("const opts = arguments[0] || {};", "const opts = { rows: "
+                        + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(RowSettings.options()) + " };");
         return script.replace("/*SCAN*/", helpers);
     }
 

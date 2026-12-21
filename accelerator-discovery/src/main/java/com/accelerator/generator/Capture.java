@@ -31,8 +31,9 @@ final class Capture {
      * @param merged       added to an existing file (false: the file was written anew, or printed)
      * @param printed      shown in the console, nothing written
      * @param fingerprints fingerprints saved
+     * @param rowHint      with {@code merged}: what to say about entries the file has once per row, null for none
      */
-    record Result(List<ScannedElement> elements, boolean merged, boolean printed, int fingerprints) {
+    record Result(List<ScannedElement> elements, boolean merged, boolean printed, int fingerprints, String rowHint) {
 
         /** Merged, and nothing was new. */
         boolean nothingNew() {
@@ -50,18 +51,21 @@ final class Capture {
     static Result capture(WebDriver driver, String pageName, Path file, ScanRequest request, WritePolicy policy)
             throws IOException {
         Scanner.ScannedPage page = Scanner.scan(driver, request);
-        return write(driver, pageName, file, page.elements(), page.frames(), policy);
+        return write(driver, pageName, file, page.elements(), page.frames(), policy, request);
     }
 
     /** Writes, merges or prints {@code elements} as {@link #capture} does; merging leaves only the new ones in it. */
     private static Result write(WebDriver driver, String pageName, Path file, List<ScannedElement> elements,
-                                Map<String, String> frames, WritePolicy policy) throws IOException {
+                                Map<String, String> frames, WritePolicy policy, ScanRequest request) throws IOException {
         boolean merging = policy.merge() && Files.exists(file) && !PageFiles.placeholder(file);
         String yaml;
+        String rowHint = null;
         if (merging) {
+            rowHint = RowEntries.hint(file.getFileName().toString(), RowEntries.find(driver,
+                    com.accelerator.model.PageFileReader.read("page", Files.readString(file), file.toString()), request));
             yaml = PageFiles.merge(file, elements, frames);
             if (yaml == null) {
-                return new Result(List.of(), true, policy.print(), 0);
+                return new Result(List.of(), true, policy.print(), 0, rowHint);
             }
         } else {
             yaml = PageFiles.render(Urls.pattern(driver.getCurrentUrl()), driver.getCurrentUrl(), elements,
@@ -69,11 +73,11 @@ final class Capture {
         }
         if (policy.print()) {
             System.out.println(yaml);
-            return new Result(elements, merging, true, 0);
+            return new Result(elements, merging, true, 0, rowHint);
         }
         PageFiles.write(file, yaml);
         int saved = fingerprints(driver, ObjectRepository.fileName(pageName), elements);
-        return new Result(elements, merging, false, saved);
+        return new Result(elements, merging, false, saved, rowHint);
     }
 
     /**
@@ -143,7 +147,7 @@ final class Capture {
         List<ScannedElement> fresh = new ArrayList<>(scanned);
         fresh.removeIf(already::containsKey);
         List<ScannedElement> written = fresh.isEmpty() ? List.of()
-                : write(driver, pageName, file, fresh, frames, policy.merging(true)).elements();
+                : write(driver, pageName, file, fresh, frames, policy.merging(true), base).elements();
 
         List<String> notes = new ArrayList<>();
         int added = 0;

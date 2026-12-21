@@ -23,6 +23,12 @@ final class ScannedElement {
     String frame;
     /** In --watch pick mode: the number of the pick it came from (watch.js's data-acc-pick); null otherwise. */
     String pick;
+    /** A control of a row, card or list item: one element for every row, found by the row's text. */
+    boolean slot;
+    /** Why a person should look at it besides its locator ("no name"), null for nothing. */
+    String review;
+    /** For a slot: what its rows are called ("Employment status"), for messages. */
+    String rows;
 
     ScannedElement(String name, String kind, List<String> locators, String quality) {
         this(name, kind, locators, quality, Map.of());

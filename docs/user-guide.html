@@ -655,7 +655,7 @@ Use it in a feature with:  Given I am on the "Login" page</code></pre>
   </table></div>
 
   <h4>A page behind a sign-in</h4>
-  <p>Open a visible browser, sign in by hand, go to the page, then press Enter in the terminal. Nothing you type is stored.</p>
+  <p>Open a visible browser, sign in by hand, go to the page, then press Enter in the terminal. Nothing you type is stored. If you made the window narrower meanwhile (snapped beside the terminal), it is made <code>window.width</code> &#xD7; <code>window.height</code> again before the scan: many pages hide elements when they are narrow, such as a table's checkboxes.</p>
 <pre><code>.\generate-page.ps1 --url /orders --name Orders --interactive</code></pre>
   <p>If the app signs users in with a switcher or a dropdown, select the user instead, which you can repeat without typing:</p>
 <pre><code>.\generate-page.ps1 --url /approvals --name Approvals --select id=dev-user "Priya Nair"</code></pre>
@@ -990,6 +990,19 @@ Explored: 9 click(s), 3 new page(s) found by clicking, 5 element(s) added from t
   </table></div>
   <p>Results go to the console, <code>target/ui-diff.md</code> and the crawl reports. The exit code is 1 when an element is missing, so a pipeline can stop before a test run that is bound to fail. Elements in frames and elements with <code>${&#x2026;}</code> locators aren't checked. <code>--workers</code> works here too.</p>
 
+  <h3 id="tidy-rows">One entry per row in older files: <code>tidy-rows</code></h3>
+<pre><code><span class="c"># what would change</span>
+.\generate-page.ps1 tidy-rows src/test/resources/pages --dry-run --url / --interactive
+
+<span class="c"># one file</span>
+.\generate-page.ps1 tidy-rows src/test/resources/pages/statuses.yaml</code></pre>
+  <p>Files written before the scanner knew rows have an entry per row: <code>Button 2</code>, <code>Button 3</code>, <code>Checkbox 4</code>, each with a position in the page. A scan with <code>--merge</code> adds the row elements but leaves those alone; it, <code>diff</code> and the crawl report say which files have them. <code>tidy-rows</code> opens each file's page and replaces them with one element per control.</p>
+  <ul>
+    <li><b>Sign in first</b> with <code>--url</code> and <code>--interactive</code> (a visible browser waits for you), <code>--click</code> or <code>--select</code>. A page that opens somewhere else, such as the sign-in page, is skipped, and so is a record's page (<code>/orders/{id}</code>): tidy it on its own with <code>--url</code>.</li>
+    <li><b>Entries your tests use stay.</b> A name in a feature or a Java file, or its page object method, is listed with the element to use instead. Change the test, then run it again.</li>
+    <li>Run <code>codegen</code> again afterwards if you use page objects.</li>
+  </ul>
+
   <h3 id="flows">A navigation test from the graph: <code>flows</code></h3>
 <pre><code>.\generate-page.ps1 flows</code></pre>
   <p>Writes <code>src/test/resources/features/navigation.feature</code>: for each page the crawl reached from its start page, a scenario that takes the shortest way there by links and clicks, and checks each page on the way.</p>
@@ -1001,6 +1014,7 @@ Explored: 9 click(s), 3 new page(s) found by clicking, 5 element(s) added from t
   <span class="k">Then</span> I should be on the "Trips New" page</code></pre>
   <ul>
     <li>A click uses the page file's element, or the one in <code>common.yaml</code>: first by the locators <code>watch</code> recorded, then when its name or a <code>link=</code>/<code>text=</code> locator matches the link's text. Otherwise it uses an inline locator (<code>link=Trips</code>, or the recorded one).</li>
+    <li>A click in a row keeps which row it was: <code>When I set the variable "name" to "Freelance"</code>, then <code>And I click "Edit row button"</code>; with <code>--test</code>, <code>clickEditRow("Freelance")</code>.</li>
     <li>The start page is the graph's first page with a page file, not the sign-in page: a watch often starts there.</li>
     <li>Pages without a page file, and visits (a typed address, the back button, a redirect: nothing was clicked), aren't used. An existing feature is kept unless <code>--force</code>; <code>--graph</code> reads another graph file.</li>
   </ul>
@@ -1050,7 +1064,7 @@ Explored: 9 click(s), 3 new page(s) found by clicking, 5 element(s) added from t
   <ol class="steps">
     <li><div><b>Rename for the reader.</b> Steps read like sentences, so names such as <code>Search</code>, <code>Results table</code> or <code>Place order button</code> work best. Rename freely: tests only use the names, and <code>--merge</code> keeps your renames.</div></li>
     <li><div><b>Fix <code># REVIEW</code> lines.</b> These have only a position locator, which breaks when the layout changes. Replace it with a better one, or ask for a <code>data-testid</code>.</div></li>
-    <li><div><b>Add placeholder locators for records.</b> Rows with a record number or a known value are written with <code>${record}</code> or <code>${name}</code> already; rename them (<code>Request in inbox</code>). For other rows and cards that hold data, add one entry per kind of record, with a <code>${variable}</code> the test fills in:
+    <li><div><b>Add placeholder locators for records.</b> Rows with a record number or a known value are written with <code>${record}</code> or <code>${name}</code> already; rename them (<code>Request in inbox</code>). The controls of other rows and cards are written once too, such as <code>Edit row button</code> for <code>${name}</code> (<a href="#rows">how</a>). For what the scanner leaves out, such as the row itself, add one entry per kind of record, with a <code>${variable}</code> the test fills in:
 <pre><code>Request in inbox:
   - "xpath=//li[.//*[normalize-space()='${requestNo}']]"
 Order row:
@@ -1105,6 +1119,7 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td><code>--config &lt;file&gt;</code></td><td>Crawl settings from this file instead of <code>crawl.yaml</code>. See <a href="#crawl-yaml">A crawl you run again</a>.</td></tr>
       <tr><td><code>--no-shots</code></td><td>No page screenshots in <code>crawl-report.html</code>.</td></tr>
       <tr><td><code>--diff</code></td><td>Compare with the page files instead of writing them. See <a href="#diff">diff</a>.</td></tr>
+      <tr><td><code>--tidy-rows &lt;file|dir&gt;</code> &#xB7; <code>--dry-run</code></td><td>Replace entries written once per row with one element per control &#xB7; only say what would change. See <a href="#tidy-rows">tidy-rows</a>.</td></tr>
       <tr><td><code>--explore</code></td><td>Click buttons, menu items, tabs and router links on each page: new addresses become pages, dialogs and tabs are merged into the page file; risky elements are never clicked. See <a href="#crawl">Navigation that isn't a link</a>.</td></tr>
       <tr><td><code>--explore-clicks &lt;n&gt;</code> &#xB7; <code>--explore-skip &lt;regex&gt;</code></td><td>Most clicks per page (default 25) &#xB7; more words never to click.</td></tr>
       <tr><td><code>--urls &lt;file&gt;</code></td><td>Scan the pages listed in a file (one url or path per line). <code>--url</code> becomes optional. See <a href="#crawl">Pages that no link leads to</a>.</td></tr>
@@ -1789,6 +1804,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>watch --url /</code></td><td>You use the app; every page you open gets a page file</td><td><a href="#generator">Capturing pages</a></td></tr>
       <tr><td><code>record --url /login --name "Sign in"</code></td><td>Records a feature as you click</td><td><a href="#record">Record a scenario</a></td></tr>
       <tr><td><code>diff --url / --crawl</code></td><td>What changed since the page files were written; writes no page file; exit code 1 if an element is missing</td><td><a href="#insight">What a crawl tells you</a></td></tr>
+      <tr><td><code>tidy-rows &lt;file|dir&gt; [--dry-run]</code></td><td>Replaces entries written once per row (<code>Button 2</code>, <code>Button 3</code>) with one element per control of a row</td><td><a href="#tidy-rows">One entry per row</a></td></tr>
       <tr><td><code>flows</code></td><td>A navigation feature, or with <code>--test</code> a TestNG class, from the last crawl's or watch's graph</td><td><a href="#insight">What a crawl tells you</a></td></tr>
       <tr><td><code>coverage</code></td><td>Which page files and elements no feature or page object uses</td><td><a href="#insight">What a crawl tells you</a></td></tr>
       <tr><td><code>validate [dir]</code></td><td>Checks the page files; exit code 1 on errors</td><td><a href="#generator2">Check page files</a></td></tr>
@@ -1924,6 +1940,10 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr class="grp"><td colspan="3">Page generator</td></tr>
       <tr><td><code>generator.data.values</code></td><td>empty</td><td>Known data values (people, customers), separated by <code>;</code> or <code>,</code>.</td></tr>
       <tr><td><code>generator.data.file</code></td><td><code>src/test/resources/generator/data-values.txt</code></td><td>The same, one per line.</td></tr>
+      <tr><td><code>generator.rows</code></td><td><code>true</code></td><td>Write the controls of rows, cards and list items once, found by the row's text (<a href="#rows">how</a>).</td></tr>
+      <tr><td><code>generator.rows.min</code> &#xB7; <code>generator.rows.max</code></td><td><code>2</code> &#xB7; <code>25</code></td><td>At least this many rows alike &#xB7; how many rows a row locator is tried on (every row is lined up, up to 500).</td></tr>
+      <tr><td><code>generator.rows.hover</code></td><td><code>false</code></td><td>Put the mouse over the first rows before a scan, to find buttons shown only then. Slower.</td></tr>
+      <tr><td><code>generator.icons</code></td><td><code>src/test/resources/generator/icons.txt</code></td><td>Your own icon words (<code>Name = word, word</code>), looked at before the built-in ones.</td></tr>
     </tbody>
   </table></div>
   </details>
@@ -2180,7 +2200,20 @@ Verify.contains("Message", page::message, "logged in");</code></pre>
     <li><b>Record data becomes a parameter.</b> A row, card, link or checkbox whose text or label holds a record number (<code>TR-2026-50058</code>, a UUID), an e-mail address or a known value (below) is written once for the whole list, with the value as <code>${record}</code>, <code>${email}</code> or <code>${name}</code>:
 <pre><code>Record button: xpath=//div[@role='button'][contains(normalize-space(), '${record}')]   # ${record}: e.g. TR-2026-50058
 Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
-      Other repeated rows and cards whose text holds a number are skipped; add a placeholder locator for them yourself (see <a href="#gen-review">After generating</a>).</li>
+      </li>
+    <li id="rows"><b>Rows, cards and list items are written once.</b> When the same controls repeat in every row of a table or grid, or in every card or list item, each control becomes one element, found by the row's text:
+<pre><code>Select row checkbox:   # ${name}: e.g. Freelance
+  - xpath=//div[@role='table']//div[@role='row'][.//div[normalize-space()='${name}']]//input[@type='checkbox']
+Delete row button:   # ${name}: e.g. Freelance
+  - xpath=//div[@role='table']//div[@role='row'][.//div[normalize-space()='${name}']]//button[.//i[contains(@class, 'bi-trash')]]</code></pre>
+      <ul>
+        <li><b>The placeholder</b> is the column that tells rows apart, named after its header (<code>Employee Id</code> becomes <code>${employeeId}</code>), else <code>${row}</code>. When one column isn't enough, two are used; in a table whose rows have nothing different, <code>${index}</code>, the row's number, marked <code>REVIEW</code>.</li>
+        <li><b>The name</b> is the control's text or label, its column's header, or what its icon says (a bin is <code>Delete</code>). An icon it doesn't know gives <code>Action 1 row button</code>, marked <code>REVIEW: no name</code>: add the icon's word to <code>src/test/resources/generator/icons.txt</code>, one line per name (<code>Assign = user-plus, assign</code>).</li>
+        <li><b>When a control can't be lined up</b>, because no locator finds it in every row and only there, each copy stays an element of its own, as without rows, and the scan says so: <code>rows: 'Select row checkbox' in Regions: no locator finds it in every row, so its 2 controls are written one per row (rows 1, 2)</code>. A control wrapped differently in one row (an extra <code>div</code> or <code>span</code>, a table cell laid out differently) still lines up.</li>
+        <li><b>The header's controls</b> (<code>Select all checkbox</code>, sort buttons) stay single elements, as do form fields and the sections of a form, menus, a control that only one row has, and tiles that each show a different icon (a launcher's <code>Assign Leave</code>, <code>Leave List</code>: different actions, not one per row). Each column of a board is a list of its own: <code>Open To do row button</code>.</li>
+        <li><b>In tests</b>: <code>page.clickDeleteRow("Freelance")</code>, or <code>When I set the variable "name" to "Freelance"</code> and <code>And I click "Delete row button"</code>.</li>
+      </ul>
+      What it can't do: it learns from what is on screen, so scan a list when it has at least two rows; in a virtualised or paged grid the locator finds a row that is rendered, and scrolling or paging to it is the test's job; buttons shown only while the mouse is over a row need <code>generator.rows.hover=true</code>, and can't be found at all when the page adds them only then; a row whose text has an apostrophe (<code>O'Brien</code>) can't be found with these locators. The key column and the icon names are good guesses: review them.</li>
     <li><b>Data stays out of names and locators.</b> Amounts (<code>&#x20B9;12,500</code>), dates, times, phone numbers, ages (<code>10d late</code>) and percentages are cut from names (<code>Add a note for Priya Nair</code> becomes <code>Add a note for</code>) and locators holding them are dropped.</li>
     <li><b>Known values</b>: people, customers or products from your seed data are listed in <code>generator.data.values</code> (config, separated by <code>;</code> or <code>,</code>) or in <code>src/test/resources/generator/data-values.txt</code> (one per line, <code>#</code> for comments; <code>generator.data.file</code> names another file). The generator never names an element after them.</li>
     <li><b>Two records tell data apart.</b> In <code>--watch</code> and <code>--crawl</code>, the second record of a page (<code>/people/2</code> after <code>/people/1</code>) is compared with the page file: an element found by its place but showing other text (the person's name in the heading) is renamed (<code>Page heading</code>, or <code>Record</code> in place of the value), its text locators are dropped, and both texts count as known values for the rest of the run. The crawl report lists these, and names still holding data, under <b>Looks like data</b>.</li>

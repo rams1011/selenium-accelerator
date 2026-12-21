@@ -32,6 +32,10 @@ final class Options {
     boolean noShadow;
     /** --diff: compare each page with its page file and report what changed; nothing is written. */
     boolean diff;
+    /** --tidy-rows: the page file, or the folder of them, whose entries per row become one element per control. */
+    Path tidyRows;
+    /** --dry-run: with --tidy-rows, only say what would change. */
+    boolean dryRun;
     /** --no-shots: no screenshot of each page for the HTML crawl report. */
     boolean noShots;
     /** --explore: click navigation that isn't a link, and merge tabs and dialogs into the page files. */
@@ -107,6 +111,8 @@ final class Options {
                 case "--no-shadow" -> o.noShadow = true;
                 case "--diff" -> o.diff = true;
                 case "--no-shots" -> o.noShots = true;
+                case "--tidy-rows" -> o.tidyRows = Path.of(value(args, ++i, a));
+                case "--dry-run" -> o.dryRun = true;
                 case "--max-pages" -> {
                     o.maxPages = Integer.parseInt(value(args, ++i, a));
                     o.maxPagesSet = true;
@@ -158,6 +164,23 @@ final class Options {
                 o.config = configFile;
             }
             boolean list = o.urlsFile != null || o.sitemap != null || !o.startUrls.isEmpty();
+            if (o.tidyRows != null) {
+                if (multi || o.watch || o.diff || o.merge || o.force || o.print) {
+                    throw new IllegalArgumentException("--tidy-rows is used on its own (with --dry-run, --url, --interactive,"
+                            + " --click or --select)");
+                }
+                Path asGiven = o.tidyRows;
+                if (!java.nio.file.Files.exists(asGiven)) {
+                    o.tidyRows = o.outDir.resolve(asGiven);   // just the file's name, as the hints give it
+                }
+                if (!java.nio.file.Files.exists(o.tidyRows)) {
+                    throw new IllegalArgumentException("--tidy-rows: no file " + asGiven);
+                }
+                return o;
+            }
+            if (o.dryRun) {
+                throw new IllegalArgumentException("--dry-run is for --tidy-rows");
+            }
             if (o.url == null && !list) {
                 throw new IllegalArgumentException("--url is required (or --urls <file> / --sitemap)");
             }

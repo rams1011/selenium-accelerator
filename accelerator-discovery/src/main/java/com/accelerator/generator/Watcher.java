@@ -185,7 +185,7 @@ public final class Watcher {
             if (lastUrl != null && !Urls.key(lastUrl).equals(key)) {
                 WatchPage.Click way = clickThatLed(lastUrl);
                 if (way != null) {
-                    report.edge(lastUrl, Urls.clean(url), way.name(), "click", way.locators());
+                    report.edge(lastUrl, Urls.clean(url), way.name(), "click", way.locators(), way.values());
                 } else {
                     report.edge(lastUrl, Urls.clean(url), null, "visit");
                 }
@@ -304,8 +304,13 @@ public final class Watcher {
         }
         try {
             // a page you visit again later only adds what is new
-            List<ScannedElement> written = Capture.capture(driver, name, file, ScanRequest.of(o),
-                    WritePolicy.of(o).merging(!o.force)).elements();
+            Capture.Result result = Capture.capture(driver, name, file, ScanRequest.of(o),
+                    WritePolicy.of(o).merging(!o.force));
+            List<ScannedElement> written = result.elements();
+            if (result.rowHint() != null) {
+                System.out.println("  " + result.rowHint());
+                report.rows(result.rowHint());
+            }
             report.dataFrom(file, written);
             int count = written.size();
             boolean merged = existed && !o.force;

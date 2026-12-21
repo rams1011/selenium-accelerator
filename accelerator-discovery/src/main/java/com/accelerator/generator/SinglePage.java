@@ -16,13 +16,16 @@ final class SinglePage {
 
     /**
      * Scans the current page and writes (or merges, or prints) its page file as the command line asked, with the
-     * console messages of a single-page run and a crawl. Returns the elements written.
+     * console messages of a single-page run and a crawl. Returns what was written.
      */
-    static List<ScannedElement> write(WebDriver driver, Options o, String pageName, Path file) throws IOException {
+    static Capture.Result write(WebDriver driver, Options o, String pageName, Path file) throws IOException {
         Capture.Result r = Capture.capture(driver, pageName, file, ScanRequest.of(o), WritePolicy.of(o));
+        if (r.rowHint() != null) {
+            System.out.println("Note: " + r.rowHint());
+        }
         if (r.nothingNew()) {
             System.out.println("Nothing new: every scanned element is already in " + file);
-            return List.of();
+            return r;
         }
         if (!r.printed()) {
             System.out.printf("Fingerprints of %d element(s) saved to %s%n", r.fingerprints(),
@@ -30,7 +33,7 @@ final class SinglePage {
                             ObjectRepository.fileName(pageName) + ".json"));
         }
         summary(file, r.elements(), o, pageName);
-        return r.elements();
+        return r;
     }
 
     private static void summary(Path file, List<ScannedElement> elements, Options o, String pageName) {

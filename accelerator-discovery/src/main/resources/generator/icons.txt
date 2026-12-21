@@ -1,0 +1,30 @@
+# What an icon-only button in a row does, from words in its icon: class names (bi-trash, fa-pen, mdi-delete), Material
+# ligature text (delete), an svg's title, data-icon, data-testid (DeleteIcon) or <use href="#icon-edit">.
+# One line per name: Name = word, word, ...   The first line with a word the icon has wins.
+# Add your own in src/test/resources/generator/icons.txt (setting generator.icons): its lines are looked at first.
+Download = download
+Upload = upload
+Delete = trash, delete, bin, remove, garbage
+Edit = pencil, edit, pen, create
+View = eye, view, visibility, preview
+Copy = copy, duplicate, clone, files
+Print = print, printer
+Share = share
+Send = send, mail, envelope, email
+Assign = assign
+Lock = lock
+Unlock = unlock
+Archive = archive
+Restore = restore, undo
+Refresh = refresh, reload, sync
+Favourite = star, heart, favorite, favourite, bookmark
+Settings = gear, cog, settings
+Search = search, magnify
+Reject = ban, reject, deny, block
+Approve = check, checkmark, tick, approve, done
+Add = plus, add
+Close = close, times, xmark, x, cross, cancel
+Expand = expand, chevron, caret, collapse
+Move = drag, grip, move, handle
+Info = info, help, question
+More = more, dots, kebab, ellipsis, meatballs, vert, horiz, overflow

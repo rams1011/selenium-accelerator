@@ -99,12 +99,27 @@ public final class DriverFactory {
 
         driver.manage().timeouts().pageLoadTimeout(Duration.ofSeconds(ConfigManager.pageLoadTimeout()));
         driver.manage().timeouts().implicitlyWait(Duration.ZERO); // explicit waits only
-        if (ConfigManager.get("mobile.emulation", "").isEmpty()) {
-            driver.manage().window().setSize(new Dimension(
-                    ConfigManager.getInt("window.width", 1920),
-                    ConfigManager.getInt("window.height", 1080)));
-        }
+        sizeWindow(driver);
         return driver;
+    }
+
+    /**
+     * Makes the window at least {@code window.width} x {@code window.height} (default 1920 x 1080; the screen may allow
+     * less), unless {@code mobile.emulation} sets the size. A page can show other elements when it is narrower (a
+     * table's checkboxes can go). Never shrinks a window. Returns true when the size changed.
+     */
+    public static boolean sizeWindow(WebDriver driver) {
+        if (!ConfigManager.get("mobile.emulation", "").isEmpty()) {
+            return false;
+        }
+        int width = ConfigManager.getInt("window.width", 1920);
+        int height = ConfigManager.getInt("window.height", 1080);
+        Dimension now = driver.manage().window().getSize();
+        if (now.getWidth() >= width && now.getHeight() >= height) {
+            return false;
+        }
+        driver.manage().window().setSize(new Dimension(Math.max(width, now.getWidth()), Math.max(height, now.getHeight())));
+        return !driver.manage().window().getSize().equals(now);
     }
 
     /**

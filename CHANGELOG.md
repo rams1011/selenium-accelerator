@@ -6,6 +6,34 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ## [Unreleased]
 
+### Fixed
+- `--interactive` makes the window `window.width` x `window.height` again after Enter, so a window narrowed while
+  signing in doesn't hide elements (a responsive table's checkboxes) from the scan or `tidy-rows`.
+- Rows past the first 25 (`generator.rows.max`) were written one element per row; every row (up to 500) is now
+  lined up, and `generator.rows.max` only limits how many rows a row locator is tried on.
+- A table's row checkboxes could vanish from the page file when one row wrapped its checkbox differently (OrangeHRM's
+  own-user row): unnamed controls in a table are lined up by column, and controls that no row locator finds are
+  written as elements of their own instead of being left out.
+- Cards and list items line up a control with no name even when one item wraps it in an extra `div` or `span`.
+
+### Added
+- The scan prints a `rows:` line for each control of a row that no locator finds in every row, saying which rows
+  have it and that they are written one per row (or left to the table steps in a `<table>`).
+
+### Added (rows, cards and list items in the page scanner)
+- **One element per control of a row**, instead of one per row: `Select row checkbox`, `Delete row button`,
+  `Open row link`, found by the text that tells rows apart (`${name}` after the column's header, else `${row}`; two
+  columns when one isn't enough; `${index}` when nothing is). For tables, ARIA grids, cards, lists and board columns,
+  by structure, whatever the library. Form fields and form sections, menus, a control only one row has, and tiles
+  that each show a different icon (a dashboard's quick-launch buttons) stay single elements.
+- **Icon buttons get a name** from their icon (`generator/icons.txt`; a project's own words in `generator.icons`).
+- **`tidy-rows <file|dir> [--dry-run]`** replaces the entries older scans wrote once per row. Merges, `diff` and the
+  crawl report say which files have them. Entries a test uses are kept and listed.
+- **`watch` and `flows`**: a click in a row keeps the row's value (`clickEditRow("Freelance")`, or the steps
+  `I set the variable "name" to "Freelance"` and `I click "Edit row button"`).
+- **Settings**: `generator.rows`, `generator.rows.min`, `generator.rows.max`, `generator.rows.hover`, `generator.icons`.
+- Elements with `role=table` or `role=treegrid` are tables, as `<table>` and `role=grid` were.
+
 ### Changed (Java 17)
 - The accelerator, the archetype's project template and the CI pipeline and Docker image target **Java 17**
   (`maven.compiler.release=17`; the release check accepts Java 17 or later). No code changes were needed, and every

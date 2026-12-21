@@ -1,6 +1,11 @@
 # Rows, cards and list items as one `${row}` element
 
-Status: plan, not implemented.
+Status: implemented (`rows.js`, `icons.txt`, `RowSettings`, `RowEntries`, `TidyRows`, `RowsTest`).
+
+Decided: the placeholder is the column header, else `row`; old entries are left to `tidy-rows`; hover is off by default;
+one collection per kanban column, named after it. Different from the plan: `generator.rows.slot.share` was left out
+(the rule "two or more rows have it" already decides every case), and actions a page adds to the DOM only while the
+mouse is over a row aren't found even with `generator.rows.hover`. The checks on real projects below weren't run.
 
 ## Context
 

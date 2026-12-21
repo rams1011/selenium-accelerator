@@ -32,6 +32,10 @@ final class StartPage {
             System.out.println(">>> Bring the page into the state you want to capture (log in, open menus, ...).");
             System.out.println(">>> Then press Enter here to scan.");
             new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)).readLine();
+            // a window made narrower while signing in (snapped beside the terminal) can hide a page's elements
+            if (com.accelerator.driver.DriverFactory.sizeWindow(driver)) {
+                System.out.println("Window made wider again: " + driver.manage().window().getSize());
+            }
             Waits.pageReady();
         }
         if (o.waitFor != null) {

@@ -110,6 +110,16 @@ final class Cli {
                                    with --url (one page), --crawl, --urls and --sitemap. Exit code 1 if an
                                    element is missing. Same as the 'diff' command.
 
+            Rows, cards and lists:
+              The controls a page has once per row, card or list item are written once, found by the row's text:
+              "Edit row button" for ${name} (settings: generator.rows, generator.rows.hover, generator.icons).
+              --tidy-rows <file|dir>
+                                   Page files from before: open each page and replace the entries written once per
+                                   row ("Button 2", "Button 3" ...) with those elements. An entry a test in
+                                   src/test uses is listed and kept. Sign in first with --url and --interactive,
+                                   --click or --select. Same as the 'tidy-rows' command.
+              --dry-run            With --tidy-rows: only say what would change.
+
             Every multi-page run also writes target/crawl-graph.json (pages and the links, clicks and visits between
             them; input for the 'flows' and 'coverage' commands) and target/crawl-report.html (a card per page with
             its screenshot and where it leads).
@@ -289,6 +299,12 @@ final class Cli {
         try {
             DriverManager.start();
             WebDriver driver = DriverManager.getDriver();
+            if (o.tidyRows != null) {
+                if (o.url != null || o.interactive || !o.actions.isEmpty()) {
+                    StartPage.open(driver, o, "/");   // where to sign in, or the page of the one file
+                }
+                return TidyRows.run(driver, o);
+            }
             StartPage.open(driver, o, listed.isEmpty() ? null : listed.get(0));
 
             if (o.watch) {

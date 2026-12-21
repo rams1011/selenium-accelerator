@@ -143,6 +143,10 @@ final class Crawler {
             r.missing().forEach(m -> System.out.println("    missing: " + m));
             r.healed().forEach(m -> System.out.println("    found by a fallback: " + m));
             r.added().forEach(m -> System.out.println("    new: " + m));
+            if (r.rowHint() != null) {
+                System.out.println("    " + r.rowHint());
+                report.rows(r.rowHint());
+            }
             report.page(url, pageName, file, "diff: " + r.summary());
             report.diff(pageName, file, r);
         } catch (IllegalArgumentException | WebDriverException e) {
@@ -411,7 +415,9 @@ final class Crawler {
                 } else {
                     try {
                         boolean existed = Files.exists(file);
-                        List<ScannedElement> elements = SinglePage.write(driver, o, name, file);
+                        Capture.Result result = SinglePage.write(driver, o, name, file);
+                        List<ScannedElement> elements = result.elements();
+                        report.rows(result.rowHint());
                         report.dataFrom(file, elements);
                         synchronized (this) {
                             fileByKey.putIfAbsent(Urls.key(url), file);

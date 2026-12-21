@@ -251,4 +251,40 @@ public class FlowsAndCoverageTest {
         Assert.assertEquals(exit, 1);
         Assert.assertTrue(console.toString(StandardCharsets.UTF_8).contains("run codegen first"), console.toString(StandardCharsets.UTF_8));
     }
+
+    @Test
+    public void aClickInARowPassesTheRowsValue() throws Exception {
+        Path pages = Files.createTempDirectory("row-click");
+        String row = "xpath=//tr[.//td[normalize-space()='${name}']]//button[normalize-space()='Edit']";
+        Files.writeString(pages.resolve("staff.yaml"), "schemaVersion: 2\nurl: /staff\nelements:\n  Edit row button: \"" + row + "\"\n");
+        Files.writeString(pages.resolve("person.yaml"), "schemaVersion: 2\nurl: /person\nelements:\n  Name: id=name\n");
+        NavGraph graph = new NavGraph("http://localhost", "2026-12-20 10:00",
+                List.of(new NavGraph.Node("Staff", "http://localhost/staff", "staff.yaml", "written", null),
+                        new NavGraph.Node("Person", "http://localhost/person", "person.yaml", "written", null)),
+                List.of(new NavGraph.Link("Staff", "Person", "Edit row button", "click", List.of(row), java.util.Map.of("name", "Ann Lee"))));
+        Path file = pages.resolve("graph.json");
+        graph.write(file);
+        Assert.assertEquals(NavGraph.read(file), graph, "the value is read back");
+
+        String feature = Flows.feature(graph, pages, file);
+        Assert.assertTrue(feature.contains("When I set the variable \"name\" to \"Ann Lee\"\n    And I click \"Edit row button\""), feature);
+
+        Path java = pages.resolve("java");
+        Assert.assertEquals(CodeGenerator.run(new String[]{"--code", pages.toString(), "--package", "gen.pages", "--java-out", java.toString()}), 0);
+        Assert.assertEquals(Flows.run(new String[]{"--test", "--graph", file.toString(), "--pages", pages.toString(), "--java-out",
+                java.toString(), "--package", "gen.pages"}, System.out), 0);
+        try (var f = Files.walk(java)) {
+            Path test = f.filter(p -> p.toString().contains("tests") && p.toString().endsWith(".java")).findFirst().orElseThrow();
+            Assert.assertTrue(Files.readString(test).contains(".clickEditRow(\"Ann Lee\");"), Files.readString(test));
+        }
+    }
+
+    @Test
+    public void tidyKeepsAnEntryATestUses() {
+        var sources = java.util.Map.of(Path.of("StaffTest.java"), "new StaffPage().open().clickButton2();",
+                Path.of("other.feature"), "Given I am on the \"Other\" page\n When I click \"Button 3\"");
+        Assert.assertEquals(TidyRows.usedIn("Button 2", "staff", sources), "StaffTest.java");
+        Assert.assertNull(TidyRows.usedIn("Button 3", "staff", sources), "another page's button");
+        Assert.assertEquals(TidyRows.usedIn("Button 3", "other", sources), "other.feature");
+    }
 }
