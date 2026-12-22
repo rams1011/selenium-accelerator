@@ -163,7 +163,7 @@ final class TidyRows {
     }
 
     /** The test sources that could name an element, without the generated page object bases. */
-    private static Map<Path, String> sources(Path root) throws IOException {
+    static Map<Path, String> sources(Path root) throws IOException {
         Map<Path, String> out = new LinkedHashMap<>();
         if (!Files.isDirectory(root)) {
             return out;
@@ -180,11 +180,16 @@ final class TidyRows {
      * The file that uses the entry {@code name} of the page file {@code stem}.yaml, or null: one about that page (its
      * name in quotes, or its page object) that has the entry's name in quotes or calls its method.
      */
+    /** A page object call of the entry {@code name}: clickPimLink(, pimLink(, setRememberMe( ... */
+    static Pattern callOf(String name) {
+        String base = CodeGenerator.identifier(CodeGenerator.kind(name)[0], true);
+        return Pattern.compile("\\b(?:(?:click|set|is|fill|enter|select)" + base + "|"
+                + base.substring(0, 1).toLowerCase(Locale.ROOT) + base.substring(1) + ")(?:Text|Button|Link|Checkbox)?\\s*\\(");
+    }
+
     static String usedIn(String name, String stem, Map<Path, String> sources) {
         String page = CodeGenerator.identifier(stem, true);
-        String base = CodeGenerator.identifier(CodeGenerator.kind(name)[0], true);
-        Pattern call = Pattern.compile("\\b(?:(?:click|set|is|fill|enter|select)" + base + "|"
-                + base.substring(0, 1).toLowerCase(Locale.ROOT) + base.substring(1) + ")(?:Text|Button|Link|Checkbox)?\\s*\\(");
+        Pattern call = callOf(name);
         for (Map.Entry<Path, String> s : sources.entrySet()) {
             String text = s.getValue();
             boolean about = text.contains(page);

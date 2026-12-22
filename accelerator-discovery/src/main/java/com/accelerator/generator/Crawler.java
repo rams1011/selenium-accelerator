@@ -114,6 +114,10 @@ final class Crawler {
         }
         if (!o.print && !o.diff) {   // fixing data in the files is writing: not with --diff
             compareRecords(driver, otherRecords, fileByKey, report);
+            String shared = written.size() >= 3 ? CommonElements.hint(o.outDir) : null;
+            if (shared != null) {
+                System.out.println(shared);
+            }
         }
         Path reportFile = report.write(o, new ArrayList<>(queue));
         System.out.println("Crawl report: " + reportFile.toAbsolutePath()

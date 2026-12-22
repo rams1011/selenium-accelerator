@@ -90,7 +90,7 @@ final class UiDiff {
             e.locators().forEach(l -> knownLocators.add(l.trim()));
         });
         List<String> added = new ArrayList<>();
-        for (ScannedElement s : Scanner.scan(driver, request).elements()) {
+        for (ScannedElement s : CommonElements.leaveOut(driver, file, Scanner.scan(driver, request).elements())) {
             if (!PageFiles.known(s, knownLocators, knownNames)) {
                 added.add(s.name + " (" + s.locators.get(0) + ")");
             }

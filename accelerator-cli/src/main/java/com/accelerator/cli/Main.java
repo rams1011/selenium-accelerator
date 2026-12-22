@@ -40,6 +40,7 @@ public final class Main {
         COMMANDS.put("explore", "Crawl and also click menus, tabs and dialogs (risky actions are never clicked)");
         COMMANDS.put("watch", "You use the app in a browser; every page you open gets a page file");
         COMMANDS.put("diff", "Compare pages with their page files: missing, fallback-only and new elements (--url, --crawl); exit 1 if missing");
+        COMMANDS.put("common", "Move the elements most page files share (menu, header) to common.yaml: common [dir] (--dry-run, --min 80%)");
         COMMANDS.put("tidy-rows", "Replace page file entries written once per row with one element per control: tidy-rows <file|dir> (--dry-run)");
         COMMANDS.put("record", "Record what you do in the browser as a feature (--url, --name)");
         COMMANDS.put("validate", "Check the page files [dir]; exit code 1 on errors");
@@ -79,6 +80,7 @@ public final class Main {
                 case "record" -> PageGenerator.execute(with("--record", rest));
                 case "diff" -> PageGenerator.execute(with("--diff", rest));
                 case "tidy-rows" -> PageGenerator.execute(with("--tidy-rows", rest));
+                case "common" -> PageGenerator.execute(with("--common", rest));
                 case "flows" -> Flows.run(rest, out);
                 case "coverage" -> Coverage.run(rest, out);
                 case "stability" -> Stability.run(rest, out);

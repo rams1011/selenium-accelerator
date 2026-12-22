@@ -58,6 +58,7 @@ final class Capture {
     private static Result write(WebDriver driver, String pageName, Path file, List<ScannedElement> elements,
                                 Map<String, String> frames, WritePolicy policy, ScanRequest request) throws IOException {
         boolean merging = policy.merge() && Files.exists(file) && !PageFiles.placeholder(file);
+        elements = CommonElements.leaveOut(driver, file, elements);   // the menu and header are in common.yaml
         String yaml;
         String rowHint = null;
         if (merging) {

@@ -743,10 +743,22 @@ And I select "Pro" from "Plan dropdown"</code></pre>
   <p>In a feature, switch to it without a URL check with <code>When I am working on the "Cancel Order Dialog" page</code>, then back with <code>When I am working on the "Orders" page</code>.</p>
 
   <h3 id="gen-common">Header, menu and footer: <code>common.yaml</code></h3>
-  <p>Shared navigation shouldn't be repeated in every page file. Scan it once into <code>common.yaml</code>, which steps and page objects search after the current page.</p>
+  <p>Shared navigation shouldn't be repeated in every page file. <code>common.yaml</code> (no <code>url</code>) holds it once: steps and page objects look there after the current page, so <code>When I click "PIM link"</code> works on every page, and in Java <code>common().clickPimLink()</code>.</p>
+  <p>Page files you already have: <code>common</code> moves what most of them share there and removes it from the pages. It reads the files and their fingerprints only, so it needs no browser and no sign-in.</p>
+<pre><code>.\generate-page.ps1 common --dry-run      <span class="c"># what would move, and what stays and why</span>
+.\generate-page.ps1 common                <span class="c"># move it; then run codegen again</span></code></pre>
+  <ul>
+    <li><b>What moves:</b> an element whose first locator is the same in 80% of the page files (at least 3; <code>--min 5</code> or <code>--min 60%</code> to change it) and, where fingerprints exist, has the same text and link at the same place on each page. A page's own <code>Save button</code> with <code>text=Save</code> sits somewhere else on each page and stays. A position-based locator moves only when the fingerprints confirm it on every page. A link to the same page may sit lower on longer pages (a footer).</li>
+    <li><b>Written differently on some pages:</b> <code>text=Admin</code> on most pages but <code>//a[normalize-space()='Admin']</code> where a heading also says Admin is one element when the name and text agree. <code>common.yaml</code> gets the stricter locator, which finds it on every page. A name split over locators nothing says are the same is listed.</li>
+    <li><b>Never:</b> elements with <code>${&#x2026;}</code>, elements in frames, the sign-in page (<code>auth.page</code>).</li>
+    <li><b>Names:</b> the name most files use. A copy you renamed in one file stays there and is listed (<code>kept 'Main PIM' in ...: the same element as 'PIM link'</code>). Names <code>common.yaml</code> already has are not added again.</li>
+    <li><b>Your code:</b> steps keep working. A page object call such as <code>employees.clickPimLink()</code>, or <code>"Employees &gt; PIM link"</code>, is listed with what to write instead (<code>common().clickPimLink()</code>, <code>"PIM link"</code>).</li>
+    <li><b>Afterwards:</b> scans, crawls, watch and <code>diff</code> leave out what <code>common.yaml</code> has (<code>N element(s) are in common.yaml: left out</code>), so they don't come back; <code>generator.common.skip=false</code> keeps them. A crawl that wrote 3 or more files says when they share elements.</li>
+  </ul>
+  <p>Or scan the navigation into <code>common.yaml</code> yourself, and the pages without it:</p>
 <pre><code>.\generate-page.ps1 --url / --name Common --scope "aside" --include links,buttons
-.\generate-page.ps1 --url / --name Common --scope "header" --merge</code></pre>
-  <p>Then remove the same elements from the page files, or scan pages with <code>--scope "main"</code> from the start.</p>
+.\generate-page.ps1 --url / --name Common --scope "header" --merge
+.\generate-page.ps1 --url / --name Home --crawl --scope "main"</code></pre>
 
   <h3>Only part of a page, or only some kinds</h3>
 <pre><code>.\generate-page.ps1 --url /checkout --name Checkout --scope "form#checkout" --include fields,buttons,messages</code></pre>
@@ -1119,6 +1131,7 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td><code>--config &lt;file&gt;</code></td><td>Crawl settings from this file instead of <code>crawl.yaml</code>. See <a href="#crawl-yaml">A crawl you run again</a>.</td></tr>
       <tr><td><code>--no-shots</code></td><td>No page screenshots in <code>crawl-report.html</code>.</td></tr>
       <tr><td><code>--diff</code></td><td>Compare with the page files instead of writing them. See <a href="#diff">diff</a>.</td></tr>
+      <tr><td><code>--common [dir]</code> &#xB7; <code>--dry-run</code> &#xB7; <code>--min &lt;n|n%&gt;</code></td><td>Move the elements most page files share to <code>common.yaml</code> &#xB7; only say what would move &#xB7; on how many files (default 80%). See <a href="#gen-common">common.yaml</a>.</td></tr>
       <tr><td><code>--tidy-rows &lt;file|dir&gt;</code> &#xB7; <code>--dry-run</code></td><td>Replace entries written once per row with one element per control &#xB7; only say what would change. See <a href="#tidy-rows">tidy-rows</a>.</td></tr>
       <tr><td><code>--explore</code></td><td>Click buttons, menu items, tabs and router links on each page: new addresses become pages, dialogs and tabs are merged into the page file; risky elements are never clicked. See <a href="#crawl">Navigation that isn't a link</a>.</td></tr>
       <tr><td><code>--explore-clicks &lt;n&gt;</code> &#xB7; <code>--explore-skip &lt;regex&gt;</code></td><td>Most clicks per page (default 25) &#xB7; more words never to click.</td></tr>
@@ -1804,6 +1817,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>watch --url /</code></td><td>You use the app; every page you open gets a page file</td><td><a href="#generator">Capturing pages</a></td></tr>
       <tr><td><code>record --url /login --name "Sign in"</code></td><td>Records a feature as you click</td><td><a href="#record">Record a scenario</a></td></tr>
       <tr><td><code>diff --url / --crawl</code></td><td>What changed since the page files were written; writes no page file; exit code 1 if an element is missing</td><td><a href="#insight">What a crawl tells you</a></td></tr>
+      <tr><td><code>common [dir] [--dry-run] [--min 80%]</code></td><td>Moves what most page files share (menu, header, footer) to <code>common.yaml</code> and removes it from the pages; no browser</td><td><a href="#gen-common">common.yaml</a></td></tr>
       <tr><td><code>tidy-rows &lt;file|dir&gt; [--dry-run]</code></td><td>Replaces entries written once per row (<code>Button 2</code>, <code>Button 3</code>) with one element per control of a row</td><td><a href="#tidy-rows">One entry per row</a></td></tr>
       <tr><td><code>flows</code></td><td>A navigation feature, or with <code>--test</code> a TestNG class, from the last crawl's or watch's graph</td><td><a href="#insight">What a crawl tells you</a></td></tr>
       <tr><td><code>coverage</code></td><td>Which page files and elements no feature or page object uses</td><td><a href="#insight">What a crawl tells you</a></td></tr>
@@ -1941,6 +1955,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>generator.data.values</code></td><td>empty</td><td>Known data values (people, customers), separated by <code>;</code> or <code>,</code>.</td></tr>
       <tr><td><code>generator.data.file</code></td><td><code>src/test/resources/generator/data-values.txt</code></td><td>The same, one per line.</td></tr>
       <tr><td><code>generator.rows</code></td><td><code>true</code></td><td>Write the controls of rows, cards and list items once, found by the row's text (<a href="#rows">how</a>).</td></tr>
+      <tr><td><code>generator.common.skip</code></td><td><code>true</code></td><td>Scans, crawls, watch and diff leave out the elements <code>pages/common.yaml</code> has.</td></tr>
       <tr><td><code>generator.rows.min</code> &#xB7; <code>generator.rows.max</code></td><td><code>2</code> &#xB7; <code>25</code></td><td>At least this many rows alike &#xB7; how many rows a row locator is tried on (every row is lined up, up to 500).</td></tr>
       <tr><td><code>generator.rows.hover</code></td><td><code>false</code></td><td>Put the mouse over the first rows before a scan, to find buttons shown only then. Slower.</td></tr>
       <tr><td><code>generator.icons</code></td><td><code>src/test/resources/generator/icons.txt</code></td><td>Your own icon words (<code>Name = word, word</code>), looked at before the built-in ones.</td></tr>

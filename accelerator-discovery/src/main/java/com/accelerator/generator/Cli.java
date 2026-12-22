@@ -161,6 +161,16 @@ final class Cli {
                                    date inputs take a LocalDate, file inputs upload a Path, tables give a WebTable.
                                    --force            overwrite your own classes and features too
 
+            Shared elements (no browser):
+              --common [dir]       Move the elements most page files share (menu, header, footer) to common.yaml
+                                   and remove them from the pages: the same first locator on 80% of the files (at
+                                   least 3) and, where fingerprints exist, the same text and link at the same place.
+                                   Steps find them there unchanged; page object calls are listed with common().
+                                   Scans then leave out what common.yaml has (generator.common.skip=false: keep).
+                                   Same as the 'common' command.
+              --dry-run            With --common: only say what would move.
+              --min <n|n%>         With --common: on how many page files an element must be (default 80%).
+
             Check page files (no browser):
               --validate [dir]     YAML errors, duplicate names, misspelled locator prefixes (ccs=), invalid
                                    XPath, unclosed ${...}, two names for one locator. Exit code 1 on errors.
@@ -235,6 +245,9 @@ final class Cli {
         }
         if (Arrays.asList(args).contains("--validate")) {
             return validate(args);          // no browser: checks the page files
+        }
+        if (Arrays.asList(args).contains("--common")) {
+            return CommonElements.run(args); // no browser: moves what most page files share to common.yaml
         }
         if (Arrays.asList(args).contains("--record")) {
             return Recorder.run(args);      // a visible browser: records what you do as a feature

@@ -222,6 +222,13 @@ final class PageFiles {
                 .replaceAll(java.util.regex.Matcher.quoteReplacement(value)).equals(e.resolved(scanned));
     }
 
+    /** The lines of the element {@code name} as the file has them (its name line and everything under it), or null. */
+    static String block(String content, String name) {
+        List<String> lines = List.of(content.split("\n", -1));
+        int start = keyLine(lines, name);
+        return start < 0 ? null : String.join("\n", lines.subList(start, blockEnd(lines, start)));
+    }
+
     /** {@code content} without the element {@code name}: its name line and everything under it. */
     static String removeElement(String content, String name) {
         List<String> lines = new ArrayList<>(List.of(content.split("\n", -1)));

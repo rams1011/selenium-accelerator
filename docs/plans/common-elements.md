@@ -1,6 +1,11 @@
 # Shared elements into `common.yaml`
 
-Status: planned.
+Status: implemented (`CommonElements`, `CommonElementsTest`, `CommonScanTest`).
+
+Decided: the plan's defaults (80%, at least 3; move and report page object calls; leaving out on by default; layouts
+later). Added while checking OrangeHRM: copies written with different first locators are one element when their
+name and text agree (and the span text= finds sits in the link the xpath finds); `common.yaml` gets the stricter
+locator; a link may sit lower on longer pages. The browser test uses `site/rows/list.html` instead of a new page under `site/common/`.
 
 ## Context
 

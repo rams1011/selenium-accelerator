@@ -17,6 +17,17 @@ Each release lists what test projects must change under "Upgrade notes".
 - Cards and list items line up a control with no name even when one item wraps it in an extra `div` or `span`.
 
 ### Added
+- **`generate-page common [dir]`** moves the elements most page files share (menu, header, footer) into
+  `common.yaml` and removes them from the pages, with no browser: the same first locator on 80% of the files (at
+  least 3, `--min`) and, where fingerprints exist, the same tag, text and link at the same place on each page.
+  Position-based ones move only when fingerprints confirm them everywhere; renamed copies, `${...}` elements, frames
+  and the sign-in page stay. Fingerprints go to `common.json`. Page object calls and `"Page > Element"` names that
+  stop working are listed with the fix. Copies written with different locators on some pages (`text=Admin`, and
+  `//a[normalize-space()='Admin']` where a heading also says Admin) count as one element and `common.yaml` gets the
+  stricter locator. `--dry-run` reports only. A crawl that wrote 3 or more files says when they
+  share elements.
+- Scans, crawls, watch and `diff` leave out the elements `common.yaml` has, so they don't come back
+  (`generator.common.skip=false` keeps them).
 - The scan prints a `rows:` line for each control of a row that no locator finds in every row, saying which rows
   have it and that they are written one per row (or left to the table steps in a `<table>`).
 
