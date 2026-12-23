@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Runtime</title>
+<style>
+  .hidden { display: none; }
+  #colour-list li { cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Runtime</h1>
+<!-- ready: shows a second after the page loads; the spinner goes at the same time -->
+<p id="late" class="hidden">Loaded late</p>
+<p id="spinner">Loading...</p>
+
+<iframe id="payment" title="Payment" src="/payment-frame.html" width="400" height="150"></iframe>
+
+<button id="save" type="button">Save</button>
+<p id="saved"></p>
+
+<button id="open-panel" type="button">Open panel</button>
+<div id="panel" class="hidden">Panel</div>
+
+<button id="busy" type="button">Busy</button>
+<p id="busy-spinner" class="hidden">Working...</p>
+
+<label>Agree <input id="agree" type="checkbox"></label>
+<label for="size">Size</label>
+<select id="size"><option>Small</option><option>Large</option></select>
+<label for="name">Name</label>
+<input id="name">
+<div id="colour" role="combobox" tabindex="0">Pick a colour</div>
+<ul id="colour-list" role="listbox" class="hidden">
+  <li role="option">Red</li>
+  <li role="option">Dark blue</li>
+</ul>
+
+<script>
+  setTimeout(function () {
+    document.getElementById('late').classList.remove('hidden');
+    document.getElementById('spinner').classList.add('hidden');
+  }, 1000);
+  document.getElementById('save').onclick = function () {
+    fetch('/api/slow', { method: 'POST' }).then(function () {
+      document.getElementById('saved').textContent = 'Saved';
+    });
+  };
+  document.getElementById('open-panel').onclick = function () {
+    setTimeout(function () { document.getElementById('panel').classList.remove('hidden'); }, 800);
+  };
+  document.getElementById('busy').onclick = function () {
+    var s = document.getElementById('busy-spinner');
+    s.classList.remove('hidden');
+    setTimeout(function () { s.classList.add('hidden'); }, 800);
+  };
+  document.getElementById('colour').onclick = function () {
+    document.getElementById('colour-list').classList.remove('hidden');
+  };
+  document.querySelectorAll('#colour-list li').forEach(function (li) {
+    li.onclick = function () {
+      document.getElementById('colour').textContent = li.textContent;
+      document.getElementById('colour-list').classList.add('hidden');
+    };
+  });
+</script>
+</body>
+</html>

@@ -1,4 +1,0 @@
-url: /tables
-elements:
-  Users table: id=table1
-  Table rows: css=#table1 tbody tr

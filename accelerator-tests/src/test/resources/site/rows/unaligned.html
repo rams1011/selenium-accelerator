@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Regions</title><style>.card { border: 1px solid #ccc; margin: 6px; padding: 8px; width: 300px } input { width: 16px; height: 16px }</style></head>
+<body>
+<main>
+  <h1>Regions</h1>
+  <!-- Two cards have a checkbox; the third has none of those but one in its footer that looks just like it:
+       no locator finds only the first two, so they stay single elements and the scan says why -->
+  <section class="cards">
+    <div class="card"><h3>North</h3><p class="meta">Updated today</p><div class="pick"><input type="checkbox" class="choose"></div><a href="/open/north" class="open">Open</a></div>
+    <div class="card"><h3>South</h3><p class="meta">Updated today</p><div class="pick"><input type="checkbox" class="choose"></div><a href="/open/south" class="open">Open</a></div>
+    <div class="card"><h3>East</h3><p class="meta">Updated today</p><footer><input type="checkbox" class="choose"></footer><a href="/open/east" class="open">Open</a></div>
+  </section>
+</main>
+</body>
+</html>

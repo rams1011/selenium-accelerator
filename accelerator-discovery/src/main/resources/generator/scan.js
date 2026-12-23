@@ -1,0 +1,916 @@
+/*
+ * Page scanner used by PageGenerator. Runs inside the browser via executeScript.
+ * arguments[0] = { scope: css|null, include: [...], max: number }
+ * Returns { elements: [ { name, kind, locators: [..], quality, params, rules } ], title } or { error }.
+ *
+ * Every locator is checked to match exactly this element (or a node inside it) before it is returned,
+ * and locators are ranked from most to least stable:
+ *   test ids > stable id > name > label-linked > aria-label > visible text > placeholder
+ *   > scoped attribute css > text-anchored xpath > positional css path (flagged "weak").
+ */
+// The script runs in the application's page, with the page's globals: some libraries replace Array.from (MooTools on
+// Joomla sites wraps a Set in an array, Prototype.js turns it into []). Lists are copied with [...x], which no page
+// can replace, and nothing here relies on Array.from.
+const opts = arguments[0] || {};
+const root = opts.scope ? document.querySelector(opts.scope) : document.body;
+if (!root) {
+  return { error: 'Scope element not found: ' + opts.scope };
+}
+const include = new Set(opts.include || ['fields', 'buttons', 'links', 'tables', 'headings', 'messages']);
+// Message areas (flash, toast, error, result ...) are often empty/hidden until an action, but are what tests assert on.
+const MESSAGE_WORDS = /(^|[-_\s])(message|messages|msg|alert|error|errors|notice|notification|flash|toast|result|status|success|warning|feedback|loading|loader|spinner|progress)([-_\s]|$)/i;
+const MESSAGE_SELECTORS = ['[role=alert]', '[role=status]', '[aria-live]', '[id]', '[class]'];
+const max = opts.max || 150;
+
+// ------------------------------------------------------------------ what to collect
+const selectors = [];
+if (include.has('fields')) {
+  selectors.push('input:not([type=hidden])', 'select', 'textarea', '[contenteditable=""]', '[contenteditable=true]',
+    '[role=checkbox]', '[role=radio]', '[role=switch]', '[role=combobox]', '[role=textbox]');
+}
+if (include.has('buttons')) {
+  selectors.push('button', '[role=button]', '[role=tab]', '[role=menuitem]');
+}
+if (include.has('links')) {
+  selectors.push('a[href]', '[role=link]');
+}
+if (include.has('tables')) {
+  selectors.push('table', '[role=grid]', '[role=table]', '[role=treegrid]');
+}
+if (include.has('headings')) {
+  selectors.push('h1', 'h2', 'h3');
+}
+if (include.has('messages')) {
+  selectors.push(...MESSAGE_SELECTORS);
+}
+if (!selectors.length) {
+  return { error: 'Nothing to include' };
+}
+
+// ------------------------------------------------------------------ helpers
+const clean = s => (s || '').replace(/\s+/g, ' ').trim().replace(/[:*\s]+$/, '').trim();
+const normText = el => (el.textContent || '').replace(/\s+/g, ' ').trim();
+const humanize = s => (s || '').replace(/[-_.]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
+const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+
+function shorten(s, n) {
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n);
+  const sp = cut.lastIndexOf(' ');
+  return (sp > 10 ? cut.slice(0, sp) : cut).trim();
+}
+
+function stableId(id) {
+  return !!id && id.length <= 40
+    && !/\d{3,}|^[0-9a-f]{8}-|[:\s]|^(ember|ext-|ng-|react|mui-|rc_|j_id|gwt-|headlessui|radix|yui_)/i.test(id);
+}
+
+function q(css) {
+  try { return document.querySelectorAll(css); } catch (e) { return []; }
+}
+
+function uniqueCss(css, el) {
+  const r = q(css);
+  return r.length === 1 && (r[0] === el || el.contains(r[0]));
+}
+
+function xlit(s) {
+  if (s.indexOf("'") < 0) return "'" + s + "'";
+  if (s.indexOf('"') < 0) return '"' + s + '"';
+  return "concat('" + s.replace(/'/g, "',\"'\",'") + "')";
+}
+
+function uniqueXpath(xp, el) {
+  try {
+    const r = document.evaluate(xp, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    if (r.snapshotLength !== 1) return false;
+    const n = r.snapshotItem(0);
+    return n === el || el.contains(n);
+  } catch (e) {
+    return false;
+  }
+}
+
+function attrCss(tag, attr, val) {
+  return tag + '[' + attr + "='" + val.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "']";
+}
+
+function isVisible(el) {
+  const st = getComputedStyle(el);
+  if (st.display === 'none' || st.visibility === 'hidden') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+
+function kindOf(el) {
+  const tag = el.tagName.toLowerCase();
+  const type = (el.getAttribute('type') || '').toLowerCase();
+  const role = (el.getAttribute('role') || '').toLowerCase();
+  if (tag === 'table' || ['grid', 'table', 'treegrid'].includes(role)) return 'table';
+  if (/^h[1-3]$/.test(tag)) return 'heading';
+  if (tag === 'select' || role === 'combobox') return 'dropdown';
+  if (type === 'checkbox' || role === 'checkbox' || role === 'switch') return 'checkbox';
+  if (type === 'radio' || role === 'radio') return 'radio';
+  if (type === 'file') return 'file input';
+  if (tag === 'button' || ['submit', 'button', 'reset', 'image'].includes(type) || role === 'button' || role === 'menuitem') return 'button';
+  if (role === 'tab') return 'tab';
+  if (tag === 'a' || role === 'link') return 'link';
+  if (isMessage(el)) return 'message';
+  return 'field';
+}
+
+function isMessage(el) {
+  const tag = el.tagName.toLowerCase();
+  if (['input', 'select', 'textarea', 'button', 'a', 'label', 'form', 'body', 'html', 'script', 'style', 'svg', 'path', 'i'].includes(tag)) return false;
+  const role = (el.getAttribute('role') || '').toLowerCase();
+  if (role === 'alert' || role === 'status' || el.hasAttribute('aria-live')) return true;
+  if (stableId(el.id) && MESSAGE_WORDS.test(humanize(el.id))) return true;
+  return [...el.classList].some(c => stableClass(c) && MESSAGE_WORDS.test(humanize(c)));
+}
+
+function stableClass(c) {
+  return /^[a-z][a-z0-9_-]{2,30}$/i.test(c) && !/\d{3,}/.test(c)
+    && !/^(css|sc|jss|emotion|styled|makeStyles|tw|ng-|is-|has-)/i.test(c)
+    && !/^(active|selected|open|show|hidden|visible|disabled|focus|hover|fade|in|out)$/i.test(c);
+}
+
+/** Text right next to a field when there is no <label>, e.g. <input type=checkbox> checkbox 1 */
+function adjacentText(el) {
+  let n = el.nextSibling;
+  while (n && n.nodeType === 3 && !n.textContent.trim()) n = n.nextSibling;
+  if (n && n.nodeType === 3) return clean(n.textContent);
+  n = el.previousSibling;
+  while (n && n.nodeType === 3 && !n.textContent.trim()) n = n.previousSibling;
+  if (n && n.nodeType === 3) return clean(n.textContent);
+  return '';
+}
+
+function labelText(el) {
+  const aria = el.getAttribute('aria-label');
+  if (clean(aria)) return clean(aria);
+  const by = el.getAttribute('aria-labelledby');
+  if (by) {
+    const t = by.split(/\s+/).map(id => document.getElementById(id)).filter(Boolean).map(e => e.textContent).join(' ');
+    if (clean(t)) return clean(t);
+  }
+  if (el.labels && el.labels.length) {
+    const t = [...el.labels].map(l => l.textContent).join(' ');
+    if (clean(t)) return clean(t);
+  }
+  return '';
+}
+
+// Text that repeats what a form field holds (the person's name as the heading of their profile) is data: it changes
+// with the record, so it is used neither for the element's name nor for its locator.
+let dataFields = null;
+function dataField(el) {
+  if (!['heading', 'button', 'link', 'tab', 'message'].includes(kindOf(el))) return null;
+  if (!dataFields) {
+    dataFields = new Map();
+    for (const f of document.querySelectorAll('input, textarea, select')) {
+      if (!isVisible(f)) continue;
+      const t = f.tagName === 'SELECT'
+        ? (f.value && f.selectedOptions[0] ? normText(f.selectedOptions[0]) : '')
+        : ['checkbox', 'radio', 'button', 'submit', 'reset', 'hidden', 'file', 'password'].includes(f.type) ? ''
+          : (f.value || '').replace(/\s+/g, ' ').trim();
+      if (t.length >= 3 && !dataFields.has(t)) dataFields.set(t, f);
+    }
+  }
+  return dataFields.get(normText(el)) || null;
+}
+
+// Record numbers (EC-2026-00002, 17, a UUID) and counts (a badge saying 13) change from record to record and from
+// day to day: { stable } is the text without them ("ClientVisit", "In progress"), or null when the text has none.
+const RECORD_WORD = /^(\d+|[0-9a-fA-F-]{16,}|[A-Z]{2,}-\d[\d-]*)$/;
+
+// Values that belong to one record or one day, not to the page. Record numbers, known values (opts.dataValues:
+// people, customers ... from generator.data.values, or learned by comparing two records) and e-mail addresses
+// become a ${...} parameter of the element; amounts, dates, times, phone numbers, ages and percentages are only
+// kept out of names and locators.
+const KNOWN = (opts.dataValues || []).map(v => String(v).replace(/\s+/g, ' ').trim()).filter(v => v.length >= 3)
+  .sort((a, b) => b.length - a.length);
+const PARAM_PATTERNS = [
+  ['record', /\b[A-Z]{2,}-\d[\d-]*\b|\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/],
+  ['email', /[\w.+-]+@[\w-]+(\.[\w-]+)+/]
+];
+const DATA_PATTERNS = [
+  /(₹|\$|€|£|¥)\s?\d[\d,]*(\.\d+)?|\b(INR|USD|EUR|GBP|AUD|CAD|SGD|AED|JPY)\s?\d[\d,]*(\.\d+)?|\b\d[\d,]*(\.\d+)?\s?(INR|USD|EUR|GBP)\b/,
+  /\b\d{1,2}(st|nd|rd|th)?\s(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\b|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s\d{1,2}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4}\b/i,
+  /\b\d{1,2}:\d{2}(\s?[ap]\.?m\.?)?\b/i,
+  /\+\d[\d\s-]{7,}\d|\b\d{3}[\s-]\d{3}[\s-]\d{4}\b/,
+  /\b\d+\s?(d|h|min|mins|days?|hours?|weeks?|months?|years?)\b(\s(late|ago|left|overdue))?/i,
+  /\b\d+(\.\d+)?\s?%/
+];
+/** The first value in the text that becomes a parameter: { param, value }, or null. */
+function paramIn(text) {
+  if (!text) return null;
+  // a record number says which row best ("TR-2026-50058 ... Priya Nair"), then e-mail, then known values
+  for (const [param, re] of PARAM_PATTERNS) {
+    const m = text.match(re);
+    if (m) return { param, value: m[0] };
+  }
+  for (const v of KNOWN) if (text.includes(v)) return { param: 'name', value: v };
+  return null;
+}
+/** Where the first amount, date, time, phone number, age or percentage starts in the text, or -1. */
+function dataAt(text) {
+  let at = -1;
+  for (const re of DATA_PATTERNS) {
+    const m = (text || '').match(re);
+    if (m && (at < 0 || m.index < at)) at = m.index;
+  }
+  return at;
+}
+
+/** A button, link or tab showing progress: aria-busy, or disabled / in a busy region with "…" text ("Signing in…"). */
+function isBusy(el, kind) {
+  if (!['button', 'link', 'tab'].includes(kind)) return false;
+  if (el.getAttribute('aria-busy') === 'true' || el.closest('[aria-busy=true]')) return true;
+  const text = normText(el);
+  if (!/(…|\.\.\.)$/.test(text)) return false;
+  return el.disabled || el.getAttribute('aria-disabled') === 'true' || /^\S+ing\b/i.test(text);
+}
+
+/** The parameter of an element in a list: a record number, known value or e-mail in its text or label. */
+function paramOf(el, kind) {
+  if (['heading', 'message', 'table'].includes(kind)) return null;
+  const texts = [['button', 'link', 'tab'].includes(kind) ? normText(el) : '',
+    el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('value')];
+  for (const t of texts) {
+    const p = paramIn(t);
+    if (p) return p;
+  }
+  return null;
+}
+
+function recordText(el) {
+  if (!['heading', 'button', 'link', 'tab'].includes(kindOf(el))) return null;
+  const counts = [...el.querySelectorAll('*')].filter(c => /^\d+$/.test(normText(c)));
+  let text = normText(el);
+  if (counts.length) {
+    const copy = el.cloneNode(true);
+    [...copy.querySelectorAll('*')].filter(c => /^\d+$/.test(normText(c))).forEach(c => c.remove());
+    text = normText(copy);
+  }
+  const words = text.split(' ');
+  const at = words.findIndex(w => RECORD_WORD.test(w.replace(/^[^\w]+|[^\w]+$/g, '')));
+  let cut = at < 0 ? -1 : words.slice(0, at).join(' ').length;
+  const p = paramIn(text);
+  if (p && (cut < 0 || text.indexOf(p.value) < cut)) cut = text.indexOf(p.value);
+  const d = dataAt(text);
+  if (d >= 0 && (cut < 0 || d < cut)) cut = d;
+  if (!counts.length && cut < 0) return null;
+  return { stable: clean(cut < 0 ? text : text.slice(0, cut)).replace(/[·•|,:;–-]+$/, '').trim() };
+}
+
+function baseName(el, kind) {
+  const attr = a => clean(el.getAttribute(a));
+  const fromIdOrName = () => humanize(attr('name')) || (stableId(el.id) ? humanize(el.id) : '');
+  let name = '';
+  switch (kind) {
+    case 'button': case 'link': case 'tab': {
+      if (dataField(el)) {
+        name = baseName(dataField(el), 'field');
+        break;
+      }
+      if (recordText(el)) {
+        name = recordText(el).stable;
+        break;
+      }
+      const img = el.querySelector('img[alt]');
+      name = labelText(el) || clean(el.innerText) || attr('value') || attr('title') || (img ? clean(img.alt) : '') || fromIdOrName();
+      break;
+    }
+    case 'table': {
+      const caption = el.querySelector('caption');
+      name = (caption ? clean(caption.textContent) : '') || labelText(el) || fromIdOrName();
+      if (!name && el.matches('[role=table], [role=treegrid]')) name = (sectionTitle(el) || { text: '' }).text;
+      break;
+    }
+    case 'heading': {
+      const field = dataField(el);
+      const record = !field && recordText(el);
+      name = el.tagName === 'H1' && (field || record) ? 'Page'
+        : field ? baseName(field, 'field') : record ? record.stable : clean(el.innerText);
+      break;
+    }
+    case 'message': {
+      const cls = [...el.classList].find(c => stableClass(c) && MESSAGE_WORDS.test(humanize(c)));
+      name = labelText(el) || (stableId(el.id) ? humanize(el.id) : '') || humanize(cls || '');
+      break;
+    }
+    default:
+      name = labelText(el) || attr('placeholder') || attr('title') || adjacentText(el) || fromIdOrName();
+  }
+  if (!name) name = kind === 'field' ? (el.getAttribute('type') || el.tagName.toLowerCase()) : '';
+  name = cap(shorten(name, 40));
+  const suffix = kind === 'field' ? '' : kind;
+  if (suffix && !name.toLowerCase().includes(suffix.split(' ')[0])) {
+    name = name ? name + ' ' + suffix : cap(suffix);
+  }
+  return name || cap(kind);
+}
+
+/** Nearest page region that names itself: aria-label, a landmark element (aside, nav, header, main, footer) or a role. */
+function landmark(el) {
+  for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+    const tag = n.tagName.toLowerCase();
+    const label = n.getAttribute('aria-label');
+    if (label && label.length <= 40) {
+      return { css: attrCss(tag, 'aria-label', label), xpath: '//' + tag + '[@aria-label=' + xlit(label) + ']' };
+    }
+    if (['aside', 'nav', 'header', 'main', 'footer', 'dialog'].includes(tag) && q(tag).length === 1) {
+      return { css: tag, xpath: '//' + tag };
+    }
+    const role = n.getAttribute('role');
+    if (['dialog', 'navigation', 'banner', 'main', 'tablist', 'toolbar', 'group'].includes(role) && q('[role=' + role + ']').length === 1) {
+      return { css: '[role=' + role + ']', xpath: '//*[@role=' + xlit(role) + ']' };
+    }
+  }
+  return null;
+}
+
+/**
+ * Cards, rows and list items holding records (3+ siblings alike, text with a number such as "TR-2026-50059")
+ * are data, not page structure. Navigation (sidebar, nav, header, tabs, menus) is never treated as data.
+ */
+function isRepeatedItem(el) {
+  if (el.closest('aside, nav, header, footer, [role=navigation], [role=tablist], [role=menu], [role=menubar]')) return false;
+  const par = el.parentElement;
+  if (!par) return false;
+  const sig = n => n.tagName + '.' + [...n.classList].filter(c => !/^(active|selected|on|is-)/.test(c)).sort().join('.');
+  const mine = sig(el);
+  let alike = [...par.children].filter(c => sig(c) === mine);
+  // the same card class elsewhere on the page counts too (kanban columns with one card each)
+  const classes = [...el.classList].filter(stableClass);
+  if (alike.length < 3 && classes.length) {
+    alike = [...q(el.tagName.toLowerCase() + classes.map(c => '.' + CSS.escape(c)).join(''))].filter(c => sig(c) === mine);
+  }
+  return alike.length >= 3 && alike.filter(c => /\d/.test(c.textContent || '')).length >= alike.length / 2;
+}
+
+function cssPath(el) {
+  const parts = [];
+  let n = el;
+  let anchored = false;
+  while (n && n.nodeType === 1 && n !== document.body && n !== document.documentElement) {
+    // SPA mount points (#root, #app, #__next) are on every page: anchor on something more specific when possible
+    const mountPoint = /^(root|app|__next|__nuxt)$/.test(n.id);
+    if (n !== el && !mountPoint && stableId(n.id) && uniqueCss('#' + CSS.escape(n.id), n)) {
+      parts.unshift('#' + CSS.escape(n.id));
+      anchored = true;
+      break;
+    }
+    const tagName = n.tagName.toLowerCase();
+    if (n !== el && ['aside', 'nav', 'header', 'main', 'footer'].includes(tagName) && q(tagName).length === 1) {
+      parts.unshift(tagName);
+      anchored = true;
+      break;
+    }
+    if (n !== el && mountPoint) {
+      parts.unshift('#' + CSS.escape(n.id));
+      anchored = true;
+      break;
+    }
+    let p = n.tagName.toLowerCase();
+    const par = n.parentElement;
+    if (par) {
+      const same = [...par.children].filter(c => c.tagName === n.tagName);
+      if (same.length > 1) p += ':nth-of-type(' + (same.indexOf(n) + 1) + ')';
+    }
+    parts.unshift(p);
+    n = par;
+  }
+  return (anchored ? '' : 'body > ') + parts.join(' > ');
+}
+
+// ------------------------------------------------------------------ rules
+/**
+ * What a field accepts, as the page declares it: required, minLength, maxLength, pattern, min, max, the options of a
+ * dropdown and readonly. Only what is declared; {} when nothing is. Read by test data generation and rule checks.
+ */
+function rulesOf(el, kind) {
+  if (!['field', 'dropdown', 'checkbox', 'radio', 'file input'].includes(kind)) return {};
+  const r = {};
+  if (el.required || el.getAttribute('aria-required') === 'true') r.required = true;
+  if (['field'].includes(kind)) {
+    if (el.minLength > 0) r.minLength = el.minLength;
+    if (el.maxLength > 0 && el.maxLength < 524288) r.maxLength = el.maxLength;
+    const pattern = el.getAttribute('pattern');
+    if (pattern) {
+      try { new RegExp('^(?:' + pattern + ')$'); r.pattern = pattern; } catch (e) { /* the browser ignores it too */ }
+    }
+    for (const a of ['min', 'max']) {
+      const v = el.getAttribute(a);
+      if (v !== null && v.trim() !== '') r[a] = v.trim();
+    }
+    if (el.readOnly || el.getAttribute('aria-readonly') === 'true') r.readonly = true;
+  }
+  if (kind === 'dropdown' && el.tagName === 'SELECT') {
+    // the options a person can pick: not a disabled or empty "Choose ..." prompt
+    const options = [...el.options].filter(o => !o.disabled && o.value !== '').map(o => normText(o)).filter(Boolean);
+    if (options.length && options.length <= 50) r.options = options;
+  }
+  return r;
+}
+
+// ------------------------------------------------------------------ locator candidates
+function candidates(el, kind) {
+  const tag = el.tagName.toLowerCase();
+  const out = [];
+  const add = (strategy, locator, quality) => out.push({ strategy, locator, quality });
+
+  for (const a of ['data-testid', 'data-test-id', 'data-test', 'data-qa', 'data-cy']) {
+    const v = el.getAttribute(a);
+    if (v && uniqueCss(attrCss('', a, v), el)) add('testid', 'css=' + attrCss('', a, v), 'strong');
+  }
+  if (stableId(el.id) && uniqueCss('[id="' + el.id.replace(/"/g, '\\"') + '"]', el)) {
+    add('id', 'id=' + el.id, 'strong');
+  }
+  const name = el.getAttribute('name');
+  if (name && kind !== 'radio') {
+    if (uniqueCss(attrCss('', 'name', name), el)) add('name', 'name=' + name, 'strong');
+    else if (uniqueCss(attrCss(tag, 'name', name), el)) add('name', 'css=' + attrCss(tag, 'name', name), 'strong');
+  }
+  if (name && kind === 'radio' && el.value && uniqueCss(attrCss(tag, 'name', name) + attrCss('', 'value', el.value), el)) {
+    add('name', 'css=' + attrCss(tag, 'name', name) + attrCss('', 'value', el.value), 'strong');
+  }
+  if (el.labels && el.labels.length && el.labels[0].htmlFor) {
+    const t = normText(el.labels[0]);
+    const xp = '//*[@id=//label[normalize-space()=' + xlit(t) + ']/@for]';
+    if (t && uniqueXpath(xp, el)) add('label', 'xpath=' + xp, 'good');
+  }
+  const aria = el.getAttribute('aria-label');
+  if (aria && uniqueCss(attrCss(tag, 'aria-label', aria), el)) add('aria', 'css=' + attrCss(tag, 'aria-label', aria), 'good');
+
+  const record = recordText(el);
+  const isData = !!dataField(el) || !!record;
+  if (record && record.stable) {
+    // "ClientVisit EC-2026-00002", "In progress 13", "1 Trip and business case": find it by the part that stays
+    const xp = '//' + tag + '[contains(normalize-space(), ' + xlit(record.stable) + ')]';
+    if (uniqueXpath(xp, el)) add('text-start', 'xpath=' + xp, 'good');
+  }
+  if (isData && kind === 'heading') {
+    // the record's own text can't find it on another record: use its place, e.g. css=main h1
+    const scope = landmark(el);
+    if (uniqueCss(tag, el)) add('tag', 'css=' + tag, 'ok');
+    else if (scope && uniqueCss(scope.css + ' ' + tag, el)) add('tag', 'css=' + scope.css + ' ' + tag, 'ok');
+  }
+  if (!isData && ['button', 'link', 'tab', 'heading'].includes(kind)) {
+    const t = normText(el);
+    if (t && t.length <= 50) {
+      const xp = '//*[normalize-space()=' + xlit(t) + ' and not(*[normalize-space()=' + xlit(t) + '])]';
+      if (uniqueXpath(xp, el)) {
+        add('text', 'text=' + t, 'good');
+      } else {
+        // Same text elsewhere (a heading and a link both saying "My trips"): qualify by tag, then by landmark.
+        const tagXp = '//' + tag + '[normalize-space()=' + xlit(t) + ']';
+        if (uniqueXpath(tagXp, el)) {
+          add('tag-text', 'xpath=' + tagXp, 'good');
+        } else {
+          const scope = landmark(el);
+          if (scope && uniqueXpath(scope.xpath + tagXp, el)) add('scoped-text', 'xpath=' + scope.xpath + tagXp, 'good');
+        }
+      }
+    }
+  }
+  const ph = el.getAttribute('placeholder');
+  if (ph && uniqueCss(attrCss(tag, 'placeholder', ph), el)) add('placeholder', 'css=' + attrCss(tag, 'placeholder', ph), 'good');
+
+  // scoped attribute css, e.g. #login button[type='submit'] or a[href='/logout']
+  if (tag === 'a') {
+    const href = el.getAttribute('href');
+    if (href && href.length <= 80 && !/^(javascript:|#$)/i.test(href) && !/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(href)) {
+      if (uniqueCss(attrCss('a', 'href', href), el)) {
+        add('href', 'css=' + attrCss('a', 'href', href), 'ok');
+      } else {
+        const scope = landmark(el);
+        if (scope && uniqueCss(scope.css + ' ' + attrCss('a', 'href', href), el)) {
+          add('href', 'css=' + scope.css + ' ' + attrCss('a', 'href', href), 'ok');
+        }
+      }
+    }
+  }
+  const type = el.getAttribute('type');
+  if (type) {
+    let css = attrCss(tag, 'type', type);
+    const form = el.closest('form');
+    const scope = form && stableId(form.id) ? '#' + CSS.escape(form.id) + ' '
+      : form && form.getAttribute('name') ? attrCss('form', 'name', form.getAttribute('name')) + ' ' : '';
+    if (uniqueCss(scope + css, el)) add('css', 'css=' + scope + css, 'ok');
+    else if (el.value && ['submit', 'button', 'reset'].includes(type) && uniqueCss(scope + css + attrCss('', 'value', el.value), el)) {
+      add('css', 'css=' + scope + css + attrCss('', 'value', el.value), 'ok');
+    }
+  }
+
+  // text-anchored xpath for fields without a usable label (wrapping label, or loose text next to it)
+  const wrap = el.closest('label');
+  if (wrap) {
+    const t = normText(wrap);
+    const xp = '//label[normalize-space()=' + xlit(t) + ']//' + tag;
+    if (t && uniqueXpath(xp, el)) add('label-text', 'xpath=' + xp, 'ok');
+  }
+  const adj = adjacentText(el);
+  if (adj && kind !== 'button' && kind !== 'link') {
+    const xp = '//' + tag + '[following-sibling::text()[1][normalize-space()=' + xlit(adj) + ']]';
+    if (uniqueXpath(xp, el)) add('adjacent-text', 'xpath=' + xp, 'ok');
+  }
+
+  for (const c of [...el.classList].filter(stableClass)) {
+    const css = tag + '.' + CSS.escape(c);
+    if (uniqueCss(css, el)) {
+      add('class', 'css=' + css, 'ok');
+      break;
+    }
+  }
+  const role = el.getAttribute('role');
+  if (role && uniqueCss(attrCss(tag, 'role', role), el)) add('role', 'css=' + attrCss(tag, 'role', role), 'ok');
+
+  const path = cssPath(el);
+  if (uniqueCss(path, el)) add('position', 'css=' + path, 'weak');
+  return out;
+}
+
+/** Primary + up to 2 fallbacks, each using a different strategy so one UI change rarely breaks all of them. */
+function pick(cands) {
+  const seen = new Set();
+  const chosen = [];
+  for (const c of cands) {
+    const family = c.strategy === 'position' ? 'position' : c.locator.split('=')[0] + ':' + c.strategy;
+    if (seen.has(family) || chosen.some(x => x.locator === c.locator)) continue;
+    seen.add(family);
+    chosen.push(c);
+    if (chosen.length === 3) break;
+  }
+  // a positional path is only worth keeping as a fallback when nothing better exists
+  if (chosen.length === 3 && chosen[2].strategy === 'position' && chosen[1].quality !== 'weak') chosen.pop();
+  return chosen;
+}
+
+// ------------------------------------------------------------------ picked elements (--watch pick mode)
+// The person pointed at these, so they are kept even where a scan leaves elements out (inside a table, a repeated
+// card, plain text). Also used by watch.js to show what a picked element will be called.
+
+/**
+ * A dropdown that isn't a <select>: role combobox or listbox, aria-haspopup=listbox, or a class word select,
+ * dropdown, combobox or multiselect (oxd-select-text, react-select__control). Not its options, not a form field.
+ */
+function isCustomDropdown(el) {
+  const tag = el.tagName.toLowerCase();
+  if (['input', 'select', 'textarea', 'a', 'label', 'option', 'li'].includes(tag)) return false;
+  const role = (el.getAttribute('role') || '').toLowerCase();
+  if (role === 'option' || role === 'menuitem') return false;
+  if (role === 'combobox' || role === 'listbox' || (el.getAttribute('aria-haspopup') || '').toLowerCase() === 'listbox') return true;
+  const words = [...el.classList].filter(stableClass).flatMap(c => c.toLowerCase().split(/[-_]+/));
+  if (words.some(w => ['option', 'options', 'item', 'menu', 'list', 'listbox'].includes(w))) return false;
+  return words.some(w => ['select', 'dropdown', 'combobox', 'multiselect'].includes(w));
+}
+
+/**
+ * The control a click inside a custom dropdown means: the nearest focusable or ARIA dropdown around the text or icon
+ * clicked (OrangeHRM: div.oxd-select-text around "-- Select --"), else the element itself. A form control, a link, a
+ * button or an option of an open list is left as it is.
+ */
+function dropdownBox(el) {
+  if (el.matches('input, select, textarea, option, a, button, [role=option], [role=menuitem], [role=listbox]')
+    || el.closest('[role=option], [role=listbox], option')) {
+    return el.matches('button') && el.closest('[role=combobox]') ? el.closest('[role=combobox]') : el;
+  }
+  const optionWord = n => [...n.classList].some(c => /(^|[-_])options?([-_]|$)/i.test(c));
+  for (let n = el, i = 0; n && i < 3; n = n.parentElement, i++) if (optionWord(n)) return el;
+  const aria = el.closest('[role=combobox], [aria-haspopup=listbox]');
+  if (aria) return aria;
+  for (let n = el, i = 0; n && n !== document.body && i < 4; n = n.parentElement, i++) {
+    if (!isCustomDropdown(n)) continue;
+    const focusable = n.closest('[tabindex]');
+    return focusable && isCustomDropdown(focusable) ? focusable : n;
+  }
+  return el;
+}
+
+/** The kind of a picked element: as kindOf, with custom dropdowns as dropdowns and plain text (not a field) a message. */
+function kindOfPicked(el) {
+  if (isCustomDropdown(el)) return 'dropdown';
+  const kind = kindOf(el);
+  if (kind !== 'field') return kind;
+  const tag = el.tagName.toLowerCase();
+  const role = (el.getAttribute('role') || '').toLowerCase();
+  if (['input', 'select', 'textarea'].includes(tag) || el.isContentEditable
+    || ['textbox', 'searchbox', 'combobox', 'spinbutton', 'slider'].includes(role)) return 'field';
+  return /^h[4-6]$/.test(tag) ? 'heading' : 'message';
+}
+
+/**
+ * The text of the label of the group a control is in, when it isn't tied to it (<label> without for=, a label
+ * element in a sibling wrapper): OrangeHRM's "User Role" above its dropdown. The label element and its text, or null.
+ */
+function groupLabel(el) {
+  let n = el.parentElement;
+  for (let i = 0; i < 5 && n && n !== document.body; i++, n = n.parentElement) {
+    const l = [...n.querySelectorAll('label, legend')].find(x => !x.contains(el) && clean(x.textContent)
+      && clean(x.textContent).length <= 40);
+    if (l) return { el: l, text: clean(l.textContent) };
+  }
+  return null;
+}
+
+/** The part of a text that stays the same ("Total: 42.50" -> "Total"), or '' when there is none or it is long. */
+function stableTextOf(el) {
+  const t = normText(el);
+  if (!t || t.length > 80) return '';
+  const other = paramIn(t);
+  const cuts = [dataAt(t), other ? t.indexOf(other.value) : -1, t.search(/\d/)].filter(i => i >= 0);
+  const kept = (cuts.length ? t.slice(0, Math.min(...cuts)) : t).replace(/[\s·•|,:;–(=-]+$/, '').trim();
+  return kept.length >= 2 ? kept : '';
+}
+
+/** The kinds a typed name can end with, as the scanner names them. */
+const KIND_WORDS = ['file input', 'button', 'link', 'tab', 'dropdown', 'checkbox', 'radio', 'heading', 'message',
+  'table', 'field'];
+
+/** The kind word a typed name ends with ("Account status dropdown" -> dropdown), or ''. */
+function typedKind(el) {
+  const typed = clean(el.getAttribute('data-acc-pick-name')).toLowerCase();
+  return KIND_WORDS.find(k => typed === k || typed.endsWith(' ' + k)) || '';
+}
+
+/**
+ * The name typed for a picked element (data-acc-pick-name), kept as typed; '' when none. Its kind is added only when
+ * the name doesn't end with a kind of its own.
+ */
+function typedName(el, kind) {
+  const typed = clean(el.getAttribute('data-acc-pick-name'));
+  if (!typed) return '';
+  const suffix = kind === 'field' ? '' : kind;
+  return suffix && !typedKind(el) ? typed + ' ' + suffix : typed;
+}
+
+/** What a picked element is called: the typed name, else the scanner's, else its group's label or lasting text. */
+function pickedName(el, kind) {
+  const typed = typedName(el, kind);
+  if (typed) return typed;
+  const name = baseName(el, kind);
+  if (name.toLowerCase() === kind) {
+    const group = kind === 'dropdown' || kind === 'field' ? groupLabel(el) : null;
+    if (group) return cap(shorten(group.text, 40)) + (kind === 'field' ? '' : ' ' + kind);
+    const s = kind === 'message' ? stableTextOf(el) : '';
+    if (s) return cap(shorten(s, 40)) + ' message';
+  }
+  return name;
+}
+
+/**
+ * The scanner's locators for a picked element. With nothing better: a control found from its group's label
+ * ((//label[.='User Role']/following::div[contains(@class, 'oxd-select-text')])[1]), and plain text by its lasting text.
+ */
+function pickedCandidates(el, kind) {
+  const out = candidates(el, kind);
+  if (out.some(c => c.quality !== 'weak')) return out;
+  const tag = el.tagName.toLowerCase();
+  const group = ['dropdown', 'field', 'checkbox', 'radio'].includes(kind) ? groupLabel(el) : null;
+  if (group) {
+    const cls = [...el.classList].find(stableClass);
+    const pred = cls ? '[contains(concat(" ", normalize-space(@class), " "), " ' + cls + ' ")]' : '';
+    const xp = '(//' + group.el.tagName.toLowerCase() + '[normalize-space()=' + xlit(group.text) + ']/following::'
+      + tag + pred + ')[1]';
+    if (uniqueXpath(xp, el)) out.unshift({ strategy: 'group-label', locator: 'xpath=' + xp, quality: 'good' });
+  }
+  if (kind === 'message') {
+    const t = normText(el);
+    const s = stableTextOf(el);
+    if (s) {
+      const xp = s === t ? '//' + tag + '[normalize-space()=' + xlit(t) + ']'
+        : '//' + tag + '[starts-with(normalize-space(), ' + xlit(s) + ')]';
+      if (uniqueXpath(xp, el)) out.unshift({ strategy: 'text-start', locator: 'xpath=' + xp, quality: 'good' });
+    }
+  }
+  return out;
+}
+
+/*ROWS*/
+
+// ------------------------------------------------------------------ scan
+// [id]/[class] were only added to find message areas: drop everything else they matched
+const interesting = selectors.filter(s => s !== '[id]' && s !== '[class]');
+// opts.picked: only the elements the person picked in --watch (marked with that css), whatever a scan leaves out.
+// opts.withRoot: the scope element itself counts too (a picked container that is itself, say, a table).
+const picking = !!opts.picked;
+const all = picking ? [...document.querySelectorAll(opts.picked)]
+  : [...root.querySelectorAll(selectors.join(','))].filter(e => isMessage(e) || interesting.some(s => e.matches(s)));
+if (!picking && opts.withRoot && opts.scope && (isMessage(root) || interesting.some(s => root.matches(s)))) all.unshift(root);
+const tables = all.filter(e => e.matches('table, [role=grid]'));
+const clickables = all.filter(e => ['button', 'link'].includes(kindOf(e)));
+const messages = all.filter(e => kindOf(e) === 'message');
+// rows, cards and list items with the same controls: one element per control (see rows.js)
+const rows = findRows(picking ? document.createElement('div') : root);
+if (opts.rowItems) {
+  // --hover: the first rows of each list, for the mouse to go over before the scan
+  return { rowItems: rows.list.flatMap(c => c.items.slice(0, 3)) };
+}
+const written = new Set();
+const elements = [];
+const notes = [];   // printed by the scanner: what couldn't be lined up in rows
+for (const el of all) {
+  if (elements.length >= max) break;
+  // a kind word at the end of a typed name says what it is ("Account status dropdown")
+  const kind = picking ? (typedKind(el) || kindOfPicked(el)) : kindOf(el);
+  if (!picking) {
+    if (kind === 'message' && !include.has('messages')) continue;
+    const at = rows.at(el);
+    if (at && (at.c.table || !paramOf(el, kind))) {
+      if (!written.has(at.slot)) {
+        written.add(at.slot);
+        at.slot.one = slotElement(at);
+        if (at.slot.one) elements.push(at.slot.one);
+        else notes.push(unlinedNote(at));
+      }
+      // no locator finds the control in every row: each one stays an element of its own, as without rows
+      if (at.slot.one) continue;
+    }
+    // a heading or message of a card is the card's data
+    if (['heading', 'message'].includes(kind) && rows.itemOf(el)) continue;
+    // what else is inside a data table is handled by the table steps, not as single elements
+    if (kind !== 'table' && !rows.headerOf(el) && tables.some(t => t !== el && t.contains(el))) continue;
+    // e.g. <a role=button><span role=button>..</span></a>: keep only the outer one
+    if (clickables.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kind))) continue;
+    // nested message areas (div.alert > p.alert-text): keep the outer one
+    if (kind === 'message' && messages.some(m => m !== el && m.contains(el))) continue;
+  }
+  const param = paramOf(el, kind);
+  // repeated cards / rows are data; one with a record number or known value becomes a ${...} element below,
+  // the rest are left to a ${placeholder} locator written by hand
+  if (!picking && !param && ['button', 'link', 'heading', 'message'].includes(kind) && isRepeatedItem(el)) continue;
+  const labelled = el.labels && el.labels.length && [...el.labels].some(isVisible);
+  // message areas are kept even while hidden or empty: they fill in after an action
+  if (kind !== 'message' && !isVisible(el) && !(['checkbox', 'radio', 'file input'].includes(kind) && labelled)) continue;
+  // a control in the middle of an action ("Signing in…", "Saving...", aria-busy): it changes back in a moment
+  if (isBusy(el, kind)) continue;
+  let cands = picking ? pickedCandidates(el, kind) : candidates(el, kind);
+  if (param) {
+    // one element for every row: the value becomes ${record}, ${name} or ${email}
+    const role = el.getAttribute('role');
+    const own = '//' + el.tagName.toLowerCase() + (role ? '[@role=' + xlit(role) + ']' : '');
+    const xp = own + '[contains(normalize-space(), ' + xlit(param.value) + ')]';
+    // first: it is the same for every row, so the rows collapse into one element
+    if (normText(el).includes(param.value) && uniqueXpath(xp, el)) cands.unshift({ strategy: 'text-param', locator: 'xpath=' + xp, quality: 'good' });
+    const holder = '${' + param.param + '}';
+    cands = cands.filter(c => c.strategy !== 'position')
+      .map(c => c.locator.includes(param.value) ? { ...c, locator: c.locator.split(param.value).join(holder) } : c)
+      .filter(c => c.locator.includes(holder));
+  }
+  // a locator with data in it only finds this record, or only today
+  cands = cands.filter(c => {
+    const rest = param ? c.locator.split('${' + param.param + '}').join('') : c.locator;
+    return c.strategy === 'position' || (dataAt(rest) < 0 && !paramIn(rest.replace(/^css=|^xpath=|^id=|^name=/, '').replace(/@[\w-]+/g, '')));
+  });
+  const head = !picking && kind === 'checkbox' ? rows.headerOf(el) : null;
+  if (head && !cands.some(c => ['strong', 'good'].includes(c.quality))) {
+    // the select-all checkbox: the one in the header row
+    const type = el.getAttribute('type');
+    const self = '//' + el.tagName.toLowerCase() + (type ? '[@type=' + xlit(type) + ']' : '');
+    for (const a of containerXpaths(head.container, head.items)) {
+      const xp = a + (el.closest('thead') ? '//thead' : el.closest('th') ? '//th' : "//*[@role='columnheader']") + self;
+      if (uniqueXpath(xp, el)) {
+        cands.unshift({ strategy: 'header', locator: 'xpath=' + xp, quality: 'good' });
+        break;
+      }
+    }
+  }
+  const chosen = pick(cands);
+  if (!chosen.length) continue;
+  const typed = picking ? typedName(el, kind) : '';
+  let name = picking ? pickedName(el, kind) : baseName(el, kind);
+  const inHeader = !picking && kind === 'checkbox' && !labelText(el) ? rows.headerOf(el) : null;
+  if (typed) {
+    // the person's own name for it stays as typed
+  } else if (inHeader) {
+    name = 'Select all checkbox';
+  } else if (param) {
+    name = ['button', 'link', 'tab'].includes(kind) && normText(el).includes(param.value)
+      ? cap(param.param) + ' ' + kind
+      : name.split(param.value).join(param.param).replace(/\s+/g, ' ').trim();
+  } else {
+    // a name from a label or placeholder with data in it ("Add a note for Priya Nair"): keep the part before it
+    const word = kind === 'field' ? '' : kind;
+    const hasWord = word && name.toLowerCase().endsWith(' ' + word);
+    const bare = hasWord ? name.slice(0, -(word.length + 1)) : name;
+    const other = paramIn(bare);
+    const cuts = [dataAt(bare), other ? bare.indexOf(other.value) : -1].filter(i => i >= 0);
+    if (cuts.length) {
+      const kept = bare.slice(0, Math.min(...cuts)).replace(/[\s·•|,:;–(-]+$/, '').trim();
+      name = kept ? kept + (hasWord ? ' ' + word : '') : cap(kind);
+    }
+  }
+  const key = name + '|' + chosen[0].locator;
+  if (param && elements.some(e => e.key === key)) continue;   // another row of the same list
+  elements.push({
+    name,
+    kind,
+    locators: chosen.map(c => c.locator),
+    strategies: chosen.map(c => c.strategy),
+    quality: chosen[0].quality,
+    params: param ? { [param.param]: param.value } : {},
+    rules: rulesOf(el, kind),
+    pick: picking ? el.getAttribute('data-acc-pick') : undefined,
+    key
+  });
+}
+// ------------------------------------------------------------------ shadow DOM
+// Web components (Lit, Stencil, LWC, Ionic ...) keep their content in shadow roots, which querySelectorAll on the
+// page doesn't enter. Open shadow roots are walked here; each element found becomes
+// shadow=<host> >> <host inside it> >> <element>, every part a CSS selector unique inside its own root.
+
+/** A CSS selector that finds exactly {@code el} inside {@code scope} (the document or a shadow root), best first. */
+function cssIn(scope, el) {
+  const tag = el.tagName.toLowerCase();
+  const only = css => {
+    try {
+      const r = scope.querySelectorAll(css);
+      return r.length === 1 && r[0] === el;
+    } catch (e) {
+      return false;
+    }
+  };
+  const tries = [];
+  for (const a of ['data-testid', 'data-test-id', 'data-test', 'data-qa', 'data-cy']) {
+    const v = el.getAttribute(a);
+    if (v) tries.push([attrCss('', a, v), 'strong']);
+  }
+  if (stableId(el.id)) tries.push(['#' + CSS.escape(el.id), 'strong']);
+  const name = el.getAttribute('name');
+  if (name) tries.push([attrCss(tag, 'name', name), 'strong']);
+  const aria = el.getAttribute('aria-label');
+  if (aria) tries.push([attrCss(tag, 'aria-label', aria), 'good']);
+  const ph = el.getAttribute('placeholder');
+  if (ph) tries.push([attrCss(tag, 'placeholder', ph), 'good']);
+  tries.push([tag, 'good']);
+  const type = el.getAttribute('type');
+  if (type) tries.push([attrCss(tag, 'type', type), 'ok']);
+  for (const c of [...el.classList].filter(stableClass)) tries.push([tag + '.' + CSS.escape(c), 'ok']);
+  for (const [css, quality] of tries) {
+    if (only(css)) return { css, quality };
+  }
+  // position inside this root
+  const parts = [];
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    const par = n.parentElement;
+    const siblings = par ? [...par.children] : [...(n.parentNode ? n.parentNode.children : [])];
+    const same = siblings.filter(c => c.tagName === n.tagName);
+    parts.unshift(n.tagName.toLowerCase() + (same.length > 1 ? ':nth-of-type(' + (same.indexOf(n) + 1) + ')' : ''));
+    if (!par) break;
+  }
+  const path = parts.join(' > ');
+  return only(path) ? { css: path, quality: 'weak' } : null;
+}
+
+const QUALITY_ORDER = ['strong', 'good', 'ok', 'weak'];
+const worse = (a, b) => QUALITY_ORDER.indexOf(a) >= QUALITY_ORDER.indexOf(b) ? a : b;
+
+/**
+ * Walks the open shadow roots of the hosts in {@code scope}; {@code uniqueIn} is the root a host's selector must be
+ * unique in (the document for the first host: the search starts there, even when --scope limits the scan).
+ */
+function walkShadow(scope, uniqueIn, hosts, depth) {
+  if (depth > 5) return;
+  for (const host of scope.querySelectorAll('*')) {
+    if (!host.shadowRoot) continue;
+    const hostCss = cssIn(uniqueIn, host);
+    if (!hostCss) continue;
+    const chain = hosts.concat([hostCss]);
+    const shadow = host.shadowRoot;
+    const found = [...shadow.querySelectorAll(selectors.join(','))]
+      .filter(e => isMessage(e) || interesting.some(s => e.matches(s)));
+    for (const el of found) {
+      if (elements.length >= max) return;
+      const kind = kindOf(el);
+      if (kind === 'message' && !include.has('messages')) continue;
+      if (kind !== 'table' && found.some(t => t !== el && kindOf(t) === 'table' && t.contains(el))) continue;
+      if (['button', 'link'].includes(kind) && found.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kindOf(c)))) continue;
+      if (kind !== 'message' && !isVisible(el)) continue;
+      if (isBusy(el, kind)) continue;
+      const own = cssIn(shadow, el);
+      if (!own) continue;
+      const locator = 'shadow=' + chain.map(h => h.css).concat([own.css]).join(' >> ');
+      elements.push({
+        name: baseName(el, kind),
+        kind,
+        locators: [locator],
+        strategies: ['shadow'],
+        quality: chain.map(h => h.quality).concat([own.quality]).reduce(worse),
+        params: {},
+        rules: rulesOf(el, kind),
+        key: locator
+      });
+    }
+    walkShadow(shadow, shadow, chain, depth + 1);
+  }
+}
+if (opts.shadow !== false && !picking) walkShadow(opts.scope ? root : document, document, [], 0);
+
+elements.forEach(e => delete e.key);
+// opts.rowsOf: for each of these elements (of a page file's entries), the element of the page file that covers it
+const rowsOf = (opts.rowsOf || []).map(el => {
+  const at = el ? rows.at(el) : null;
+  return at && (at.c.table || !paramOf(el, kindOf(el))) ? slotElement(at) : null;
+});
+return { title: document.title, url: location.href, elements, rowsOf, notes };

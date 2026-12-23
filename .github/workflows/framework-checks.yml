@@ -44,7 +44,7 @@ jobs:
         if: always()
         uses: mikepenz/action-junit-report@v4
         with:
-          report_paths: target/surefire-reports/TEST-*.xml
+          report_paths: "**/target/surefire-reports/TEST-*.xml"
           check_name: Framework tests
       - name: Coverage and SpotBugs reports
         if: always()
@@ -52,9 +52,9 @@ jobs:
         with:
           name: framework-reports
           path: |
-            target/site/jacoco
-            target/spotbugsXml.xml
-            target/run-summary.md
+            accelerator-*/target/site/jacoco*
+            accelerator-*/target/spotbugsXml.xml
+            accelerator-tests/target/run-summary.md
           if-no-files-found: ignore
 
   security:

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Dashboard</title>
+<style>.tiles { display: flex; gap: 12px } .tile, .todo-item, .file { padding: 4px } svg { width: 18px; height: 18px }</style>
+</head>
+<body>
+<main>
+  <h1>Dashboard</h1>
+
+  <!-- Like OrangeHRM's Quick Launch: alike tiles, each a different action with its own icon. Not rows. -->
+  <section>
+    <p class="widget-title">Quick Launch</p>
+    <div class="tiles">
+      <div class="grid-item tile"><button class="icon-button tile-icon" type="button" title="Assign Leave"><svg viewBox="0 0 500 500" class="icon"><g fill="currentColor"><path d="M 188.985 218.979 C 159.632 25 L 10 10 Z"></path></g></svg></button><div class="tile-heading" title="Assign Leave"><p class="text">Assign Leave</p></div></div>
+      <div class="grid-item tile"><button class="icon-button tile-icon" type="button" title="Leave List"><svg viewBox="0 0 500 500" class="icon"><g fill="currentColor"><path d="M 320.384 282.497 C 314.615 23 L 20 20 Z"></path><path d="M 136.848 10 L 30 30 Z"></path></g></svg></button><div class="tile-heading" title="Leave List"><p class="text">Leave List</p></div></div>
+      <div class="grid-item tile"><button class="icon-button tile-icon" type="button" title="Timesheets"><svg viewBox="0 0 500 500" class="icon"><g fill="currentColor"><path d="M 179.221 364.865 C 317.967 36 L 40 40 Z"></path></g></svg></button><div class="tile-heading" title="Timesheets"><p class="text">Timesheets</p></div></div>
+      <div class="grid-item tile"><button class="icon-button tile-icon" type="button" title="Apply Leave"><svg viewBox="0 0 500 500" class="icon"><g fill="currentColor"><path d="M 166.539 200.601 C 199 163.91 L 50 50 Z"></path></g></svg></button><div class="tile-heading" title="Apply Leave"><p class="text">Apply Leave</p></div></div>
+    </div>
+  </section>
+
+  <!-- Like OrangeHRM's My Actions: a different icon before each line. Not rows either. -->
+  <section>
+    <p class="widget-title">My Actions</p>
+    <div class="todo-list">
+      <div class="todo-item"><button class="icon-button icon-button--danger report-icon" type="button"><svg viewBox="0 0 500 500" class="icon"><g fill="currentColor"><path d="M6850 12965 c-686 -83 -1297 -4 Z"></path></g></svg></button><p class="text">(1) Pending Self Review</p></div>
+      <div class="todo-item"><button class="icon-button icon-button--danger report-icon" type="button"><svg viewBox="0 0 500 500" class="icon"><g fill="currentColor"><path d="M6840 11748 c-86 -12 -226 -59 Z"></path></g></svg></button><p class="text">(1) Candidate to Interview</p></div>
+    </div>
+  </section>
+
+  <!-- Rows that share one drawn icon: still one element per control. -->
+  <section>
+    <p class="widget-title">Recent files</p>
+    <div class="files">
+      <div class="file"><span class="file-name">budget.xlsx</span><button class="icon-button remove" type="button"><svg viewBox="0 0 24 24" class="icon"><path d="M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6"></path></svg></button></div>
+      <div class="file"><span class="file-name">roadmap.pptx</span><button class="icon-button remove" type="button"><svg viewBox="0 0 24 24" class="icon"><path d="M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6"></path></svg></button></div>
+      <div class="file"><span class="file-name">minutes.docx</span><button class="icon-button remove" type="button"><svg viewBox="0 0 24 24" class="icon"><path d="M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6"></path></svg></button></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

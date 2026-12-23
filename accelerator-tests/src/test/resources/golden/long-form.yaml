@@ -1,0 +1,13 @@
+schemaVersion: 2
+url: /checkout
+elements:
+  # Healed on <date>
+  E-mail field:
+    kind: field
+    locators:
+      - name=email
+      - id=email
+    rules: {required: true, maxLength: 50}
+    data: email
+  Pay button: text=Pay
+  Card: {kind: field, locators: [name=card]}

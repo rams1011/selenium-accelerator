@@ -9,41 +9,53 @@ Both share the same engine: waits, retries, self-healing locators, driver setup,
 
 ## Layout
 
+A Maven multi-module build; every module is its own jar with the same version.
+
 ```
-src/main/java/com/accelerator/      <- the accelerator (reusable library)
+accelerator-model/        page file format (version 2), JSON Schema, locator grammar; reader, validator, migrator
+                          (no browser code)
+accelerator-core/         the Selenium runtime
   config/ConfigManager              layered config: default -> {env} -> -Dkey=value
   driver/DriverFactory, DriverManager   local/Grid browsers, ThreadLocal for parallel runs
-  core/SmartElement                 locator wrapper: auto-wait, retry, fallback locators (self-healing), Allure steps
+  core/PageElement                  the element API; SmartElement (checks first) and StandardElement (acts first)
   core/Waits, Verify                explicit waits; assertions that retry until timeout
   base/BasePage, BaseTest           page/test parents (navigation, frames, windows, alerts, browser lifecycle)
+  repository/ObjectRepository       page files on the classpath -> elements (extends, common.yaml)
+  locator/LocatorParser             locator strings -> Selenium By
   components/WebTable, Dropdown     reusable UI widgets
-  bdd/steps/                        generic Cucumber steps (navigation, actions, checks, tables, variables)
-  bdd/repository/                   YAML object repository + locator parser
-  bdd/context/                      per-scenario state, ${placeholder} resolver
-  bdd/hooks/BrowserHooks            browser per scenario, evidence on failure
-  generator/PageGenerator           scans a page, writes its YAML (run via generate-page.ps1)
   listeners/                        TestNG logging, retry, Allure failure evidence
   data/                             data-driven tests: CSV, Excel, JSON, YAML -> TestNG parameters or Cucumber variables
-src/main/resources/config/          accelerator-defaults.properties (framework defaults, in the jar)
-
-src/test/resources/config/          the samples' own default.properties, qa.properties
-src/test/java/com/example/          samples (against the-internet.herokuapp.com)
-  pages/, tests/                    TestNG style
-  steps/, runners/CucumberRunner    project-specific steps, Cucumber runner
-src/test/resources/
-  features/                         .feature files
-  pages/                            object repository, one YAML per page
+  resources/config/                 accelerator-defaults.properties (framework defaults, in the jar)
+accelerator-bdd/          the Cucumber layer
+  bdd/steps/                        generic Cucumber steps (navigation, actions, checks, tables, variables)
+  bdd/context/                      per-scenario state, ${placeholder} resolver
+  bdd/hooks/BrowserHooks            browser per scenario, evidence on failure
+accelerator-discovery/    scan, crawl, explore, watch, record, heal and code generation (generator/)
+accelerator-cli/          one command line for all tools; also a fat jar (accelerator-cli-<version>-all.jar)
+accelerator-tests/        the framework's own checks and the samples (not published)
+  src/test/resources/config/        the samples' own default.properties, qa.properties
+  src/test/java/com/example/        samples (against the-internet.herokuapp.com) and local-site checks
+  src/test/resources/features/      .feature files
+  src/test/resources/pages/         object repository, one YAML per page
+  generate-page.ps1 / .bat / .sh    runs the command line on this project's classpath
+archetype/                project template (built on its own: mvn -f archetype/pom.xml install)
 ```
 
 ## Using it in a project
 
-Install it once (`mvn install -DskipTests`), or publish it to your Maven repository. Then depend on it from a separate test project. `../traveldesk-ui-tests` is a complete example.
+Install it once (`mvn install -DskipTests` in this folder), or publish it to your Maven repository. Then depend on it from a separate test project. `../traveldesk-ui-tests` is a complete example; `mvn archetype:generate` (see Authoring tools) creates a new one.
 
 ```xml
-<dependency>
+<dependency>  <!-- Cucumber + page objects; for TestNG-only projects use accelerator-core -->
   <groupId>com.accelerator</groupId>
-  <artifactId>selenium-accelerator</artifactId>
+  <artifactId>accelerator-bdd</artifactId>
   <version>1.0.0-SNAPSHOT</version>
+</dependency>
+<dependency>  <!-- the command line that generate-page.ps1 runs -->
+  <groupId>com.accelerator</groupId>
+  <artifactId>accelerator-cli</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+  <scope>test</scope>
 </dependency>
 <dependency>  <!-- Cucumber projects; use allure-testng for TestNG projects -->
   <groupId>io.qameta.allure</groupId>
@@ -51,6 +63,14 @@ Install it once (`mvn install -DskipTests`), or publish it to your Maven reposit
   <version>2.29.0</version>
 </dependency>
 ```
+
+| Artifact | Use it for |
+|---|---|
+| `accelerator-model` | Reading or checking page files from other tools; no Selenium |
+| `accelerator-core` | TestNG page-object projects |
+| `accelerator-bdd` | Cucumber projects (includes the core) |
+| `accelerator-discovery` | Calling the page tools from code |
+| `accelerator-cli` | The command line; the `all` classifier is a self-contained jar |
 
 The project contains:
 
@@ -60,9 +80,15 @@ The project contains:
 - the surefire configuration (AspectJ agent, threads), copied from `../traveldesk-ui-tests/pom.xml`
 - a copy of `generate-page.ps1` (or `generate-page.bat` for cmd), which works unchanged there
 
+Projects made for an earlier version: replace the `selenium-accelerator` dependency with the two above, copy the
+new `generate-page.ps1`, change imports of `com.accelerator.bdd.repository.*` to `com.accelerator.repository.ObjectRepository`
+and `com.accelerator.model.PageFileValidator`, and run `.\generate-page.ps1 migrate` once.
+
 Settings are layered: `accelerator-defaults.properties` (in the jar) < your `default.properties` < `config/<env>.properties` < `UI_*` env vars < `-D`.
 
 ## Run
+
+These run in a test project. In this repository, run them in `accelerator-tests` (`cd accelerator-tests`), or from the root with `-pl accelerator-tests -am`.
 
 ```powershell
 mvn test -Pbdd                                    # Cucumber features (testng-bdd.xml)
@@ -82,6 +108,7 @@ The Cucumber run also writes `target/cucumber-report.html`. Scenarios run in par
 
 `src/test/resources/pages/login.yaml`
 ```yaml
+schemaVersion: 2
 url: /login
 elements:
   Username: id=username
@@ -105,6 +132,49 @@ Scenario: Valid user logs in
 ```
 
 The full step list, locator formats and placeholders are in **[STEPS.md](STEPS.md)**.
+
+### Page file format (version 2)
+
+Every page file starts with `schemaVersion: 2`. Besides `url` and `elements`, a page can say:
+
+```yaml
+schemaVersion: 2
+url: /checkout                    # a path, a full url, or a pattern such as /orders/{id} (see below)
+extends: [Layout]                 # pages whose elements this page also has; looked up after its own, before common.yaml
+frames:                           # named iframes, for an element's frame:
+  payment: css=iframe#stripe
+ready:                            # when the page is ready, beyond the general waits
+  visible: [Pay button]
+  gone: [css=.spinner]
+elements:
+  Pay button: [text=Pay, css=button.pay]      # short form: a locator or a list
+  Email field:                                # long form
+    kind: field                               # field, button, link, dropdown, checkbox, radio, tab, menu, table, ...
+    locators: [id=email, role=textbox[name='Email']]
+    rules: {required: true, maxLength: 50, pattern: "^.+@.+$"}
+    data: email                               # the test data column that fills it
+  Card number: {kind: field, frame: payment, locators: name=cardnumber}
+  Save button: {kind: button, locators: text=Save, waitFor: api POST /api/orders}
+```
+
+- Files without `schemaVersion` are read as version 1 (url and elements only), which is a subset of version 2. `.\generate-page.ps1 migrate` adds the line to every file.
+- `extends` works. `rules` and `data` make test data and rule checks (see *Test data from page rules*).
+- **Frames.** An element with `frame:` is found inside that iframe: steps, page objects and `fillFrom` switch into the frame for each action and back to the page afterwards, so nothing in a test mentions frames.
+- **Ready.** `I am on the "..." page`, `I should be on the "..." page`, `page.open()` and `whenLoaded()` wait, after the general page waits, until every `ready.visible` entry is visible and every `ready.gone` entry is gone.
+- **waitFor.** After each action on the element (click, typing, selecting, ...) the run waits for what `waitFor:` says, and fails naming the element and the wait if it doesn't happen within `timeout.explicit`:
+
+  | `waitFor:` | waits until |
+  |---|---|
+  | `api /api/orders` / `api POST /api/orders` | a request whose url contains the text (and with that method) started by the action has finished |
+  | `visible Saved message` (or just `Saved message`) | the element (a name on the page, or a locator) is visible |
+  | `gone css=.spinner` | the element is gone |
+  | `url /orders/{id}` | the browser is on the url (a pattern takes any value at `{id}`) |
+
+  In a flow mapping (`{kind: ..., waitFor: ...}`) quote a value with braces: `waitFor: "url /orders/{id}"`.
+- **Kind.** `I set "..." to "..."` (and `I fill in the following:`, `fillFrom`) set a value the way the element's `kind` says: a field is typed into, a `dropdown` picks the option (a `<select>`, or a custom list that opens on a click), a `checkbox` is ticked for `true` and unticked for `false`, a `radio` is clicked for `true`, a `file` input uploads the path. A kind that takes no value (button, link, ...) is an error that suggests `I click`. Elements without a kind are set by what the page shows them to be.
+- Every locator form compiles to plain CSS or XPath (`role=` too), so a locator finds the same elements in every browser engine. In logs and reports a locator prints as written in the page file (`id=username`).
+- Mistakes are errors, not silent: an unknown key, kind or rule, a frame that isn't declared, a `ready` entry that is neither an element nor a locator, a locator that doesn't compile.
+- A url pattern stands for every record's page. `Given I am on the "Order" page` fills `{id}` from a variable stored earlier (`I store the text of "Order number" as "id"`), and `page.open()` does the same in page objects, which codegen also gives an `open(String id)`. `Then I should be on the "Order" page` accepts any value where `{id}` is.
 
 ## Generating page YAML files
 
@@ -138,6 +208,10 @@ Login button        button      good     text=Login  (+2)
 - **Each element gets up to 3 locators**, each with a different strategy, so the self-healing fallbacks don't all break from one UI change.
 - **Every locator is checked twice**: in the browser, and again through the same parser the steps use. A locator only goes in the file if it matches exactly one element.
 - **Message areas** (flash, toast, error, result, `role=alert`, `aria-live`) are captured even while hidden or empty, because they fill in after an action and are what tests assert on.
+- **Field rules** the page declares are written with the field: `required`, `minlength`/`maxlength`, `pattern`, `min`/`max`, a dropdown's options (not its "Choose ..." prompt) and `readonly`. Such a field is written in the long form (`kind:`, `locators:`, `rules:`); fields without rules keep the short form. `accelerator data` makes test data from them, and `should enforce its rules` checks them (see *Test data from page rules*).
+- **Iframes** are scanned too (one level deep, visible frames big enough to hold a form). The page file gets a `frames:` section and each element in a frame a `frame:` entry. `--merge` adds frames the file doesn't have yet. Steps and page objects switch into the frame by themselves (see the page file format above).
+- **Web components**: elements inside open shadow roots get `shadow=<host> >> <host> >> <element>` locators, every part a CSS selector unique inside its own root.
+- **Record pages** are written as url patterns: `/orders/17` becomes `url: /orders/{id}`.
 
 | Option | Use |
 |---|---|
@@ -150,9 +224,77 @@ Login button        button      good     text=Login  (+2)
 | `--merge` | The file exists: keep your renames and edits, and append only elements that aren't in it yet. |
 | `--force` | Overwrite the existing file. |
 | `--print` | Show the YAML without writing it. |
+| `--no-frames`, `--no-shadow` | Leave the content of iframes, or of web components, out of the scan. |
 | `-Denv=qa -Dbrowser=edge` | Any config override. |
 
 Rename elements freely after generating. Steps only use the names.
+
+### The command line
+
+`generate-page.ps1` (`.bat`, `.sh`) runs the accelerator's command line on the project's classpath. Each tool is a command; `<command> --help` lists its options, and the flag style below (`--url ... --crawl`) still works:
+
+| Command | Does |
+|---|---|
+| `scan --url /login --name Login` | One page into its page file |
+| `crawl --url / --max-pages 10` | Follows links; a page file per page |
+| `explore --url /` | Crawls and clicks menus, tabs and dialogs too |
+| `watch --url /` | You use the app; every page you open gets a page file |
+| `record --url /login --name "Sign in"` | Records a feature |
+| `diff --url / --crawl` | What changed since the page files were written; writes nothing (see *What a crawl tells you*); exit code 1 if an element is missing |
+| `flows` | A navigation feature from the last crawl's or watch's graph; `--test` writes it as a TestNG class |
+| `coverage` | Which page files and elements no feature or page object uses |
+| `validate [dir]` | Checks the page files; exit code 1 on errors |
+| `migrate [dir]` | Brings page files to format version 2 |
+| `data [dir] [--page Checkout]` | Test data from the page files' `rules:`: `testdata/<page>.csv` with a valid row and one row per rule (see *Test data from page rules*); an existing file is kept without `--force` |
+| `heal` | Applies `target/healing-report.json` to the page files; `--pr` does it on a new branch, commits, pushes and opens a pull request (`gh`) |
+| `stability` | How likely each element's primary locator is to break, 0-100, weakest first (`target/locator-stability.md`); `--min 60` fails a pipeline below it |
+| `codegen <dir> --package com.acme.pages` | Page objects (and `--feature` files) from page files |
+
+Without Maven, `java -jar accelerator-cli-<version>-all.jar <command> ...` does the same from a test project's folder: it reads `config/`, `pages/` and test data from `src/test/resources` and the compiled classes from `target/`. Add jars or folders (a custom sign-in strategy, say) with `-Daccelerator.classpath=...` before `-jar`.
+
+### Crawl settings: crawl.yaml
+
+A crawl you run again (nightly, or before a release) belongs in a file you can review. `crawl`, `explore`, `--urls` and `--sitemap` runs read `crawl.yaml` from the project folder when it is there, or the file `--config <file>` names. Options on the command line win over the file, and an unknown key is an error.
+
+```yaml
+start: [/home, /orders]           # pages to start from, in order
+maxPages: 50
+maxDepth: 3                       # links away from a start page (1 = the pages it links to)
+maxMinutes: 20                    # stop after this long; the report is still written
+delayMs: 500                      # pause before each page, to be gentle with a shared environment
+workers: 3                        # browsers visiting pages at once
+allow: ["^/app/"]                 # only urls (after base.url) matching one of these regular expressions
+block: ["/admin/", "[?]print="]   # never these, on top of sign-out, delete and download urls
+risky: [publish, book]            # never clicked by explore, on top of delete, pay, submit, sign out ...
+follow: nav                       # where links are collected
+scope: main                       # what is scanned on each page
+explore: true
+exploreClicks: 25
+```
+
+The same limits exist as options: `--max-depth`, `--max-minutes`, `--delay`, `--allow`, `--workers`.
+
+`--workers 3` visits pages with three browsers at once (`crawl`, `--urls`, `--sitemap`, `diff`; not `explore`, which clicks through one browser). The first browser opens the start page and runs the sign-in actions; the others start with its cookies, localStorage and sessionStorage, so they are signed in too. Each page line in the console says which browser visited it, and two pages with the same name are written one after the other. Pages left out by `block`, `allow` or the depth limit are listed in `target/crawl-report.md` (and `crawl-report.html`) with the reason.
+
+When `explore` clicks something that replaces the page's heading and most of its fields at the same address (a wizard step, another view of a single-page app), that state gets a page file of its own, named after the page and the new heading ("Checkout" -> "Checkout Payment"), instead of being merged into the page's file.
+
+### What a crawl tells you
+
+Every `crawl`, `explore`, `watch`, `--urls` and `--sitemap` run writes these to `target/`, next to `crawl-report.md`:
+
+| File | What it is |
+|---|---|
+| `crawl-report.html` | A card per page: its screenshot (`crawl-shots/`, off with `--no-shots`), how it was found, what was written, and the pages it leads to |
+| `crawl-graph.json` | How the pages connect: links `crawl` followed, clicks `explore` made (to other pages and to page states such as a wizard step), and the pages you went between in `watch` |
+
+Three commands build on them:
+
+- **`diff`** (or `--diff` on a scan or crawl) compares each page with its page file, found by url (a pattern such as `/orders/{id}` matches every record) or else by name, and writes nothing. It reports elements **missing** (no locator finds them; they may also only show in a dialog or after an action), **found by a fallback** (the first locator broke; tests still pass but slower, so run `heal` after a test run or fix the file), and **new** on the page. Results go to the console, `target/ui-diff.md` and the crawl reports. The exit code is 1 when an element is missing, so a nightly `.\generate-page.ps1 diff --url / --crawl --max-pages 50` can fail a pipeline when the UI changes under the tests. Elements in frames and elements with `${...}` locators aren't checked.
+- **`common [dir]`** moves the elements most page files share (the menu, the header) into `common.yaml` and removes them from the pages, from the files and fingerprints alone: the same first locator on 80% of the files and, where fingerprints exist, the same text at the same place. `--dry-run` shows what would move and why the rest stays; page object calls are listed with `common()`. Scans then leave out what `common.yaml` has (`generator.common.skip=false` keeps it).
+- **`tidy-rows <file|dir>`** replaces entries that older scans wrote once per row (`Button 2`, `Button 3` ...) with one element per control, found by the row's text: `Edit row button` for `${name}`. Scans write rows, cards and list items that way from the start (`generator.rows=false` turns it off). Entries a test uses are listed and kept; `--dry-run` only says what would change.
+- **`flows`** writes `src/test/resources/features/navigation.feature`: for each page the crawl reached from its start page, a scenario that takes the shortest way there by links and clicks, and checks each page on the way. Clicks use the page file's element when its name or a `link=`/`text=` locator matches the link's text, and an inline locator (`link=Trips`) otherwise. During `watch`, a click that opens another page is recorded with the element's locators, and matched to the page file (or `common.yaml`) by them. Pages without a page file and visits (a typed address, the back button) aren't used. An existing feature is kept unless `--force`.
+- **`flows --test`** writes the same ways as a TestNG class, `NavigationTest`, with the page objects `codegen` wrote: a `reach<Page>()` test per page that clicks the way there with `click...()` methods and checks each page with `whenLoaded()`. It extends `SignedInTest` when the project has a sign-in page. Written once; `--force` writes it again, `--class` names another class.
+- **`coverage`** writes `target/coverage.md`: for each page file, the features that name it (`I am on`/`should be on`/`working on the "..." page`) and the page objects that use it (`pageFile()`, `ObjectRepository.element/page`); the elements no feature or Java source names as a quoted string; and the pages the last crawl found that have no page file.
 
 ## Code: page object + TestNG
 
@@ -166,18 +308,23 @@ public class LoginPage extends BasePage {
     @Override protected String path() { return "/login"; }
 
     public SecureAreaPage loginAs(String user, String pass) {
-        username.type(user);
-        password.typeSecret(pass);   // value hidden in logs/report
-        login.click();               // waits, retries, falls back to JS click if intercepted
+        username.fill(user);
+        password.fillSecret(pass);   // value hidden in logs/report
+        login.click();               // waits until visible, still, uncovered and enabled; a real click
         return new SecureAreaPage();
     }
 }
 ```
 
-Besides `click`, `type`, `selectByText` and the reads, `SmartElement` has:
+`SmartElement` acts the way Playwright does: it finds the element again on every call, waits until it can take the action (visible, not moving, not covered, enabled; editable for typing), never clicks with JavaScript unless you say `force()`, fails when a locator matches two elements (`nth:` says which one is meant), and names the reason when it gives up (`covered by <div.modal-backdrop>`). It waits for its element, not for the page's requests. Besides `click`, `fill`, `select` (native and custom dropdowns) and the reads (`text()`, `value()` ...), it has:
 - `selectContaining("PRJ-ORBIT")`: picks the first option containing the text, and waits for options that load from an API.
-- `setValue("2026-12-01")`: for date, time and range inputs, where typed keys depend on the browser's locale. React, Vue and Angular forms see the change.
+- `fill("2026-12-01")` on date, time and range inputs sets the value directly, since typed keys depend on the browser's locale.
 - `check()` / `uncheck()`: click only if the box isn't already in that state.
+- `isVisible()` (now), `waitUntilVisible(s)` / `waitUntilHidden(s)`, and assertions that retry: `shouldHaveText`, `shouldBeHidden`, `shouldHaveCount` ...
+
+See `docs/design/smart-element.md`.
+
+`SmartElement` is the default of two engines behind the `PageElement` interface. `StandardElement` acts first, the way plain Selenium does, and retries what WebDriver refuses (covered, hidden, replaced, read-only): cheaper, without the movement, `aria-disabled` and editable checks. Switch with `element.engine=standard`, `engine: standard` in a page file or on one element, or `element.standard()`; measure first with `element.timing=true`, and try `actionability.stable=false` before switching. See `docs/design/standard-element.md`.
 
 `BasePage.refreshUntilVisible(element)` reloads until the element appears. Use it for work the server finishes in the background. The Cucumber steps use these same methods. `../traveldesk-ui-tests` has a complete page-object suite (`mvn test -Ptestng`).
 
@@ -187,10 +334,10 @@ Besides `click`, `type`, `selectByText` and the reads, `SmartElement` has:
 public class LoginPage extends BasePage {
     @Override protected String pageFile() { return "Login"; }      // pages/login.yaml; its url becomes path()
 
-    private final SmartElement username = element("Username");
-    private final SmartElement login    = element("Login button");  // primary + fallbacks from the file
+    private final PageElement username = element("Username");
+    private final PageElement login    = element("Login button");  // primary + fallbacks from the file
 
-    SmartElement row(String orderId) {                              // ${orderId} in the locator
+    PageElement row(String orderId) {                               // ${orderId} in the locator
         return element("Order row", "orderId", orderId);
     }
 }
@@ -237,6 +384,32 @@ Scenario Outline: Invalid login: <case>
 ```
 
 With `... from "testdata/bookings.csv" as "flight"`, the columns are stored as `${flight.vendor}`, `${flight.totalCost}` and so on. Use this when a scenario loads several rows.
+
+### Test data from page rules
+
+A page file's `rules:` (written by the scanner from what each field declares, or by hand) are enough to make test data. `.\generate-page.ps1 data` writes `src/test/resources/testdata/<page>.csv` for each page with fields:
+
+```
+key,expect,rule,email,Username,Zip,Terms
+valid,valid,,ann.lee.2612061958-ofuv.1@example.com,ann.lee,655198,true
+email empty,invalid,email: required,,ann.lee,655198,true
+Username too short,invalid,Username: minLength 3,ann.lee.2612061958-ofuv.1@example.com,an,655198,true
+Zip wrong format,invalid,Zip: pattern [0-9]{6},ann.lee.2612061958-ofuv.1@example.com,ann.lee,x,true
+Terms not ticked,invalid,Terms: required,ann.lee.2612061958-ofuv.1@example.com,ann.lee,655198,false
+```
+
+- **Fields** are the page's own elements whose `kind` takes a value (field, dropdown, checkbox, radio), and elements with `rules:` but no kind. Read-only fields and file inputs are left out.
+- **Columns** are named by an element's `data:`, or its name. Filling a form from a row matches a column to an element by either.
+- **The valid row** guesses each value from the name (an e-mail address for "Email") and makes it fit `required`, `minLength`, `maxLength`, `pattern`, `min`/`max` (numbers and dates) and `options`. A pattern it can't fill is left empty with a note.
+- **Each other row** breaks one rule of one field and keeps the rest valid: empty (required), too short, too long, wrong format, below min, above max, not ticked.
+- **Edit the file freely**: `data` doesn't write it again unless `--force`. `record` also writes the values it saw to `testdata/<scenario>.csv`, row `recorded`.
+
+Use the rows like any test data (`I fill in the form with the test data "Zip wrong format" from "testdata/sign-up.csv"`, or `fillFrom(row)` in a data provider). Two more uses need no file:
+
+| Cucumber | Page object | Does |
+|---|---|---|
+| `When I fill in the form with valid data` | `page.fillWithValidData()` | Fills every field with the valid row's values (stored as variables named like the elements) |
+| `Then the form should enforce its rules` / `Then "Zip" should enforce its rules` | `page.assertRulesEnforced()` | Puts each breaking value into its field and expects the field to be invalid (the browser's validation, or `aria-invalid="true"`); a `maxLength` field may also cut the text. The valid values must be accepted. The form is not sent; it ends with valid values. Fails listing every rule not enforced, e.g. `'Nickname' accepts '-' (Nickname: pattern [a-z]+)` |
 
 **File details**
 - **CSV**: the first line is the header. Quoted fields may hold commas, and blank lines and lines starting with `#` are skipped.
@@ -299,9 +472,10 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 | Two users at once | `DriverManager.switchTo("approver")`, `inBrowser("approver", () -> ...)`; step `I switch to the browser "approver"`. | |
 | Tabs | `DriverManager.openTab("/reports")`, `switchToTab("Reports")`. | |
 | Shadow DOM | `shadow=app-shell >> user-menu >> button.sign-out` in page files and steps. | |
-| Self-healing | When every locator fails, the element is found by its recorded fingerprint (text, attributes, label, position); look-alikes are rejected. `target/healing-report.md` lists what healed; `.\generate-page.ps1 --heal` updates the page files. | `healing.*` |
-| App-aware waits | Waits for requests in flight, jQuery/Angular and a quiet DOM after navigation and before every action. | `wait.dom.quiet.ms`, `wait.app.idle`, `wait.ignore.urls` |
+| Self-healing | When every locator fails, the element is found by its recorded fingerprint (text, attributes, label, position); look-alikes are rejected. `target/healing-report.md` lists what healed; `.\generate-page.ps1 heal` updates the page files (`heal --pr`: on a branch, as a pull request). Heals you apply teach it which parts of a fingerprint hold in your app (`healing-history.json` next to the fingerprints: ids that change every release count for less), and `stability` scores the locators that are likely to break next. | `healing.*` |
+| App-aware waits | After navigation: waits for requests in flight, jQuery/Angular and a quiet DOM. Actions wait for their element to be actionable, not for requests (`waitFor:` in the page file waits for one). | `wait.dom.quiet.ms`, `wait.ignore.urls`, `timeout.action` |
 | Browser errors | JavaScript errors and failed requests are attached to every test; optionally fail it. | `browser.errors.*` |
+| WebDriver BiDi | On by default for Chrome, Edge and Firefox (local and Grid): the accelerator's scripts are in every page before the page's own (Firefox included), the browser reports exceptions, console errors and failed requests itself (page loads and form posts too, and they survive leaving the site), `waitFor: api` watches the browser's network, and the recorder and watch get events as they happen instead of polling. Safari, or `browser.bidi=false`: the DevTools Protocol and polling. | `browser.bidi`, `cap.webSocketUrl` |
 | Replay | Failed tests get a "Replay" attachment: frames, actions, requests and errors in one page. | `replay` |
 
 ## Authoring tools
@@ -312,13 +486,13 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 | Record a scenario | `.\generate-page.ps1 --record --url /login --name "Sign in"`: use the app, press Enter, get a feature and new page elements |
 | Pages you navigate yourself | `.\generate-page.ps1 --url / --watch --scope main`: use the app in the browser; every page you open gets a page file, forms and dialogs that open on the same page are added by themselves, and the Capture button (or Alt+Shift+C) adds anything else. Finish with `q` + Enter or by closing the browser |
 | Many pages at once | `.\generate-page.ps1 --url / --crawl --max-pages 10`; add `--explore` to click buttons, menus, tabs and dialogs too (risky actions are never clicked); pages without links to them: `--sitemap`, or `--urls pages.txt` (e.g. from OWASP ZAP or Katana). Each run writes `target/crawl-report.md` and `target/crawl-urls.txt`; `--save-urls src\test\resources\pages\urls.txt` keeps the list for `--urls ... --merge` later |
-| Page objects and features from page files | `.\generate-page.ps1 --code src\test\resources\pages --package com.acme.pages --feature` |
-| Check page files | `.\generate-page.ps1 --validate`; in a test `PageFileValidator.assertValid(Path.of("src/test/resources/pages"))`; IDE autocomplete from `schemas/page.schema.json` (VS Code with the YAML extension finds it by itself; IntelliJ: map it once under Settings → Languages & Frameworks → Schemas and DTDs → JSON Schema Mappings, directory `src/test/resources/pages`) |
+| Page objects and features from page files | `.\generate-page.ps1 codegen src\test\resources\pages --package com.acme.pages --feature` |
+| Check page files | `.\generate-page.ps1 validate` (`migrate` brings old files to version 2); in a test `com.accelerator.model.PageFileValidator.assertValid(Path.of("src/test/resources/pages"))`; IDE autocomplete from `schemas/page.schema.json` (VS Code with the YAML extension finds it by itself; IntelliJ: map it once under Settings → Languages & Frameworks → Schemas and DTDs → JSON Schema Mappings, directory `src/test/resources/pages`) |
 | Widgets | `DatePicker`, `Autocomplete`, `Modal`, `Toast`, `DataGrid` (virtualised grids), `RichTextEditor`, `FileDropZone`, each with Cucumber steps |
 | Test data | `${fake:fullName}`, `Fake.email()`, `Fake.fill(Customer.class)`; `Database.of("main").insertAndCleanUp(...)` |
 | Email and SMS codes | `Mailbox.get().waitFor(MailQuery.to(address).subject("code")).code()` (Mailpit, Microsoft Graph, IMAP); `SmsInbox.waitFor(number, "code")` (Twilio) |
 
-The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=true` (unit tests, browser tests against a local site, SpotBugs, coverage). See `RELEASING.md` for versions and publishing, and `CHANGELOG.md` for what changed.
+The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=true` from the root: unit tests in every module, browser tests against a local site in `accelerator-tests`, SpotBugs, and one coverage report over all modules (`accelerator-tests/target/site/jacoco-aggregate`). See `RELEASING.md` for versions and publishing, and `CHANGELOG.md` for what changed.
 
 ## Notes
 
@@ -335,4 +509,4 @@ The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=tr
 5. ~~API hooks for test data setup and teardown~~ (done)
 6. AI-assisted test generation from manual test cases
 7. ~~Project template, recorder, generator v2, components, test data, email/SMS~~ (done: phase 2)
-8. Accessibility checks (axe-core), visual comparison, WebDriver BiDi, Appium, API module (phase 3)
+8. Accessibility checks (axe-core), visual comparison, Appium, API module (WebDriver BiDi: done, AutoCrawl merge phase 3)

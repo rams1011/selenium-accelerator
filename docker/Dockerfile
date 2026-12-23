@@ -1,17 +1,28 @@
-# Test-runner image: JDK 21 + Maven with dependencies cached in an image layer.
+# Test-runner image: JDK 17 + Maven with the accelerator built and dependencies cached in image layers.
 # Built by docker-compose.grid.yml (profile "tests"); browsers come from the Grid nodes, not this image.
-FROM maven:3.9-eclipse-temurin-21
+FROM maven:3.9-eclipse-temurin-17
 
 WORKDIR /work
 
-# Dependencies first, so this layer stays cached until pom.xml changes (both profiles = both Allure adapters).
+# The module POMs first, so the dependency layer stays cached until a pom.xml changes.
 COPY pom.xml .
-RUN mvn -B -q dependency:go-offline -Ptestng && mvn -B -q dependency:go-offline -Pbdd
+COPY accelerator-model/pom.xml accelerator-model/
+COPY accelerator-core/pom.xml accelerator-core/
+COPY accelerator-bdd/pom.xml accelerator-bdd/
+COPY accelerator-discovery/pom.xml accelerator-discovery/
+COPY accelerator-cli/pom.xml accelerator-cli/
+COPY accelerator-tests/pom.xml accelerator-tests/
+COPY spotbugs-exclude.xml dependency-check-suppressions.xml ./
 
-COPY testng.xml testng-bdd.xml ./
-COPY src ./src
-# Compiles, and makes surefire download its TestNG provider now (it is resolved lazily on first test run).
-RUN mvn -B -q test -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false \
- && mvn -B -q test -Pbdd -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false
+COPY accelerator-model/src accelerator-model/src
+COPY accelerator-core/src accelerator-core/src
+COPY accelerator-bdd/src accelerator-bdd/src
+COPY accelerator-discovery/src accelerator-discovery/src
+COPY accelerator-cli/src accelerator-cli/src
+COPY accelerator-tests accelerator-tests
+# Builds the modules, and makes surefire download its TestNG provider now (it is resolved lazily on first test run).
+RUN mvn -B -q install -DskipTests \
+ && mvn -B -q test -pl accelerator-tests -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false \
+ && mvn -B -q test -pl accelerator-tests -Pbdd -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false
 
-CMD ["mvn", "-B", "test"]
+CMD ["mvn", "-B", "test", "-pl", "accelerator-tests"]

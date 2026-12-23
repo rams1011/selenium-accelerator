@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Configuration</title>
+<style>.switch input { width: 16px; height: 16px } .field-row { padding: 4px }</style>
+</head>
+<body>
+<main>
+  <h1>Configuration</h1>
+  <!-- Like OrangeHRM's Configure PIM: sections of one form, each with a heading and its own switches. Not rows. -->
+  <form class="form" novalidate>
+    <div class="form-row"><h6 class="sub-title">Show Deprecated Fields</h6><div class="grid-3">
+      <div class="field-row"><p class="field-label">Show Nick Name, Smoker and Military Service in Personal Details</p><div class="switch-wrapper"><label class="switch"><input type="checkbox"><span class="switch-input"></span></label></div></div>
+    </div></div>
+    <hr class="divider">
+    <div class="form-row"><h6 class="sub-title">Country Specific Information</h6><div class="grid-3">
+      <div class="field-row"><p class="field-label">Show SSN field in Personal Details</p><div class="switch-wrapper"><label class="switch"><input type="checkbox"><span class="switch-input"></span></label></div></div>
+      <div class="field-row"><p class="field-label">Show SIN field in Personal Details</p><div class="switch-wrapper"><label class="switch"><input type="checkbox"><span class="switch-input"></span></label></div></div>
+      <div class="field-row"><p class="field-label">Show US Tax Exemptions menu</p><div class="switch-wrapper"><label class="switch"><input type="checkbox"><span class="switch-input"></span></label></div></div>
+    </div></div>
+    <hr class="divider">
+    <div class="form-actions"><button type="submit" class="button">Save</button></div>
+  </form>
+</main>
+</body>
+</html>

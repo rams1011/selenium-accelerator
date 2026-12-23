@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../../../../schemas/page.schema.json
+# Local test site: a version 2 page file using extends and the long form of an element.
+schemaVersion: 2
+url: /app/account
+extends: Local Layout
+elements:
+  Account heading: "xpath=//h1[normalize-space()='Account']"
+  Save button:
+    kind: button
+    locators:
+      - role=button[name='Save']
+      - css=button[type='submit']

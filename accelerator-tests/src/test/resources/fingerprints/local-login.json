@@ -1,0 +1,57 @@
+{
+  "Password" : {
+    "attrs" : {
+      "id" : "password",
+      "name" : "password",
+      "type" : "password"
+    },
+    "captured" : "2026-12-12",
+    "classes" : [ ],
+    "h" : 21,
+    "index" : 0,
+    "label" : "Password",
+    "near" : "Password",
+    "parent" : "label",
+    "tag" : "input",
+    "text" : "",
+    "w" : 177,
+    "x" : 327,
+    "y" : 80
+  },
+  "Sign in button" : {
+    "attrs" : {
+      "id" : "sign-in",
+      "type" : "submit"
+    },
+    "captured" : "2026-12-12",
+    "classes" : [ ],
+    "h" : 21,
+    "index" : 2,
+    "label" : "",
+    "near" : "User name Password Sign in",
+    "parent" : "form",
+    "tag" : "button",
+    "text" : "Sign in",
+    "w" : 57,
+    "x" : 508,
+    "y" : 80
+  },
+  "Username" : {
+    "attrs" : {
+      "id" : "username",
+      "name" : "username"
+    },
+    "captured" : "2026-12-12",
+    "classes" : [ ],
+    "h" : 21,
+    "index" : 0,
+    "label" : "User name",
+    "near" : "User name",
+    "parent" : "label",
+    "tag" : "input",
+    "text" : "",
+    "w" : 177,
+    "x" : 81,
+    "y" : 80
+  }
+}

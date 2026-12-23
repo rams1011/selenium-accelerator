@@ -1,0 +1,9 @@
+# Local test site: healing tests. Deliberately one locator for Save (no fallback) and an id-first Cancel.
+schemaVersion: 2
+url: /heal.html?v=1
+elements:
+  Save button: id=save-btn
+  Cancel button:
+    - id=cancel-btn
+    - text=Cancel
+  Result: id=result

@@ -1,4 +1,0 @@
-# Elements shared by every page (header, menu, footer ...). Looked up when the current page does not define the name.
-elements:
-  Page heading: css=div.example h3
-  Footer: id=page-footer

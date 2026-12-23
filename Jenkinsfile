@@ -72,7 +72,7 @@ pipeline {
                                     // Test failures do not stop the build here; the junit step marks it UNSTABLE.
                                     sh '''
                                         set -e
-                                        args="-B test -Dthreads=${THREADS} -Dmaven.test.failure.ignore=true"
+                                        args="-B test -pl accelerator-tests -am -Dthreads=${THREADS} -Dmaven.test.failure.ignore=true"
                                         if [ "$SUITE" = "bdd" ]; then
                                           if [ -n "$TAGS" ]; then
                                             mvn $args -Pbdd "-Dcucumber.filter.tags=$TAGS"
@@ -82,10 +82,10 @@ pipeline {
                                         else
                                           mvn $args
                                         fi
-                                        mkdir -p "target/reports/${SUITE}-${UI_BROWSER}"
-                                        cp -r target/surefire-reports/. "target/reports/${SUITE}-${UI_BROWSER}/" || true
-                                        if [ -f target/cucumber-report.html ]; then
-                                          cp target/cucumber-report.html "target/reports/${SUITE}-${UI_BROWSER}/"
+                                        mkdir -p "accelerator-tests/target/reports/${SUITE}-${UI_BROWSER}"
+                                        cp -r accelerator-tests/target/surefire-reports/. "accelerator-tests/target/reports/${SUITE}-${UI_BROWSER}/" || true
+                                        if [ -f accelerator-tests/target/cucumber-report.html ]; then
+                                          cp accelerator-tests/target/cucumber-report.html "accelerator-tests/target/reports/${SUITE}-${UI_BROWSER}/"
                                         fi
                                     '''
                                 }
@@ -99,11 +99,11 @@ pipeline {
 
     post {
         always {
-            sh 'docker compose logs --no-color > target/grid.log 2>&1 || true'
-            junit allowEmptyResults: true, testResults: 'target/reports/**/TEST-*.xml'
-            allure includeProperties: false, results: [[path: 'target/allure-results']]
+            sh 'docker compose logs --no-color > accelerator-tests/target/grid.log 2>&1 || true'
+            junit allowEmptyResults: true, testResults: 'accelerator-tests/target/reports/**/TEST-*.xml'
+            allure includeProperties: false, results: [[path: 'accelerator-tests/target/allure-results']]
             archiveArtifacts allowEmptyArchive: true,
-                    artifacts: 'target/reports/**/cucumber-report.html, target/logs/**, target/grid.log'
+                    artifacts: 'accelerator-tests/target/reports/**/cucumber-report.html, accelerator-tests/target/logs/**, accelerator-tests/target/grid.log'
             sh 'docker compose down || true'
         }
     }

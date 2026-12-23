@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../../../schemas/page.schema.json
 # placeholder: the first scan of / replaces this file (.\generate-page.ps1 --url / --name Home, or --watch).
 # Delete this line to keep the file and have scans add to it instead.
+schemaVersion: 2
 url: /
 elements:
   Page body: tag=body

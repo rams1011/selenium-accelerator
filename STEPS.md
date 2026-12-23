@@ -8,9 +8,9 @@ All `Then` checks retry until they pass or `timeout.explicit` (default 15 s) run
 
 | Step | Notes |
 |---|---|
-| `Given I am on the "Login" page` | Opens the page's `url` and makes it the current page. `When I go to the "Login" page` works too. |
+| `Given I am on the "Login" page` | Opens the page's `url` and makes it the current page. `When I go to the "Login" page` works too. A url pattern (`/orders/{id}`) takes its values from variables stored earlier (`I store ... as "id"`). |
 | `Given I open the url "/some/path"` | Relative to `base.url`, or a full URL. |
-| `Then I should be on the "Secure Area" page` | Makes it the current page and checks that the URL contains its `url`. Use it after any click that navigates. |
+| `Then I should be on the "Secure Area" page` | Makes it the current page and checks that the URL contains its `url` (any value where a pattern has `{id}`). Use it after any click that navigates. |
 | `When I am working on the "Checkout Modal" page` | Switches element lookup only, with no URL check (modals, page sections). |
 | `When I refresh the page` / `When I go back` | |
 | `Then the page title should be "..."` / `should contain "..."` | |
@@ -39,6 +39,7 @@ All `Then` checks retry until they pass or `timeout.explicit` (default 15 s) run
 | `When I enter "tomsmith" into "Username"` | Clears the field first. |
 | `When I enter the secret "${env:APP_PASSWORD}" into "Password"` | Value is masked in logs and the report. |
 | `When I append "..." to "..."` / `When I clear "..."` | |
+| `When I set "Country" to "India"` | Sets a value by the element's `kind`: a field is typed into, a dropdown picks the option (native or custom), a checkbox takes `true`/`false`, a radio is clicked for `true`, a file input uploads the path. A button or link is an error that suggests `I click`. |
 | `When I fill in the following:` + two-column table | Types into text fields, selects in `<select>`, ticks checkboxes and radios with `true`/`false`. |
 | `When I press "Enter"` / `When I press "Tab" in "Search"` | Key names: Enter, Tab, Escape, Arrow_Down, Page_Up, ... |
 | `When I select "Option 2" from "Dropdown"` | Native `<select>`, or a custom dropdown (clicks it open, then clicks the option text). |
@@ -100,7 +101,11 @@ Use a stored value later with `${orderId}`.
 | `Given I use the test data "wrong-user" from "testdata/logins.csv"` | Finds the row whose first column is `wrong-user`, and stores every column as a variable: `${username}`, `${password}`, ... |
 | `Given I use the test data "flight" from "testdata/bookings.xlsx#Desk" as "flight"` | Same, stored as `${flight.vendor}`, ...; `#Desk` picks an Excel sheet. |
 
-CSV, Excel, JSON and YAML files work (see the README's *Data-driven tests* section). In a Scenario Outline, list only the row keys in `Examples` and keep the values in the file.
+| `When I fill in the form with the test data "domestic" from "testdata/requests.yaml"` | Fills every field of the current page whose element matches a column, by name or by the element's `data:`; empty cells are skipped. The columns are also stored as variables. |
+| `When I fill in the form with valid data` | Values made from the page file's `rules:` (see the README's *Test data from page rules*); stored as variables named like the elements. |
+| `Then the form should enforce its rules` / `Then "Zip" should enforce its rules` | Each value that breaks a rule must leave its field invalid; the valid values must be accepted. The form is not sent. |
+
+CSV, Excel, JSON and YAML files work (see the README's *Data-driven tests* section). `.\generate-page.ps1 data` writes `testdata/<page>.csv` from the page files' rules. In a Scenario Outline, list only the row keys in `Examples` and keep the values in the file.
 
 ## Placeholders
 
@@ -118,6 +123,7 @@ CSV, Excel, JSON and YAML files work (see the README's *Data-driven tests* secti
 There is one YAML file per page in `src/test/resources/pages/`. The file name is the page name in lower case, with spaces turned into dashes: `"Secure Area"` → `secure-area.yaml`.
 
 ```yaml
+schemaVersion: 2                 # the page file format (README: Page file format)
 url: /login                      # optional; needed for "I am on the ... page"
 elements:
   Username: id=username
@@ -130,13 +136,18 @@ Locator formats:
 
 - `id=`, `name=`, `css=`, `xpath=`, `link=`, `partialLink=`, `class=`, `tag=`
 - `text=Exact text` and `contains=Partial text`, which find the deepest element with that visible text
+- `role=button[name='Pay']`: an ARIA role, set with `role="..."` or implied by the HTML element (`<button>`, `<a href>`, `<input type=checkbox>` ...), and optionally its accessible name (aria-label, a `<label>`, the text, value, alt, title or placeholder)
+- `shadow=host >> inner-host >> button.save`: CSS through the shadow roots of web components
 - a bare value starting with `/` is treated as XPath; any other bare value as CSS
+
+Every form compiles to plain CSS or XPath, so a locator finds the same elements in any browser engine.
 
 Element lookup order in a step:
 
 1. the current page
-2. `pages/common.yaml` (shared header, menu, footer)
-3. an inline locator written straight into the step, e.g. `When I click "css=.btn-primary"`
+2. the pages it lists under `extends:`, in order
+3. `pages/common.yaml` (shared header, menu, footer)
+4. an inline locator written straight into the step, e.g. `When I click "css=.btn-primary"`
 
 To use an element from another page without switching, write `"Page > Element"`.
 

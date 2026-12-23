@@ -11,7 +11,7 @@
     <description>UI tests built on the Selenium accelerator: Cucumber features and TestNG page-object tests</description>
 
     <properties>
-        <maven.compiler.release>21</maven.compiler.release>
+        <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <accelerator.version>${acceleratorVersion}</accelerator.version>
         <allure.version>2.29.0</allure.version>
@@ -23,11 +23,18 @@
     </properties>
 
     <dependencies>
-        <!-- Engine, generic steps, hooks, YAML page files, page generator, data, reporting -->
+        <!-- Engine, generic steps, hooks, YAML page files, data, reporting (brings accelerator-core and -model) -->
         <dependency>
             <groupId>com.accelerator</groupId>
-            <artifactId>selenium-accelerator</artifactId>
+            <artifactId>accelerator-bdd</artifactId>
             <version>${accelerator.version}</version>
+        </dependency>
+        <!-- The command line generate-page.ps1 runs: scan, crawl, watch, record, validate, migrate, heal, codegen -->
+        <dependency>
+            <groupId>com.accelerator</groupId>
+            <artifactId>accelerator-cli</artifactId>
+            <version>${accelerator.version}</version>
+            <scope>test</scope>
         </dependency>
         <!-- Add your database's JDBC driver here if tests use Database (test data in the database) -->
     </dependencies>

@@ -5,11 +5,31 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.accelerator</groupId>
-    <artifactId>selenium-accelerator</artifactId>
+    <artifactId>selenium-accelerator-parent</artifactId>
     <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
     <name>Selenium UI Automation Accelerator</name>
     <description>Selenium 4 framework for UI tests: YAML page objects, self-healing elements, Cucumber step library,
-        data-driven TestNG, page generator, Grid and Allure reporting.</description>
+        data-driven TestNG, page discovery tools, Grid and Allure reporting.</description>
+
+    <!--
+        Modules, each its own jar (same version):
+          accelerator-model      page file format, locator grammar, reader/validator/migrator (no browser code)
+          accelerator-core       Selenium runtime, page objects, healing, components, data, TestNG listeners
+          accelerator-bdd        Cucumber step library on top of the core
+          accelerator-discovery  scan / crawl / explore / watch / record / heal / codegen
+          accelerator-cli        one command line; also a fat jar (classifier "all")
+          accelerator-tests      the framework's own checks and the samples (not published)
+        The project template (archetype/) is built on its own: mvn -f archetype/pom.xml install
+    -->
+    <modules>
+        <module>accelerator-model</module>
+        <module>accelerator-core</module>
+        <module>accelerator-bdd</module>
+        <module>accelerator-discovery</module>
+        <module>accelerator-cli</module>
+        <module>accelerator-tests</module>
+    </modules>
 
     <!--
         Releases are published to the team's Maven repository (Nexus, Artifactory, GitHub Packages,
@@ -28,7 +48,7 @@
     </distributionManagement>
 
     <properties>
-        <maven.compiler.release>21</maven.compiler.release>
+        <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <selenium.version>4.54.0</selenium.version>
         <testng.version>7.12.0</testng.version>
@@ -37,9 +57,6 @@
         <jackson.version>2.23.0</jackson.version>
         <cucumber.version>7.20.1</cucumber.version>
         <poi.version>5.2.5</poi.version>
-        <!-- Overridable from CLI: mvn test -Dsuite=testng.xml -->
-        <suite>testng.xml</suite>
-        <threads>4</threads>
         <!-- Filled by JaCoCo in the quality profile; empty otherwise -->
         <jacocoArgLine></jacocoArgLine>
         <!-- Where releases go (mvn deploy -Prelease). Override with -Drelease.repo.url=... or in settings.xml. -->
@@ -47,148 +64,108 @@
         <snapshot.repo.url>https://repo.example.invalid/repository/maven-snapshots/</snapshot.repo.url>
     </properties>
 
-    <dependencies>
-        <dependency>
-            <groupId>org.seleniumhq.selenium</groupId>
-            <artifactId>selenium-java</artifactId>
-            <version>${selenium.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.testng</groupId>
-            <artifactId>testng</artifactId>
-            <version>${testng.version}</version>
-        </dependency>
-        <!-- Allure core API (steps, attachments). The TestNG or Cucumber adapter comes from a profile below. -->
-        <dependency>
-            <groupId>io.qameta.allure</groupId>
-            <artifactId>allure-java-commons</artifactId>
-            <version>${allure.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>io.cucumber</groupId>
-            <artifactId>cucumber-java</artifactId>
-            <version>${cucumber.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>io.cucumber</groupId>
-            <artifactId>cucumber-testng</artifactId>
-            <version>${cucumber.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-            <version>${jackson.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.dataformat</groupId>
-            <artifactId>jackson-dataformat-yaml</artifactId>
-            <version>${jackson.version}</version>
-        </dependency>
-        <!-- LocalDate / LocalDateTime parameters in data-driven tests -->
-        <dependency>
-            <groupId>com.fasterxml.jackson.datatype</groupId>
-            <artifactId>jackson-datatype-jsr310</artifactId>
-            <version>${jackson.version}</version>
-        </dependency>
-        <!-- Excel test data (.xlsx) -->
-        <dependency>
-            <groupId>org.apache.poi</groupId>
-            <artifactId>poi-ooxml</artifactId>
-            <version>${poi.version}</version>
-        </dependency>
-        <!-- Realistic test data in many locales: ${fake:...} and Fake -->
-        <dependency>
-            <groupId>net.datafaker</groupId>
-            <artifactId>datafaker</artifactId>
-            <version>3.0.0</version>
-        </dependency>
-        <!-- IMAP mailboxes for email codes and links (Mailbox) -->
-        <dependency>
-            <groupId>org.eclipse.angus</groupId>
-            <artifactId>angus-mail</artifactId>
-            <version>2.0.3</version>
-        </dependency>
-        <!-- In-memory mail server for the framework's own IMAP tests -->
-        <dependency>
-            <groupId>com.icegreen</groupId>
-            <artifactId>greenmail</artifactId>
-            <version>2.1.2</version>
-            <scope>test</scope>
-        </dependency>
-        <!-- In-memory database for the framework's own Database tests; projects add their own JDBC driver -->
-        <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <version>2.5.252</version>
-            <scope>test</scope>
-        </dependency>
-        <!-- POI logs through log4j-api; send that to SLF4J/logback like everything else -->
-        <dependency>
-            <groupId>org.apache.logging.log4j</groupId>
-            <artifactId>log4j-to-slf4j</artifactId>
-            <version>2.21.1</version>
-        </dependency>
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-            <version>2.0.16</version>
-        </dependency>
-        <dependency>
-            <groupId>ch.qos.logback</groupId>
-            <artifactId>logback-classic</artifactId>
-            <version>1.5.12</version>
-        </dependency>
-    </dependencies>
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.seleniumhq.selenium</groupId>
+                <artifactId>selenium-java</artifactId>
+                <version>${selenium.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.testng</groupId>
+                <artifactId>testng</artifactId>
+                <version>${testng.version}</version>
+            </dependency>
+            <!-- Allure core API (steps, attachments). The TestNG or Cucumber adapter comes from the test project. -->
+            <dependency>
+                <groupId>io.qameta.allure</groupId>
+                <artifactId>allure-java-commons</artifactId>
+                <version>${allure.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.qameta.allure</groupId>
+                <artifactId>allure-testng</artifactId>
+                <version>${allure.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.qameta.allure</groupId>
+                <artifactId>allure-cucumber7-jvm</artifactId>
+                <version>${allure.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.cucumber</groupId>
+                <artifactId>cucumber-java</artifactId>
+                <version>${cucumber.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.cucumber</groupId>
+                <artifactId>cucumber-testng</artifactId>
+                <version>${cucumber.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.fasterxml.jackson.core</groupId>
+                <artifactId>jackson-databind</artifactId>
+                <version>${jackson.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.fasterxml.jackson.dataformat</groupId>
+                <artifactId>jackson-dataformat-yaml</artifactId>
+                <version>${jackson.version}</version>
+            </dependency>
+            <!-- LocalDate / LocalDateTime parameters in data-driven tests -->
+            <dependency>
+                <groupId>com.fasterxml.jackson.datatype</groupId>
+                <artifactId>jackson-datatype-jsr310</artifactId>
+                <version>${jackson.version}</version>
+            </dependency>
+            <!-- Excel test data (.xlsx) -->
+            <dependency>
+                <groupId>org.apache.poi</groupId>
+                <artifactId>poi-ooxml</artifactId>
+                <version>${poi.version}</version>
+            </dependency>
+            <!-- Realistic test data in many locales: ${fake:...} and Fake -->
+            <dependency>
+                <groupId>net.datafaker</groupId>
+                <artifactId>datafaker</artifactId>
+                <version>3.0.0</version>
+            </dependency>
+            <!-- IMAP mailboxes for email codes and links (Mailbox) -->
+            <dependency>
+                <groupId>org.eclipse.angus</groupId>
+                <artifactId>angus-mail</artifactId>
+                <version>2.0.3</version>
+            </dependency>
+            <dependency>
+                <groupId>com.icegreen</groupId>
+                <artifactId>greenmail</artifactId>
+                <version>2.1.2</version>
+            </dependency>
+            <dependency>
+                <groupId>com.h2database</groupId>
+                <artifactId>h2</artifactId>
+                <version>2.5.252</version>
+            </dependency>
+            <!-- POI logs through log4j-api; send that to SLF4J/logback like everything else -->
+            <dependency>
+                <groupId>org.apache.logging.log4j</groupId>
+                <artifactId>log4j-to-slf4j</artifactId>
+                <version>2.21.1</version>
+            </dependency>
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-api</artifactId>
+                <version>2.0.16</version>
+            </dependency>
+            <dependency>
+                <groupId>ch.qos.logback</groupId>
+                <artifactId>logback-classic</artifactId>
+                <version>1.5.12</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
-    <!--
-        Two run modes. Only one Allure adapter may be active per run, otherwise every
-        Cucumber scenario is reported twice (once as a scenario, once as a TestNG method).
-          mvn test          -> TestNG suite (testng.xml), Allure TestNG adapter
-          mvn test -Pbdd    -> Cucumber features (testng-bdd.xml), Allure Cucumber adapter
-    -->
     <profiles>
-        <profile>
-            <id>testng</id>
-            <activation>
-                <activeByDefault>true</activeByDefault>
-            </activation>
-            <dependencies>
-                <dependency>
-                    <groupId>io.qameta.allure</groupId>
-                    <artifactId>allure-testng</artifactId>
-                    <version>${allure.version}</version>
-                </dependency>
-            </dependencies>
-        </profile>
-        <profile>
-            <id>bdd</id>
-            <properties>
-                <suite>testng-bdd.xml</suite>
-            </properties>
-            <dependencies>
-                <dependency>
-                    <groupId>io.qameta.allure</groupId>
-                    <artifactId>allure-cucumber7-jvm</artifactId>
-                    <version>${allure.version}</version>
-                </dependency>
-            </dependencies>
-        </profile>
-
-        <!-- The framework's own checks (unit tests + browser tests on a local site, no outside network): mvn verify -Pframework -Dheadless=true -->
-        <profile>
-            <id>framework</id>
-            <properties>
-                <suite>testng-framework.xml</suite>
-            </properties>
-            <dependencies>
-                <dependency>
-                    <groupId>io.qameta.allure</groupId>
-                    <artifactId>allure-testng</artifactId>
-                    <version>${allure.version}</version>
-                </dependency>
-            </dependencies>
-        </profile>
-
         <!-- Quality gates for pull requests: mvn verify -Pframework,quality (coverage report + SpotBugs) -->
         <profile>
             <id>quality</id>
@@ -197,7 +174,6 @@
                     <plugin>
                         <groupId>org.jacoco</groupId>
                         <artifactId>jacoco-maven-plugin</artifactId>
-                        <version>0.8.13</version>
                         <executions>
                             <execution>
                                 <id>prepare-agent</id>
@@ -222,7 +198,7 @@
                             <effort>Max</effort>
                             <threshold>High</threshold>
                             <failOnError>true</failOnError>
-                            <excludeFilterFile>spotbugs-exclude.xml</excludeFilterFile>
+                            <excludeFilterFile>${maven.multiModuleProjectDirectory}/spotbugs-exclude.xml</excludeFilterFile>
                         </configuration>
                         <executions>
                             <execution>
@@ -249,12 +225,12 @@
                             <formats><format>HTML</format><format>JSON</format></formats>
                             <!-- An NVD API key makes the first download minutes instead of hours -->
                             <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
-                            <suppressionFiles><suppressionFile>dependency-check-suppressions.xml</suppressionFile></suppressionFiles>
+                            <suppressionFiles><suppressionFile>${maven.multiModuleProjectDirectory}/dependency-check-suppressions.xml</suppressionFile></suppressionFiles>
                         </configuration>
                         <executions>
                             <execution>
-                                <phase>verify</phase>
-                                <goals><goal>check</goal></goals>
+                                <goals><goal>aggregate</goal></goals>
+                                <inherited>false</inherited>
                             </execution>
                         </executions>
                     </plugin>
@@ -299,6 +275,25 @@
     </profiles>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.5.2</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.4.2</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>0.8.13</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -311,7 +306,7 @@
                         <configuration>
                             <rules>
                                 <requireMavenVersion><version>[3.6.3,)</version></requireMavenVersion>
-                                <requireJavaVersion><version>[21,)</version></requireJavaVersion>
+                                <requireJavaVersion><version>[17,)</version></requireJavaVersion>
                                 <!-- Releases must not depend on moving targets -->
                                 <requireReleaseDeps>
                                     <onlyWhenRelease>true</onlyWhenRelease>
@@ -334,42 +329,8 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.5.2</version>
                 <configuration>
-                    <suiteXmlFiles>
-                        <suiteXmlFile>${suite}</suiteXmlFile>
-                    </suiteXmlFiles>
-                    <argLine>
-                        @{jacocoArgLine}
-                        -javaagent:"${settings.localRepository}/org/aspectj/aspectjweaver/${aspectj.version}/aspectjweaver-${aspectj.version}.jar"
-                        -Djdk.net.unixdomain.tmpdir="${project.build.directory}"
-                    </argLine>
-                    <!-- Parallel browsers: mvn test -Dthreads=8 (overrides thread counts in the suite XML files) -->
-                    <threadCount>${threads}</threadCount>
-                    <properties>
-                        <property>
-                            <name>dataproviderthreadcount</name>
-                            <value>${threads}</value>
-                        </property>
-                    </properties>
-                    <systemPropertyVariables>
-                        <allure.results.directory>${project.build.directory}/allure-results</allure.results.directory>
-                    </systemPropertyVariables>
-                </configuration>
-                <dependencies>
-                    <dependency>
-                        <groupId>org.aspectj</groupId>
-                        <artifactId>aspectjweaver</artifactId>
-                        <version>${aspectj.version}</version>
-                    </dependency>
-                </dependencies>
-            </plugin>
-            <plugin>
-                <groupId>io.qameta.allure</groupId>
-                <artifactId>allure-maven</artifactId>
-                <version>2.15.2</version>
-                <configuration>
-                    <reportVersion>${allure.version}</reportVersion>
+                    <argLine>@{jacocoArgLine}</argLine>
                 </configuration>
             </plugin>
         </plugins>
