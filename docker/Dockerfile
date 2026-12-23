@@ -1,6 +1,6 @@
 # Test-runner image: JDK 17 + Maven with the accelerator built and dependencies cached in image layers.
 # Built by docker-compose.grid.yml (profile "tests"); browsers come from the Grid nodes, not this image.
-FROM maven:3.9-eclipse-temurin-17
+FROM maven:3.10.2-eclipse-temurin-27
 
 WORKDIR /work
 
