@@ -102,7 +102,7 @@ jobs:
 
       - name: Test report
         if: always()
-        uses: mikepenz/action-junit-report@v4
+        uses: mikepenz/action-junit-report@v6
         with:
           report_paths: accelerator-tests/target/surefire-reports/TEST-*.xml
           check_name: Test results (${{ matrix.suite }} / ${{ matrix.browser }})
