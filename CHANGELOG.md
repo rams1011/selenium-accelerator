@@ -7,6 +7,12 @@ Each release lists what test projects must change under "Upgrade notes".
 ## [Unreleased]
 
 ### Fixed
+- **Fields in tables used for layout** (JSP, servlet and other older pages): a form placed with `<table>` was taken for
+  a data table and its fields (user name, password) were left out. Layout tables are now recognised (one password
+  field, fields that differ from row to row, a table inside it, a one-row menu, `role=presentation`), and a field with
+  no label is named and found by the text in the cell before it. Data tables are still left to the table steps.
+- **Pick and Capture on a sign-in form**: `--watch` ignored both while a sign-in form was shown. They now add to
+  `login.yaml`, and `--watch-first-scan none` no longer scans the form by itself.
 - `--interactive` makes the window `window.width` x `window.height` again after Enter, so a window narrowed while
   signing in doesn't hide elements (a responsive table's checkboxes) from the scan or `tidy-rows`.
 - Rows past the first 25 (`generator.rows.max`) were written one element per row; every row (up to 500) is now

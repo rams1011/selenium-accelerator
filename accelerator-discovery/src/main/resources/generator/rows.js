@@ -681,7 +681,8 @@ function slotCandidates(c, s) {
 function findRows(within) {
   const list = [];
   if (!ROWS.on) return { list, at: () => null, itemOf: () => null, headerOf: () => null };
-  const tables = [...(within.matches(ROW_TABLES) ? [within] : []), ...within.querySelectorAll(ROW_TABLES)].filter(isVisible);
+  const tables = [...(within.matches(ROW_TABLES) ? [within] : []), ...within.querySelectorAll(ROW_TABLES)]
+    .filter(t => isVisible(t) && !isLayoutTable(t));
   const belongs = new Map();   // control -> its collection
   for (const t of tables) {
     const aria = [...t.querySelectorAll('[role=row]')].filter(r => r.parentElement.closest(ROW_TABLES) === t);
@@ -705,7 +706,7 @@ function findRows(within) {
   };
   const loose = new Set();
   for (const el of within.querySelectorAll(ROW_CONTROLS)) {
-    if (belongs.has(el) || el.closest('table, [role=grid], [role=treegrid]')) continue;
+    if (belongs.has(el) || inDataTable(el)) continue;
     const menu = el.closest(NOT_ROWS);
     if (menu || !ROWS.hover && !usable(el, kindOf(el))) continue;
     const around = [];
@@ -783,11 +784,19 @@ function slotElement(at, row) {
   };
 }
 
+/** In a table or grid of data, not only in tables that lay the page out. */
+function inDataTable(el) {
+  for (let t = el.closest('table, [role=grid], [role=treegrid]'); t; t = t.parentElement && t.parentElement.closest('table, [role=grid], [role=treegrid]')) {
+    if (!isLayoutTable(t)) return true;
+  }
+  return false;
+}
+
 /** Why a control of the rows is not one element: no locator finds it in every row. */
 function unlinedNote(at) {
   const { c, slot } = at;
   const n = slot.members.length;
-  const kept = !c.container.closest('table, [role=grid]');
+  const kept = !inDataTable(c.container);
   return "'" + slot.named.name + "' in " + rowsTitle(c) + ': no locator finds it in every row, so its ' + n
     + (kept ? ' controls are written one per row' : ' controls are left to the table steps')
     + ' (rows ' + [...new Set(slot.members.map(m => m.row + 1))].slice(0, 6).join(', ') + (n > 6 ? ', ...' : '') + ')';

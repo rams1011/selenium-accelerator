@@ -160,6 +160,61 @@ function labelText(el) {
   return '';
 }
 
+// ------------------------------------------------------------------ tables used for layout
+// JSP, servlet and other older pages place forms and whole pages with <table>. Their fields are the page's own
+// elements, not a data table's rows: they are scanned like any others, and the table itself is no element.
+const TEXT_FIELDS = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button])'
+  + ':not([type=reset]):not([type=image]), select, textarea';
+const layoutTables = new Map();
+
+function isLayoutTable(t) {
+  if (!layoutTables.has(t)) layoutTables.set(t, looksLikeLayout(t));
+  return layoutTables.get(t);
+}
+
+function looksLikeLayout(t) {
+  if (t.tagName !== 'TABLE') return false;
+  const role = (t.getAttribute('role') || '').toLowerCase();
+  if (role) return role === 'presentation' || role === 'none';
+  const rows = [...t.rows];
+  // a header row: column names, so data (a form's <th>Name</th><td>..</td> has a td beside it)
+  if (t.tHead && t.tHead.querySelector('th')) return false;
+  if (rows.some(r => r.cells.length > 1 && [...r.cells].every(c => c.tagName === 'TH'))) return false;
+  const own = css => [...t.querySelectorAll(css)].filter(e => e.closest('table') === t);
+  if (own('input[type=password]').length === 1) return true;
+  if (t.querySelector('table')) return true;
+  // a form: every field is another one; the rows of a data table repeat theirs (qty, qty or amount1, amount2)
+  const fields = own(TEXT_FIELDS);
+  if (fields.length) {
+    const keys = fields.map(f => (f.name || f.id || cellText(f)).replace(/\d+/g, '#').toLowerCase());
+    return keys.every(Boolean) && new Set(keys).size === keys.length;
+  }
+  // one row with nothing but links or buttons: a menu or toolbar
+  return rows.length === 1 && own('a[href], button, input').length > 0
+    && [...rows[0].cells].every(c => !clean(c.textContent) || c.querySelector('a[href], button'));
+}
+
+/** The cell before the one a field is in, when it holds only text: <td>User name:</td><td><input></td>. */
+function cellBefore(el) {
+  const cell = el.closest('td, th');
+  const before = cell && cell.previousElementSibling;
+  if (!before || before.querySelector('input:not([type=hidden]), select, textarea, button, a[href], table')) return null;
+  // the first field of its cell: a second one isn't what the text names
+  return cell.querySelector(TEXT_FIELDS) === el && clean(before.textContent) ? before : null;
+}
+
+function cellText(el) {
+  const before = cellBefore(el);
+  const t = before ? clean(before.textContent).replace(/[\s:*]+$/, '').replace(/^[\s*]+/, '') : '';
+  return t.length <= 40 ? t : '';
+}
+
+/** As cellText, but only in a layout table: in a data table the cell before is the row's data. */
+function cellLabel(el) {
+  const t = el.closest('table');
+  return t && isLayoutTable(t) ? cellText(el) : '';
+}
+
 // Text that repeats what a form field holds (the person's name as the heading of their profile) is data: it changes
 // with the record, so it is used neither for the element's name nor for its locator.
 let dataFields = null;
@@ -300,7 +355,7 @@ function baseName(el, kind) {
       break;
     }
     default:
-      name = labelText(el) || attr('placeholder') || attr('title') || adjacentText(el) || fromIdOrName();
+      name = labelText(el) || attr('placeholder') || attr('title') || adjacentText(el) || cellLabel(el) || fromIdOrName();
   }
   if (!name) name = kind === 'field' ? (el.getAttribute('type') || el.tagName.toLowerCase()) : '';
   name = cap(shorten(name, 40));
@@ -439,6 +494,11 @@ function candidates(el, kind) {
     const t = normText(el.labels[0]);
     const xp = '//*[@id=//label[normalize-space()=' + xlit(t) + ']/@for]';
     if (t && uniqueXpath(xp, el)) add('label', 'xpath=' + xp, 'good');
+  }
+  if (cellLabel(el)) {
+    const before = cellBefore(el);
+    const xp = '//' + before.tagName.toLowerCase() + '[normalize-space()=' + xlit(normText(before)) + ']/following-sibling::*[1]//' + tag;
+    if (uniqueXpath(xp, el)) add('cell-label', 'xpath=' + xp, 'good');
   }
   const aria = el.getAttribute('aria-label');
   if (aria && uniqueCss(attrCss(tag, 'aria-label', aria), el)) add('aria', 'css=' + attrCss(tag, 'aria-label', aria), 'good');
@@ -698,7 +758,7 @@ const picking = !!opts.picked;
 const all = picking ? [...document.querySelectorAll(opts.picked)]
   : [...root.querySelectorAll(selectors.join(','))].filter(e => isMessage(e) || interesting.some(s => e.matches(s)));
 if (!picking && opts.withRoot && opts.scope && (isMessage(root) || interesting.some(s => root.matches(s)))) all.unshift(root);
-const tables = all.filter(e => e.matches('table, [role=grid]'));
+const tables = all.filter(e => e.matches('table, [role=grid]') && !isLayoutTable(e));
 const clickables = all.filter(e => ['button', 'link'].includes(kindOf(e)));
 const messages = all.filter(e => kindOf(e) === 'message');
 // rows, cards and list items with the same controls: one element per control (see rows.js)
@@ -716,6 +776,7 @@ for (const el of all) {
   const kind = picking ? (typedKind(el) || kindOfPicked(el)) : kindOf(el);
   if (!picking) {
     if (kind === 'message' && !include.has('messages')) continue;
+    if (kind === 'table' && isLayoutTable(el)) continue;
     const at = rows.at(el);
     if (at && (at.c.table || !paramOf(el, kind))) {
       if (!written.has(at.slot)) {
@@ -884,7 +945,8 @@ function walkShadow(scope, uniqueIn, hosts, depth) {
       if (elements.length >= max) return;
       const kind = kindOf(el);
       if (kind === 'message' && !include.has('messages')) continue;
-      if (kind !== 'table' && found.some(t => t !== el && kindOf(t) === 'table' && t.contains(el))) continue;
+      if (kind === 'table' && isLayoutTable(el)) continue;
+      if (kind !== 'table' && found.some(t => t !== el && kindOf(t) === 'table' && !isLayoutTable(t) && t.contains(el))) continue;
       if (['button', 'link'].includes(kind) && found.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kindOf(c)))) continue;
       if (kind !== 'message' && !isVisible(el)) continue;
       if (isBusy(el, kind)) continue;

@@ -34,10 +34,29 @@ final class WatchSignIn {
         this.retries = retries;
     }
 
-    /** Writes the sign-in form to login.yaml the first time it shows; null after that and while it is still shown. */
+    /** The page file of the sign-in form: what the person picks or captures while it is shown goes there. */
+    Path file() {
+        return o.outDir.resolve("login.yaml");
+    }
+
+    /**
+     * Writes the sign-in form to login.yaml the first time it shows; null after that and while it is still shown.
+     * With {@code --watch-first-scan none} only says that it is there: the person picks or captures what they want.
+     */
     String capture() throws IOException {
         if (done) {
             return null;
+        }
+        if ("none".equals(o.watchFirstScan)) {
+            done = true;
+            String now = Urls.clean(driver.getCurrentUrl());
+            String state = "not scanned (--watch-first-scan=none)";
+            report.found(now, "sign-in form");
+            report.page(now, "Login", file(), state);
+            String line = "  sign-in form at " + Urls.relativeTo(now, origin) + " -> login.yaml: " + state;
+            System.out.println(line);
+            browser.status("Page generator: Pick (Alt+Shift+P) or Capture to add elements of this sign-in form to login.yaml", "info");
+            return line;
         }
         browser.status("Page generator: sign-in form, saving it in login.yaml…", "busy");
         Waits.pageReady();
@@ -46,7 +65,7 @@ final class WatchSignIn {
             return null;   // signed in meanwhile: the next step scans the page
         }
         String now = Urls.clean(driver.getCurrentUrl());
-        Path file = o.outDir.resolve("login.yaml");
+        Path file = file();
         boolean merged = Files.exists(file) && !PageFiles.placeholder(file) && !o.force;
         List<ScannedElement> written;
         try {

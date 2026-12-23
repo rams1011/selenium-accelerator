@@ -179,7 +179,15 @@ public final class Watcher {
                 // the app shows its sign-in form in place of the page (same address): it goes to login.yaml once,
                 // and the page itself is scanned when the form has gone. Its Sign in button is no way between pages.
                 pendingClick = null;
-                return signIn.capture();
+                String form = signIn.capture();
+                Page login = new Page("Login", signIn.file(), Urls.clean(url));
+                if (picked != null) {
+                    form = addPicks(picked, login);
+                }
+                if (capture) {
+                    form = capture(login.url(), "Capture", login);
+                }
+                return form;
             }
             String key = Urls.key(url);
             if (lastUrl != null && !Urls.key(lastUrl).equals(key)) {
@@ -205,10 +213,11 @@ public final class Watcher {
                 }
             }
             if (picked != null) {
-                done = addPicks(picked);
+                done = addPicks(picked, pages.get(key));
             }
             if (capture) {
-                done = capture(Urls.clean(driver.getCurrentUrl()), "Capture");
+                String now = Urls.clean(driver.getCurrentUrl());
+                done = capture(now, "Capture", pages.get(Urls.key(now)));
             } else if (pages.containsKey(key) && done == null && picked == null) {
                 Page page = pages.get(key);
                 if (!o.print && !url.equals(page.url()) && comparison.firstFor(key)) {
@@ -380,11 +389,12 @@ public final class Watcher {
         }
         pendingFields = Set.of();
         boolean onlyMessages = fresh.stream().allMatch(f -> f.startsWith("m:"));
-        return capture(Urls.clean(driver.getCurrentUrl()), onlyMessages ? "Message" : "New fields");
+        String url = Urls.clean(driver.getCurrentUrl());
+        return capture(url, onlyMessages ? "Message" : "New fields", pages.get(Urls.key(url)));
     }
 
     /** Adds the elements the person picked on the page in front (marked by watch.js), then takes the marks off. */
-    private String addPicks(WatchPage.Pick picked) throws IOException {
+    private String addPicks(WatchPage.Pick picked, Page page) throws IOException {
         String url = Urls.clean(driver.getCurrentUrl());
         try {
             if (!picked.url().isEmpty() && !Urls.key(picked.url()).equals(Urls.key(url))) {
@@ -392,7 +402,6 @@ public final class Watcher {
                 browser.status("Page generator: the page changed, pick again", "warn");
                 return null;
             }
-            Page page = pages.get(Urls.key(url));
             if (page == null) {
                 boolean gaveUp = failed.contains(Urls.key(url));
                 System.out.println("  pick: " + Urls.relativeTo(url, origin) + (gaveUp ? " could not be scanned, so nothing is added to it"
@@ -428,8 +437,7 @@ public final class Watcher {
         }
     }
 
-    private String capture(String url, String why) throws IOException {
-        Page page = pages.get(Urls.key(url));
+    private String capture(String url, String why, Page page) throws IOException {
         if (page == null && failed.contains(Urls.key(url))) {
             System.out.println("  capture: " + Urls.relativeTo(url, origin) + " could not be scanned, so nothing is added to it");
             browser.status("Page generator: this page could not be scanned, see the console", "warn");
