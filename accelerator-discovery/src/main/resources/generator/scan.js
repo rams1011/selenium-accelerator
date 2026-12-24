@@ -657,7 +657,18 @@ function kindOfPicked(el) {
   const role = (el.getAttribute('role') || '').toLowerCase();
   if (['input', 'select', 'textarea'].includes(tag) || el.isContentEditable
     || ['textbox', 'searchbox', 'combobox', 'spinbutton', 'slider'].includes(role)) return 'field';
-  return /^h[4-6]$/.test(tag) ? 'heading' : 'message';
+  if (/^h[4-6]$/.test(tag)) return 'heading';
+  return tag === 'img' || iconWord(el) ? 'image' : 'message';
+}
+
+/** What a bare icon shows (<i class="fa fa-filter"> -> "Filter"), or '' when the element isn't one. */
+function iconWord(el) {
+  if (isIcon(el)) return cap(normText(el).replace(/_/g, ' ')) || 'Icon';
+  const drawn = ['i', 'svg'].includes(el.tagName.toLowerCase());
+  if (normText(el) || el.children.length && !drawn) return '';
+  const icon = iconOf(el);
+  if (icon && (drawn || /^(bi|fa|mdi|icon|anticon|glyphicon|ti|ri|la|pi|lucide|feather)-/i.test(icon.token))) return icon.name || cap(humanize(icon.token.replace(/^[a-z]+-/i, '').replace(/Icon$/, ''))) || 'Icon';
+  return drawn ? 'Icon' : '';
 }
 
 /**
@@ -702,6 +713,7 @@ function typedName(el, kind) {
   const typed = clean(el.getAttribute('data-acc-pick-name'));
   if (!typed) return '';
   const suffix = kind === 'field' ? '' : kind;
+  if (kind === 'image' && /\bicon$/i.test(typed)) return typed;
   return suffix && !typedKind(el) ? typed + ' ' + suffix : typed;
 }
 
@@ -709,6 +721,8 @@ function typedName(el, kind) {
 function pickedName(el, kind) {
   const typed = typedName(el, kind);
   if (typed) return typed;
+  const word = kind === 'image' ? iconWord(el) : '';
+  if (word) return word === 'Icon' ? word : shorten(word, 40) + ' icon';
   const name = baseName(el, kind);
   if (name.toLowerCase() === kind) {
     const group = kind === 'dropdown' || kind === 'field' ? groupLabel(el) : null;
@@ -762,7 +776,7 @@ const tables = all.filter(e => e.matches('table, [role=grid]') && !isLayoutTable
 const clickables = all.filter(e => ['button', 'link'].includes(kindOf(e)));
 const messages = all.filter(e => kindOf(e) === 'message');
 // rows, cards and list items with the same controls: one element per control (see rows.js)
-const rows = findRows(picking ? document.createElement('div') : root);
+const rows = findRows(picking ? document.body : root);
 if (opts.rowItems) {
   // --hover: the first rows of each list, for the mouse to go over before the scan
   return { rowItems: rows.list.flatMap(c => c.items.slice(0, 3)) };
@@ -796,6 +810,16 @@ for (const el of all) {
     if (clickables.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kind))) continue;
     // nested message areas (div.alert > p.alert-text): keep the outer one
     if (kind === 'message' && messages.some(m => m !== el && m.contains(el))) continue;
+  }
+  if (picking) {
+    // the same control in every row: one element for all of them, whichever row it was picked in
+    const one = pickedRow(el, kindOf(el), rows);
+    if (one) {
+      const mine = Object.assign({}, one, { kind, name: typedName(el, kind) || one.name, pick: el.getAttribute('data-acc-pick') });
+      if (kind === one.kind) mine.review = typedName(el, kind) ? undefined : one.review;
+      elements.push(mine);
+      continue;
+    }
   }
   const param = paramOf(el, kind);
   // repeated cards / rows are data; one with a record number or known value becomes a ${...} element below,

@@ -12,10 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Scans the open page and writes what it found to a page file, with the elements' fingerprints: the one step every
@@ -128,9 +126,16 @@ final class Capture {
                 // the container went away: reported below as not added
             }
         }
-        // the same element picked twice (alone and inside a container): once
-        Set<String> firsts = new HashSet<>();
-        scanned.removeIf(e -> !firsts.add(e.locators.get(0).trim()));
+        // the same element picked twice (alone and inside a container, or in two rows): once
+        Map<String, ScannedElement> firsts = new HashMap<>();
+        Map<String, ScannedElement> twins = new HashMap<>();
+        scanned.removeIf(e -> {
+            ScannedElement first = firsts.putIfAbsent(e.locators.get(0).trim(), e);
+            if (first != null) {
+                twins.put(e.pick, first);
+            }
+            return first != null;
+        });
         // the names the file already has for these elements, by locator
         Map<String, String> inFile = new HashMap<>();
         boolean exists = Files.exists(file) && !PageFiles.placeholder(file);
@@ -157,6 +162,10 @@ final class Capture {
             List<ScannedElement> mine = scanned.stream().filter(e -> key.equals(e.pick)).toList();
             List<ScannedElement> mineAdded = written.stream().filter(e -> key.equals(e.pick)).toList();
             added += mineAdded.size();
+            if (mine.isEmpty() && twins.containsKey(key)) {
+                notes.add("'" + item.label() + "' is the same element as '" + twins.get(key).name + "', picked too");
+                continue;
+            }
             if (mine.isEmpty()) {
                 notes.add("'" + item.label() + "' not added: it had gone when it was scanned, or no locator finds only it"
                         + (item.all() ? " (nothing inside it either)" : ""));

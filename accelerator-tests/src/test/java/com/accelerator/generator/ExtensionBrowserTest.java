@@ -54,7 +54,7 @@ public class ExtensionBrowserTest {
     public Object[][] pages() {
         return new Object[][]{{"/home.html"}, {"/forms.html"}, {"/pick.html"}, {"/widgets.html"}, {"/shadow.html"}, {"/signin.html"},
                 {"/rows/employees.html"}, {"/rows/list.html"}, {"/rows/table.html"}, {"/rows/wrapped-cards.html"},
-                {"/rows/unaligned.html"}, {"/jsp/login.html"}, {"/jsp/claim.html"}};
+                {"/rows/unaligned.html"}, {"/rows/requests.html"}, {"/rows/approvals.html"}, {"/jsp/login.html"}, {"/jsp/claim.html"}};
     }
 
     @Test(dataProvider = "pages")
@@ -146,6 +146,23 @@ public class ExtensionBrowserTest {
         Assert.assertEquals(js("__accPage.test('input'); const n = document.querySelectorAll('input:not([type=hidden])').length;"
                 + " return document.querySelectorAll('acc-pointer').length === n && n > 1"), true, "every match is outlined");
         Assert.assertEquals(js("return __accPage.count(['name=password', 'css=#none'], {})"), List.of(1L, 0L));
+    }
+
+    @Test
+    public void aControlOfARowIsPickedForEveryRowAndAnIconIsAnIcon() throws Exception {
+        open("/rows/requests.html");
+        js("window.chrome = window.chrome || {}; window.sent = []; window.chrome.runtime = { sendMessage: async m => { sent.push(m);"
+                + " return m.type === 'acc-picked' ? { name: m.result.elements[0].name } : undefined; } };"
+                + script("resolve.js", "page.js") + "__accPage.pick(true);");
+        List<WebElement> links = d.findElements(By.linkText("View request"));
+        links.get(1).click();
+        links.get(4).click();
+        d.findElement(By.cssSelector("i.fa-filter")).click();
+        Assert.assertEquals(js("return sent.filter(m => m.type === 'acc-picked').map(m => { const e = m.result.elements[0];"
+                        + " return e.name + ' ' + e.kind + ' ' + JSON.stringify(e.params) + ' ' + e.quality; })"),
+                List.of("View request row link link {\"id\":\"1701\"} good", "View request row link link {\"id\":\"1369\"} good",
+                        "Filter icon image {} ok"));
+        Assert.assertEquals(js("return sent[1].result.elements[0].locators[0] === sent[2].result.elements[0].locators[0]"), true);
     }
 
     private static final String PICKED = "return __accPage.picker().picked().map(p => p.label)";

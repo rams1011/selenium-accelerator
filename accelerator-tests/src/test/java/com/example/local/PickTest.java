@@ -62,7 +62,8 @@ public class PickTest {
             List<Map<String, Object>> picked = picked(d);
             Assert.assertEquals(picked.size(), 3, "three picks: " + picked);
             Assert.assertEquals(picked.get(0).get("label"), "Save claim button", "named as the scanner names it: " + picked);
-            Assert.assertEquals(picked.get(1).get("weak"), Boolean.TRUE, "a row's button has only its place: " + picked);
+            Assert.assertEquals(picked.get(1).get("label"), "Edit row button", "one for every row: " + picked);
+            Assert.assertEquals(picked.get(1).get("weak"), Boolean.FALSE, "found by the row's name: " + picked);
             Assert.assertEquals(picked.get(2).get("label"), "Total message", "plain text by the part that stays: " + picked);
             js(d, "window.__accWatchRename(1, 'Save the claim')");
             new Actions(d).sendKeys(Keys.ENTER).perform();
@@ -74,7 +75,8 @@ public class PickTest {
             Assert.assertEquals(w.lastStatus(), "Page generator: 3 added to pick.yaml");
             String yaml = Files.readString(file);
             Assert.assertTrue(yaml.contains("Save the claim button:") && yaml.contains("id=save"), yaml);
-            Assert.assertTrue(yaml.contains("Edit button:") && yaml.contains("tr:nth-of-type(2)"), "inside the table: " + yaml);
+            Assert.assertTrue(yaml.contains("Edit row button:   # ${name}: e.g. Ben") && !yaml.contains("nth-of-type(2)"),
+                    "in the row it was picked in, for every row: " + yaml);
             Assert.assertTrue(yaml.contains("Total message:") && yaml.contains("starts-with(normalize-space()"), yaml);
             Assert.assertFalse(yaml.contains("Email") || yaml.contains("Help"), "nothing that wasn't picked: " + yaml);
             Assert.assertEquals(js(d, "return document.querySelectorAll('[data-acc-pick], [data-acc-pick-name]').length"), 0L,
@@ -87,6 +89,16 @@ public class PickTest {
             w.pause(3000);
             String again = String.valueOf(w.step());
             Assert.assertTrue(again.contains("0 added to pick.yaml, 1 already there"), again);
+
+            // Another row's button is the same element; so are two picked together
+            shortcut(d, "p");
+            d.findElements(By.xpath("//table//button")).get(0).click();
+            d.findElements(By.xpath("//table//button")).get(2).click();
+            new Actions(d).sendKeys(Keys.ENTER).perform();
+            w.pause(3000);
+            String rows = String.valueOf(w.step());
+            Assert.assertTrue(rows.contains("0 added to pick.yaml, 1 already there"), rows);
+            Assert.assertFalse(rows.contains("not added"), rows);
 
             // Shift+click a container: everything inside the form, nothing outside it
             shortcut(d, "p");

@@ -7,6 +7,11 @@ Each release lists what test projects must change under "Upgrade notes".
 ## [Unreleased]
 
 ### Fixed
+- **Picking a control of a row** (`--watch` and the extension) wrote an entry per row (`View Request link 2`, `link 3` ...).
+  It is now one element for every row, as in a scan, and picking it in another row finds the entry that is there.
+- Tables whose rows have no text of their own were left out when a detail row follows each row. The record number in the
+  row's link now finds the row (`tr[.//a[@href='/requests/view?id=${id}']]`), else its number, detail rows not counted.
+- A picked icon is named after what it shows (`Filter icon`) instead of `Message`.
 - **Fields in tables used for layout** (JSP, servlet and other older pages): a form placed with `<table>` was taken for
   a data table and its fields (user name, password) were left out. Layout tables are now recognised (one password
   field, fields that differ from row to row, a table inside it, a one-row menu, `role=presentation`), and a field with

@@ -20,7 +20,7 @@
     if (!helpers) {
       helpers = (() => {
         /*SCAN*/
-        return { kindOf, candidates, pick, baseName, kindOfPicked, pickedName, pickedCandidates, dropdownBox };
+        return { kindOf, candidates, pick, baseName, kindOfPicked, pickedName, pickedCandidates, dropdownBox, findRows, pickedRow };
       })();
     }
     return helpers;

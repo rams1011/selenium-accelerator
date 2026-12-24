@@ -33,6 +33,7 @@ function pickMode(ui) {
   let hovered = null;    // the element under the pointer (or focused), before ↑/↓
   let up = 0;            // how many parents above it
   let frame = 0;
+  let lines = null;      // the page's rows, for the names of what is repeated: { rows, until }
   let given = 0;         // picks handed over by ui.add, for their ids
   const ours = e => e.composedPath && e.composedPath().includes(host);
   const WORTH = 'a, button, summary, input, select, textarea, label, [role=button], [role=link], [role=tab], [role=menuitem],'
@@ -47,9 +48,21 @@ function pickMode(ui) {
     if (!(node instanceof Element) || node === host) return null;
     let el = node.closest(WORTH) || node;
     if (el.tagName === 'LABEL' && el.control) el = el.control;
+    while (el.ownerSVGElement) el = el.ownerSVGElement;   // the drawing, not a line of it
     try { el = S().dropdownBox(el); } catch (x) { }
     for (let i = 0; i < up && el.parentElement && el.parentElement !== document.body; i++) el = el.parentElement;
     return el === document.body || el === document.documentElement ? null : el;
+  }
+
+  /** The rows of the page, looked at again after 2 s; less often on a page where that takes long. */
+  function linesOf(s) {
+    const now = performance.now();
+    if (!lines || now > lines.until) {
+      const rows = s.findRows(document.body);
+      const done = performance.now();
+      lines = { rows, until: done + Math.max(2000, 20 * (done - now)) };
+    }
+    return lines.rows;
   }
 
   /** What the element will be called and whether it has only a positional locator. */
@@ -58,6 +71,8 @@ function pickMode(ui) {
       const s = S();
       if (all) return { label: s.baseName(el, s.kindOf(el)).replace(/ field$/, '') || el.tagName.toLowerCase(), weak: false };
       const kind = s.kindOfPicked(el);
+      const row = s.pickedRow(el, s.kindOf(el), linesOf(s));
+      if (row) return { label: row.name, weak: row.quality === 'weak' };
       const chosen = s.pick(s.pickedCandidates(el, kind));
       return { label: s.pickedName(el, kind), weak: !chosen.length || chosen[0].quality === 'weak' };
     } catch (x) {
@@ -145,6 +160,7 @@ function pickMode(ui) {
     picking = true;
     picks = [];
     up = 0;
+    lines = null;
     document.documentElement.style.setProperty('cursor', 'crosshair', 'important');
     ui.status(ui.add ? 'Picking, Esc to stop' : 'Pick: click elements, Shift+click a container, ↑/↓ parent, Enter adds, Esc cancels');
     if (ui.changed) ui.changed(true);

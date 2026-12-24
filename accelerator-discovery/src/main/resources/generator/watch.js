@@ -30,7 +30,7 @@
       helpers = (() => {
         /*SCAN*/
         return { kindOf, candidates, pick, baseName, kindOfPicked, pickedName, pickedCandidates, dropdownBox,
-          findRows, slotElement, paramOf };
+          findRows, slotElement, paramOf, pickedRow };
       })();
     }
     return helpers;
