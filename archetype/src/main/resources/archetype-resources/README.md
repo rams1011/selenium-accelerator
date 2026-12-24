@@ -19,6 +19,7 @@ mvn allure:serve                           # open the report
 .\generate-page.ps1 --url /login --name Login                    # scan a page into pages/login.yaml
 .\generate-page.ps1 --url / --crawl --max-pages 10               # several pages at once
 .\generate-page.ps1 --watch --url /                              # use the app; every page you open is written
+.\generate-page.ps1 pick                                         # click elements; only those are written
 .\generate-page.ps1 --record --url /login --name "Sign in"       # record a scenario by using the app
 .\generate-page.ps1 --code src\test\resources\pages --package <your package>.pages --test --feature
 .\generate-page.ps1 --validate                                   # check every page file

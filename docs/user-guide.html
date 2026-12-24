@@ -579,6 +579,11 @@ public class TripsTest extends SignedInTest {
     <div class="st"><b>5 &#xB7; Finish</b><span><code>q</code> + Enter, or close the browser: the crawl report is written</span></div>
   </div>
 
+  <h3 id="pick">Only the elements you choose: <code>pick</code></h3>
+<pre><code>.\generate-page.ps1 pick                # starts at base.url
+.\generate-page.ps1 pick /employees     # starts at this page</code></pre>
+  <p>The browser opens as for <code>watch</code>, but nothing is added by itself. Sign in and go to a page, click <b>Pick</b> (bottom right), click the elements, then <b>Add</b>. They go into that page's file; go on to the next page, and close the browser when you are done. It is short for <code>watch --url / --no-auto-capture --watch-first-scan none</code> and takes the other options of <code>watch</code>.</p>
+
   <h3>What happens to what you open</h3>
   <div class="tbl"><table>
     <thead><tr><th>You do</th><th>The generator</th></tr></thead>
@@ -1162,6 +1167,7 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td><code>--save-urls &lt;file&gt;</code></td><td>Also write the list of pages scanned to this file, for <code>--urls &lt;file&gt; --merge</code> later. Every multi-page run writes <code>target/crawl-report.md</code> and <code>target/crawl-urls.txt</code>.</td></tr>
       <tr><td><code>--interactive</code></td><td>Open a visible browser and wait for Enter, so you can sign in or click through first.</td></tr>
       <tr><td><code>--watch</code></td><td>You navigate a visible browser; every page you open gets a page file; forms, dialogs and tabs that open on the same page are added by themselves (<code>--no-auto-capture</code> to turn off), and Capture (button, Alt+Shift+C or <code>c</code> + Enter) adds anything else. Pick (button, Alt+Shift+P or <code>p</code> + Enter) adds only the elements you click; <code>--watch-first-scan none</code> scans a page, a sign-in form included, only when you pick or capture. Finish with <code>q</code> + Enter or by closing the browser. See <a href="#generator">Pages you navigate yourself</a>.</td></tr>
+      <tr><td><code>--pick [address]</code></td><td>As <code>--watch</code>, but only the elements you pick are added. The command <code>pick</code>; see <a href="#pick">Only the elements you choose</a>.</td></tr>
       <tr><td><code>--click &lt;locator&gt;</code></td><td>Click before scanning. Repeat it for several clicks, run in order.</td></tr>
       <tr><td><code>--select &lt;locator&gt; &lt;text&gt;</code></td><td>Pick the first option containing the text in a <code>&lt;select&gt;</code> before scanning. Runs in order with the clicks.</td></tr>
       <tr><td><code>--wait-for &lt;css&gt;</code></td><td>Wait until this element is visible before scanning.</td></tr>

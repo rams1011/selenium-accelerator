@@ -40,6 +40,7 @@ public final class Main {
         COMMANDS.put("crawl", "Follow links from --url and write a page file for each page (--max-pages, --urls, --sitemap)");
         COMMANDS.put("explore", "Crawl and also click menus, tabs and dialogs (risky actions are never clicked)");
         COMMANDS.put("watch", "You use the app in a browser; every page you open gets a page file");
+        COMMANDS.put("pick", "You click elements in a browser; only those are added to the page's file: pick [page address]");
         COMMANDS.put("diff", "Compare pages with their page files: missing, fallback-only and new elements (--url, --crawl); exit 1 if missing");
         COMMANDS.put("common", "Move the elements most page files share (menu, header) to common.yaml: common [dir] (--dry-run, --min 80%)");
         COMMANDS.put("tidy-rows", "Replace page file entries written once per row with one element per control: tidy-rows <file|dir> (--dry-run)");
@@ -79,6 +80,7 @@ public final class Main {
                 case "crawl" -> PageGenerator.execute(with("--crawl", rest));
                 case "explore" -> PageGenerator.execute(with("--explore", rest));
                 case "watch" -> PageGenerator.execute(with("--watch", rest));
+                case "pick" -> PageGenerator.execute(with("--pick", rest));
                 case "record" -> PageGenerator.execute(with("--record", rest));
                 case "diff" -> PageGenerator.execute(with("--diff", rest));
                 case "tidy-rows" -> PageGenerator.execute(with("--tidy-rows", rest));

@@ -143,6 +143,9 @@ final class Cli {
                                    --crawl. --name names the first page; --scope, --include, --select, --click,
                                    --max-pages, --save-urls and --out work as usual. Other sites (e.g. the sign-in
                                    provider) and sign-out or download pages are not scanned.
+              --pick [address]     The same browser, but only the elements you pick are added (the command 'pick'):
+                                   --watch --no-auto-capture --watch-first-scan none. Starts at base.url unless
+                                   you give a page, e.g. pick /employees.
 
             Code from page files (no browser):
               --code <file|dir>    Write a Java page object (and with --feature a feature skeleton) for a page

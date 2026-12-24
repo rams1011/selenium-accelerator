@@ -28,6 +28,8 @@ Each release lists what test projects must change under "Upgrade notes".
 - Cards and list items line up a control with no name even when one item wraps it in an extra `div` or `span`.
 
 ### Added
+- **`generate-page pick [/page]`** opens the application and adds only the elements you pick; short for
+  `watch --url / --no-auto-capture --watch-first-scan none`.
 - **Browser extension**: `generate-page extension [--out dir]` writes Pick and Capture as an extension for Chrome and
   Edge (Load unpacked). It runs in the browser you are signed in to, with the scanner `--watch` uses; the list can be
   renamed, reordered and exported as a page file or a plain Selenium page object. Picks go into the list as they are

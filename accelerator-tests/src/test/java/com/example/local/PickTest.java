@@ -45,13 +45,12 @@ public class PickTest {
             WebDriver d = com.accelerator.driver.DriverManager.getDriver();
             d.get(com.accelerator.config.ConfigManager.baseUrl() + "/pick.html");
             com.accelerator.core.Waits.pageReady();
-            Watcher w = Watcher.start(d, "--url", "/pick.html", "--name", "Pick", "--out", out.toString(), "--no-shots",
-                    "--no-auto-capture", "--watch-first-scan", "none", "-Dhealing.store.update=false");
+            Watcher w = Watcher.start(d, "--pick", "/pick.html", "--name", "Pick", "--out", out.toString(), "--no-shots", "-Dhealing.store.update=false");
             Path file = out.resolve("pick.yaml");
 
-            // --watch-first-scan none: the page is known, nothing is written until you pick
+            // pick: the page is known, nothing is written until you pick
             String first = String.valueOf(w.step());
-            Assert.assertTrue(first.contains("/pick.html -> Pick: not scanned (--watch-first-scan=none)"), first);
+            Assert.assertTrue(first.contains("/pick.html -> Pick: ready to pick"), first);
             Assert.assertFalse(Files.exists(file), "nothing written on the first visit");
 
             // Pick a button (renamed), a row's button inside the table, and plain text; the page gets none of the clicks
@@ -144,6 +143,38 @@ public class PickTest {
                     "the Help link wasn't followed");
             Assert.assertFalse(Files.readString(file).contains("Help"));
             Assert.assertEquals(js(d, "return window.pageClicks"), 0L, "still no clicks reached the page");
+            w.finish();
+        } finally {
+            com.accelerator.driver.DriverManager.quit();
+        }
+    }
+
+    @Test
+    public void nothingChangesByItselfWhenAnotherRecordOpens() throws Exception {
+        Path out = Files.createTempDirectory("pick-records");
+        System.setProperty("summary.dir", Files.createTempDirectory("pick-records-reports").toString());
+        com.accelerator.driver.DriverManager.start();
+        try {
+            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/people/1");
+            com.accelerator.core.Waits.pageReady();
+            Watcher w = Watcher.start(d, "--pick", "/app/people/1", "--out", out.toString(), "--no-shots", "-Dhealing.store.update=false");
+            Assert.assertTrue(String.valueOf(w.step()).endsWith("ready to pick"));
+            shortcut(d, "p");
+            d.findElement(By.tagName("h1")).click();
+            new Actions(d).sendKeys(Keys.ENTER).perform();
+            w.pause(3000);
+            Assert.assertTrue(String.valueOf(w.step()).contains("1 added to"), w.lastStatus());
+            Path file = out.resolve("app-people-details.yaml");
+            String picked = Files.readString(file);
+
+            // --watch compares the second record with the file and corrects names in it; pick leaves the file alone
+            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/people/2");
+            com.accelerator.core.Waits.pageReady();
+            for (int i = 0; i < 3; i++) {
+                Assert.assertNull(w.step());
+            }
+            Assert.assertEquals(Files.readString(file), picked);
             w.finish();
         } finally {
             com.accelerator.driver.DriverManager.quit();

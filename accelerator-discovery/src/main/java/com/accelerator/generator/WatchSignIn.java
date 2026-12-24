@@ -50,12 +50,12 @@ final class WatchSignIn {
         if ("none".equals(o.watchFirstScan)) {
             done = true;
             String now = Urls.clean(driver.getCurrentUrl());
-            String state = "not scanned (--watch-first-scan=none)";
+            String state = o.notScanned();
             report.found(now, "sign-in form");
             report.page(now, "Login", file(), state);
             String line = "  sign-in form at " + Urls.relativeTo(now, origin) + " -> login.yaml: " + state;
             System.out.println(line);
-            browser.status("Page generator: Pick (Alt+Shift+P) or Capture to add elements of this sign-in form to login.yaml", "info");
+            browser.status(o.howToAdd() + "sign-in form to login.yaml", "info");
             return line;
         }
         browser.status("Page generator: sign-in form, saving it in login.yaml…", "busy");

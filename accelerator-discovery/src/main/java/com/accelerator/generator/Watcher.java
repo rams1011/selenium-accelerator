@@ -220,7 +220,7 @@ public final class Watcher {
                 done = capture(now, "Capture", pages.get(Urls.key(now)));
             } else if (pages.containsKey(key) && done == null && picked == null) {
                 Page page = pages.get(key);
-                if (!o.print && !url.equals(page.url()) && comparison.firstFor(key)) {
+                if (!o.print && !o.pick && !url.equals(page.url()) && comparison.firstFor(key)) {
                     done = comparison.compare(url, page.file(), page.url());
                 } else {
                     done = captureNewFields(key);
@@ -280,7 +280,9 @@ public final class Watcher {
     }
 
     private String scan(String url) throws IOException {
-        browser.status("Page generator: scanning this page…", "busy");
+        if (!"none".equals(o.watchFirstScan)) {
+            browser.status("Page generator: scanning this page…", "busy");
+        }
         Waits.pageReady();
         Scanner.waitUntilStable(driver);
         String now = Urls.clean(driver.getCurrentUrl());
@@ -304,11 +306,11 @@ public final class Watcher {
             pages.put(Urls.key(now), new Page(name, file, now));
             seenFields.put(Urls.key(now), new HashSet<>(browser.fields()));
             pendingFields = Set.of();
-            String state = existed ? "not scanned, " + fileName + " kept as it is" : "not scanned (--watch-first-scan=none)";
+            String state = existed ? "not scanned, " + fileName + " kept as it is" : o.notScanned();
             report.page(now, name, file, state);
             String line = String.format("[%d] %s -> %s: %s", pages.size(), Urls.relativeTo(now, origin), name, state);
             System.out.println(line);
-            browser.status("Page generator: Pick (Alt+Shift+P) or Capture to add elements of this page to " + fileName, "info");
+            browser.status(o.howToAdd() + "page to " + fileName, "info");
             return line;
         }
         try {
