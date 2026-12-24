@@ -1,6 +1,5 @@
 package com.example.local;
 
-import com.accelerator.base.BaseTest;
 import com.accelerator.config.ConfigManager;
 import com.accelerator.core.AmbiguousElementException;
 import com.accelerator.core.ElementTiming;
@@ -27,7 +26,7 @@ import java.util.Map;
  */
 @Feature("Framework: StandardElement")
 @Test(singleThreaded = true)
-public class StandardElementTest extends BaseTest {
+public class StandardElementTest extends SharedBrowserTest {
 
     @AfterMethod(alwaysRun = true)
     public void restore() {

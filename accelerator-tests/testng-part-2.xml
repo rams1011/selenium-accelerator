@@ -1,0 +1,61 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- One of the three parts of testng-framework.xml that run-checks.ps1 runs at the same time. SuitePartsTest checks that they leave nothing out -->
+<suite name="Framework checks, part 2">
+    <listeners>
+        <listener class-name="com.accelerator.listeners.RetryTransformer"/>
+    </listeners>
+
+    <test name="Setup" preserve-order="true">
+        <classes>
+            <class name="com.example.local.LocalSiteSetup"/>
+        </classes>
+    </test>
+
+    <test name="Actionability" parallel="none">
+        <classes>
+            <class name="com.example.local.ActionabilityTest"/>
+        </classes>
+    </test>
+
+    <test name="StandardElement" parallel="none">
+        <classes>
+            <class name="com.example.local.StandardElementTest"/>
+        </classes>
+    </test>
+
+    <test name="Pick" parallel="none">
+        <classes>
+            <class name="com.example.local.PickTest"/>
+        </classes>
+    </test>
+
+    <test name="Browser" parallel="none">
+        <classes>
+            <class name="com.example.local.GeneratorDiscoveryTest"/>
+            <class name="com.example.local.RuntimeTest"/>
+        </classes>
+    </test>
+
+    <test name="Watch" parallel="none">
+        <classes>
+            <class name="com.example.local.GeneratorCrawlTest">
+                <methods>
+                    <exclude name="listedPagesAreNotFollowedWithoutCrawl"/>
+                    <exclude name="followLimitsTheLinks"/>
+                    <exclude name="severalBrowsersCrawlTogetherAndShareTheSignIn"/>
+                    <exclude name="exploreFindsPagesAndStatesWithoutLinks"/>
+                    <exclude name="crawlReportAndSavedUrls"/>
+                    <exclude name="aWizardStepAtTheSameUrlGetsAPageFileOfItsOwn"/>
+                    <exclude name="diffReportsWhatChangedAndWritesNothing"/>
+                    <exclude name="exploreKeepsToTheMaxPages"/>
+                    <exclude name="urlListFromAnotherTool"/>
+                    <exclude name="scopeLimitsTheScanNotTheLinks"/>
+                    <exclude name="crawlWritesAPageFilePerPage"/>
+                    <exclude name="aCrawlConfigLimitsWhereTheCrawlGoes"/>
+                    <exclude name="pagesWithoutTheScopeAreSkippedNotFatal"/>
+                    <exclude name="sitemapWithSignInPage"/>
+                </methods>
+            </class>
+        </classes>
+    </test>
+</suite>

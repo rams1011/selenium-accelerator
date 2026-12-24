@@ -1,0 +1,56 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- One of the three parts of testng-framework.xml that run-checks.ps1 runs at the same time. SuitePartsTest checks that they leave nothing out -->
+<suite name="Framework checks, part 1">
+    <listeners>
+        <listener class-name="com.accelerator.listeners.RetryTransformer"/>
+    </listeners>
+
+    <test name="Setup" preserve-order="true">
+        <classes>
+            <class name="com.example.local.LocalSiteSetup"/>
+        </classes>
+    </test>
+
+    <test name="Sign-in" parallel="none">
+        <classes>
+            <class name="com.example.local.SignInChecksTest"/>
+        </classes>
+    </test>
+
+    <test name="Polling" parallel="none">
+        <classes>
+            <class name="com.example.local.PollingWaitsTest"/>
+        </classes>
+    </test>
+
+    <test name="Rows" parallel="none">
+        <classes>
+            <class name="com.example.local.RowsTest"/>
+            <class name="com.example.local.CommonScanTest"/>
+            <class name="com.example.local.LayoutTableTest"/>
+        </classes>
+    </test>
+
+    <test name="Crawl" parallel="none">
+        <classes>
+            <class name="com.example.local.GeneratorCrawlTest">
+                <methods>
+                    <include name="listedPagesAreNotFollowedWithoutCrawl"/>
+                    <include name="followLimitsTheLinks"/>
+                    <include name="severalBrowsersCrawlTogetherAndShareTheSignIn"/>
+                    <include name="exploreFindsPagesAndStatesWithoutLinks"/>
+                    <include name="crawlReportAndSavedUrls"/>
+                    <include name="aWizardStepAtTheSameUrlGetsAPageFileOfItsOwn"/>
+                    <include name="diffReportsWhatChangedAndWritesNothing"/>
+                    <include name="exploreKeepsToTheMaxPages"/>
+                    <include name="urlListFromAnotherTool"/>
+                    <include name="scopeLimitsTheScanNotTheLinks"/>
+                    <include name="crawlWritesAPageFilePerPage"/>
+                    <include name="aCrawlConfigLimitsWhereTheCrawlGoes"/>
+                    <include name="pagesWithoutTheScopeAreSkippedNotFatal"/>
+                    <include name="sitemapWithSignInPage"/>
+                </methods>
+            </class>
+        </classes>
+    </test>
+</suite>

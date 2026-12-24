@@ -1,6 +1,5 @@
 package com.example.local;
 
-import com.accelerator.base.BaseTest;
 import com.accelerator.config.ConfigManager;
 import com.accelerator.core.AmbiguousElementException;
 import com.accelerator.core.PageElement;
@@ -26,7 +25,7 @@ import java.util.List;
  */
 @Feature("Framework: actionability")
 @Test(singleThreaded = true)
-public class ActionabilityTest extends BaseTest {
+public class ActionabilityTest extends SharedBrowserTest {
 
     @AfterMethod(alwaysRun = true)
     public void restore() {

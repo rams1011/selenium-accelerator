@@ -494,7 +494,7 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 | Test data | `${fake:fullName}`, `Fake.email()`, `Fake.fill(Customer.class)`; `Database.of("main").insertAndCleanUp(...)` |
 | Email and SMS codes | `Mailbox.get().waitFor(MailQuery.to(address).subject("code")).code()` (Mailpit, Microsoft Graph, IMAP); `SmsInbox.waitFor(number, "code")` (Twilio) |
 
-The framework checks itself with `mvn verify "-Pframework,quality" -Dheadless=true` from the root: unit tests in every module, browser tests against a local site in `accelerator-tests`, SpotBugs, and one coverage report over all modules (`accelerator-tests/target/site/jacoco-aggregate`). See `RELEASING.md` for versions and publishing, and `CHANGELOG.md` for what changed.
+The framework checks itself with `.\run-checks.ps1` (Windows; three processes at once) or `mvn verify "-Pframework,quality" -Dheadless=true` from the root; while you work, `.\run-checks.ps1 -Quick` runs the unit tests and a few browser tests. `-o` and other arguments go to Maven. The full run has: unit tests in every module, browser tests against a local site in `accelerator-tests`, SpotBugs, and one coverage report over all modules (`accelerator-tests/target/site/jacoco-aggregate`). See `RELEASING.md` for versions and publishing, and `CHANGELOG.md` for what changed.
 
 ## Notes
 

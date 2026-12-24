@@ -3,6 +3,7 @@ package com.accelerator.generator;
 import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import org.testng.Assert;
+import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 import java.io.ByteArrayOutputStream;
@@ -18,6 +19,22 @@ import java.util.Map;
 /** generate-page common: what most page files share moves to common.yaml (no browser). */
 @Test(singleThreaded = true)
 public class CommonElementsTest {
+
+    /** Where the suite keeps fingerprints (LocalSiteSetup): put back, or later tests write into the source tree. */
+    private static String suiteStore;
+
+    @BeforeClass
+    public void rememberStore() {
+        suiteStore = System.getProperty("healing.store");   // not at class load: that is before the suite sets it
+    }
+
+    private static void restoreStore() {
+        if (suiteStore == null) {
+            System.clearProperty("healing.store");
+        } else {
+            System.setProperty("healing.store", suiteStore);
+        }
+    }
 
     /** A page file with these element lines. */
     private static void page(Path dir, String stem, String... lines) throws Exception {
@@ -121,7 +138,7 @@ public class CommonElementsTest {
 
             Assert.assertTrue(run("--common", pages.toString()).contains("Nothing to move"), "a second run moves nothing");
         } finally {
-            System.clearProperty("healing.store");
+            restoreStore();
             if (update == null) {
                 System.clearProperty("healing.store.update");
             } else {
@@ -148,7 +165,7 @@ public class CommonElementsTest {
             PageModel b = read(pages.resolve("s2-b.yaml"));
             Assert.assertEquals(b.elementNames(), java.util.Set.of("Admin link", "Own"), b.elementNames().toString());
         } finally {
-            System.clearProperty("healing.store");
+            restoreStore();
         }
     }
 
@@ -171,7 +188,7 @@ public class CommonElementsTest {
             Assert.assertTrue(found.stream().noneMatch(f -> f.startsWith("BTest.java")), "common() already: " + found);
             Assert.assertTrue(found.contains("c.feature names \"S3 A > PIM link\": write \"PIM link\" there"), found.toString());
         } finally {
-            System.clearProperty("healing.store");
+            restoreStore();
         }
     }
 
@@ -210,7 +227,7 @@ public class CommonElementsTest {
             Assert.assertEquals(CommonElements.textOf("link=Admin"), "Admin");
             Assert.assertNull(CommonElements.textOf("css=a.admin"));
         } finally {
-            System.clearProperty("healing.store");
+            restoreStore();
         }
     }
 

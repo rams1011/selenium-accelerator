@@ -1,0 +1,27 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- For while you work (run-checks.ps1 -Quick): every unit test and a few browser tests. Not enough before a merge -->
+<suite name="Framework quick checks">
+    <listeners>
+        <listener class-name="com.accelerator.listeners.RetryTransformer"/>
+    </listeners>
+
+    <test name="Setup" preserve-order="true">
+        <classes>
+            <class name="com.example.local.LocalSiteSetup"/>
+        </classes>
+    </test>
+
+    <test name="Unit" parallel="none">
+        <packages>
+            <package name="com.accelerator.*"/>
+        </packages>
+    </test>
+
+    <test name="Browser" parallel="none">
+        <classes>
+            <class name="com.example.local.ActionabilityTest"/>
+            <class name="com.example.local.ComponentLibraryTest"/>
+            <class name="com.example.local.RecorderTest"/>
+        </classes>
+    </test>
+</suite>

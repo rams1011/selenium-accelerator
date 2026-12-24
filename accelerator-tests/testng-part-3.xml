@@ -1,0 +1,38 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- One of the three parts of testng-framework.xml that run-checks.ps1 runs at the same time. SuitePartsTest checks that they leave nothing out -->
+<suite name="Framework checks, part 3">
+    <listeners>
+        <listener class-name="com.accelerator.listeners.RetryTransformer"/>
+    </listeners>
+
+    <test name="Setup" preserve-order="true">
+        <classes>
+            <class name="com.example.local.LocalSiteSetup"/>
+        </classes>
+    </test>
+
+    <test name="Unit" parallel="none">
+        <packages>
+            <package name="com.accelerator.*"/>
+        </packages>
+    </test>
+
+    <test name="Browser" parallel="none">
+        <classes>
+            <class name="com.example.local.ProductionFeaturesTest"/>
+            <class name="com.example.local.StabilityFeaturesTest"/>
+            <class name="com.example.local.BidiTest"/>
+            <class name="com.example.local.HealingWeightsTest"/>
+            <class name="com.example.local.ComponentLibraryTest"/>
+            <class name="com.example.local.RecorderTest"/>
+            <class name="com.example.local.FormDataBrowserTest"/>
+            <class name="com.example.tests.FormFillerTest"/>
+        </classes>
+    </test>
+
+    <test name="Features" parallel="none">
+        <classes>
+            <class name="com.example.local.LocalFeaturesRunner"/>
+        </classes>
+    </test>
+</suite>

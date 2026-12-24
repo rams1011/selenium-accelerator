@@ -1,7 +1,6 @@
 package com.example.local;
 
 import com.accelerator.base.BasePage;
-import com.accelerator.base.BaseTest;
 import com.accelerator.core.FormRules;
 import com.accelerator.core.PageElement;
 import com.accelerator.data.DataSource;
@@ -19,7 +18,8 @@ import java.util.Map;
  * by {@code accelerator data}). Nickname's pattern is only in the page file, so the page doesn't enforce it.
  */
 @Feature("Framework: test data from rules")
-public class FormDataBrowserTest extends BaseTest {
+@Test(singleThreaded = true)
+public class FormDataBrowserTest extends SharedBrowserTest {
 
     static class SignUpPage extends BasePage {
         @Override
