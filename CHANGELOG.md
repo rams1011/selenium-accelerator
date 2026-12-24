@@ -23,6 +23,12 @@ Each release lists what test projects must change under "Upgrade notes".
 - Cards and list items line up a control with no name even when one item wraps it in an extra `div` or `span`.
 
 ### Added
+- **Browser extension**: `generate-page extension [--out dir]` writes Pick and Capture as an extension for Chrome and
+  Edge (Load unpacked). It runs in the browser you are signed in to, with the scanner `--watch` uses; the list can be
+  renamed, reordered and exported as a page file or a plain Selenium page object. Picks go into the list as they are
+  clicked. It reads a tab only after a click on its icon and sends nothing anywhere.
+  Each element is a card with its strength (strong, fair, weak) and, when open, every locator with how many elements it
+  finds now. A test box tries any CSS or XPath on the page, and *Pick in 3 s* gives time to open a menu, which stays open.
 - **`generate-page common [dir]`** moves the elements most page files share (menu, header, footer) into
   `common.yaml` and removes them from the pages, with no browser: the same first locator on 80% of the files (at
   least 3, `--min`) and, where fingerprints exist, the same tag, text and link at the same place on each page.

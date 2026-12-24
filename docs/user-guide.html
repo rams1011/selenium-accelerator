@@ -742,6 +742,26 @@ And I select "Pro" from "Plan dropdown"</code></pre>
 <pre><code>.\generate-page.ps1 --url /orders --name "Cancel Order Dialog" --click "text=Cancel order" --scope "[role=dialog]"</code></pre>
   <p>In a feature, switch to it without a URL check with <code>When I am working on the "Cancel Order Dialog" page</code>, then back with <code>When I am working on the "Orders" page</code>.</p>
 
+  <h3 id="extension">Pick and Capture in your own browser: the extension</h3>
+  <p>The same Pick and Capture as <code>watch</code>, in the Chrome or Edge you are signed in to already. It works on its own: whoever uses it needs no Java, Maven or project.</p>
+  <pre><code>.\generate-page.ps1 extension --out extension</code></pre>
+  <ol>
+    <li>Open <code>chrome://extensions</code> or <code>edge://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and choose the folder. To give it to someone else, send them the folder.</li>
+    <li>On a page, click the extension's icon. The panel opens, and only now may the extension read this tab; on another site, click the icon again.</li>
+    <li><b>Capture</b> adds the page, or its open dialog. <b>Pick</b> adds each element to the list as you click it: <b>Shift+click</b> takes everything in a container, a second click takes it back, and <b>Stop picking</b> or <b>Esc</b> ends it and keeps the list.</li>
+    <li><b>Pick in 3 s</b> gives you time to open a menu first. While picking, the page isn't told that the pointer moved away, so a menu opened by its script stays open; one opened only by CSS <code>:hover</code> closes when the pointer leaves it.</li>
+    <li>Each element is a card: rename or remove it, or use the eye to see it on the page. Open it for all its locators, how many elements each finds now, <b>Use first</b> and copy.</li>
+    <li><b>Strong</b> is a test id, an id, a name, a label or a text; <b>Fair</b> is an attribute, a class or a place in a row; <b>Weak</b> is a position in the page, which breaks when the page changes. Click one to see only those.</li>
+    <li><b>Test</b> finds any CSS, XPath or page file locator on the page, outlines what it finds and counts it.</li>
+    <li>The other tabs show it as a <b>Page file</b>, or as a <b>Java</b> page object that needs only Selenium. Copy or download either.</li>
+  </ol>
+  <ul>
+    <li>Names and locators are the ones <code>scan</code> gives. It doesn't merge into a project, save fingerprints or know <code>common.yaml</code>: copy what you need into the page file.</li>
+    <li>The list of each page is kept until the browser closes. Nothing is sent anywhere.</li>
+    <li>A frame from another site is read only after you click <b>Allow this site</b>. Pick works in the page itself, not inside frames or web components: use Capture for those. Closed web components can't be read.</li>
+    <li>After an accelerator upgrade, write the folder again and click the reload arrow on the extension. Icon words and the <code>generator.rows</code> settings go into it; <code>generator.data.values</code> doesn't, so data names may need a look.</li>
+  </ul>
+
   <h3 id="gen-common">Header, menu and footer: <code>common.yaml</code></h3>
   <p>Shared navigation shouldn't be repeated in every page file. <code>common.yaml</code> (no <code>url</code>) holds it once: steps and page objects look there after the current page, so <code>When I click "PIM link"</code> works on every page, and in Java <code>common().clickPimLink()</code>.</p>
   <p>Page files you already have: <code>common</code> moves what most of them share there and removes it from the pages. It reads the files and their fingerprints only, so it needs no browser and no sign-in.</p>
@@ -1818,6 +1838,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>record --url /login --name "Sign in"</code></td><td>Records a feature as you click</td><td><a href="#record">Record a scenario</a></td></tr>
       <tr><td><code>diff --url / --crawl</code></td><td>What changed since the page files were written; writes no page file; exit code 1 if an element is missing</td><td><a href="#insight">What a crawl tells you</a></td></tr>
       <tr><td><code>common [dir] [--dry-run] [--min 80%]</code></td><td>Moves what most page files share (menu, header, footer) to <code>common.yaml</code> and removes it from the pages; no browser</td><td><a href="#gen-common">common.yaml</a></td></tr>
+      <tr><td><code>extension [--out &lt;dir&gt;]</code></td><td>Writes Pick and Capture as an <a href="#extension">extension</a> for Chrome and Edge (default <code>target/extension</code>), opened with Load unpacked.</td></tr>
       <tr><td><code>tidy-rows &lt;file|dir&gt; [--dry-run]</code></td><td>Replaces entries written once per row (<code>Button 2</code>, <code>Button 3</code>) with one element per control of a row</td><td><a href="#tidy-rows">One entry per row</a></td></tr>
       <tr><td><code>flows</code></td><td>A navigation feature, or with <code>--test</code> a TestNG class, from the last crawl's or watch's graph</td><td><a href="#insight">What a crawl tells you</a></td></tr>
       <tr><td><code>coverage</code></td><td>Which page files and elements no feature or page object uses</td><td><a href="#insight">What a crawl tells you</a></td></tr>

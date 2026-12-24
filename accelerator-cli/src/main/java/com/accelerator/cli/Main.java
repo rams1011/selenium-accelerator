@@ -2,6 +2,7 @@ package com.accelerator.cli;
 
 import com.accelerator.generator.Coverage;
 import com.accelerator.generator.Stability;
+import com.accelerator.generator.ExtensionWriter;
 import com.accelerator.generator.Flows;
 import com.accelerator.generator.PageGenerator;
 import com.accelerator.data.FormData;
@@ -51,6 +52,7 @@ public final class Main {
         COMMANDS.put("stability", "How likely each element's primary locator is to break, 0-100, weakest first (target/locator-stability.md)");
         COMMANDS.put("heal", "Apply target/healing-report.json to the page files (--pr: on a branch, with a pull request)");
         COMMANDS.put("codegen", "Page objects (and --feature files) from page files: codegen <dir> --package com.acme.pages");
+        COMMANDS.put("extension", "Write Pick and Capture as a Chrome and Edge extension to load unpacked (--out, default target/extension)");
         COMMANDS.put("version", "Print the accelerator version");
         COMMANDS.put("help", "This text; '<command> --help' for a command's options");
     }
@@ -89,6 +91,7 @@ public final class Main {
                 case "codegen" -> PageGenerator.execute(with("--code", rest));
                 case "migrate" -> migrate(rest, out);
                 case "data" -> data(rest, out, err);
+                case "extension" -> ExtensionWriter.run(rest, version(), out);
                 case "version" -> {
                     out.println("accelerator " + version());
                     yield 0;
