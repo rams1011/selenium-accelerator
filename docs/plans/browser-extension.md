@@ -58,7 +58,7 @@ What Java does after the page scripts, and what each needs in an extension:
 4. Export as **page file (YAML)** or **Selenium page object (Java)**: copy or download. With the helper connected,
    **Save to project**.
 
-The list is kept per page address until the browser closes, so it survives a reload. It is not kept on disk.
+The list is kept per page address in the browser's storage on disk until it is deleted, so all pages can be downloaded at the end.
 
 ## Step 1: the extension on its own
 

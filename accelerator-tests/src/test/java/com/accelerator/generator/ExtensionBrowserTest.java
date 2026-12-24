@@ -181,7 +181,7 @@ public class ExtensionBrowserTest {
                 + "const asked = []; let heard, loaded, gate;\n"
                 + "window.chrome = { runtime: { onMessage: { addListener(f) { heard = f; } } }, permissions: {},\n"
                 + "  tabs: { query: async () => [{ id: 7 }], onActivated: none, onUpdated: { addListener(f) { loaded = f; } } },\n"
-                + "  storage: { session: { get: async k => structuredClone({ [k]: store[k] }), set: async o => { Object.assign(store, structuredClone(o)); } } },\n"
+                + "  storage: { local: { get: async k => structuredClone(k === null ? store : { [k]: store[k] }), set: async o => { Object.assign(store, structuredClone(o)); }, remove: async k => { [k].flat().forEach(x => delete store[x]); } } },\n"
                 + "  scripting: { executeScript: async o => { if (o.files) return []; asked.push(o.args); if (o.args[0] === 'capture') { const f = structuredClone(FOUND); await gate; return [{ frameId: 0, result: f }]; } const canned = { point: true, pick: true, count: [1, 2, 0], test: window.tested }; return [{ frameId: 0, result: o.args[0] in canned ? canned[o.args[0]] : structuredClone(FOUND) }]; } } };</script>";
         Path panel = dir.resolve("panel-test.html");
         Files.writeString(panel, Files.readString(dir.resolve("panel.html")).replace("<script src=\"settings.js\">", standIn + "<script src=\"settings.js\">"));
@@ -235,7 +235,9 @@ public class ExtensionBrowserTest {
         Assert.assertTrue(yaml.matches("(?s).*User Name:\\s+- " + java.util.regex.Pattern.quote(second) + ".*"), yaml);
         d.findElement(By.id("as-java")).click();
         Assert.assertTrue(d.findElement(By.id("output")).getText().contains("public class JspLoginPage"));
+        everyKeptPageIsListedOpenedAndDownloaded(all - 1);
         d.findElement(By.id("clear")).click();
+        waitFor("is deleted");
         Assert.assertFalse(d.findElement(By.id("content")).isDisplayed());
 
         // the test box
@@ -276,6 +278,65 @@ public class ExtensionBrowserTest {
         waitFor("'Agent' removed");
         js("heard({ type: 'acc-picking', on: false }, { tab: { id: 7 } })");
         Assert.assertEquals(d.findElement(By.id("pick")).getText(), "Pick");
+    }
+
+    /** The page in the tab has {@code n} elements; two others are kept, one with its name. */
+    private void everyKeptPageIsListedOpenedAndDownloaded(int n) throws Exception {
+        js("const copy = (path, name, at) => { const p = structuredClone(page); p.url = 'https://shop.example' + path; p.name = name; p.at = at;"
+                + " store['page:' + p.url] = p; }; copy('/orders', 'Orders', 2); copy('/jsp/login', page.name, 1);"
+                + "window.saved = []; URL.createObjectURL = b => { saved.push(b); return '#'; }; work = work.then(readKept);");
+        var wait = new org.openqa.selenium.support.ui.WebDriverWait(d, java.time.Duration.ofSeconds(5));
+        wait.until(x -> x.findElement(By.id("as-pages")).getText().equals("All pages 3"));
+        d.findElement(By.id("as-pages")).click();
+        By name = By.cssSelector("#pages button.name");
+        Assert.assertEquals(d.findElements(name).stream().map(WebElement::getText).toList(), List.of("Jsp Login", "Orders", "Jsp Login"), "the newest first");
+        Assert.assertTrue(d.findElement(By.cssSelector("#pages li")).getText().contains("In the tab"));
+        Assert.assertTrue(d.findElement(By.cssSelector("#pages li")).getText().contains(n + " elements"));
+
+        // one zip, which Java reads; the older of two pages with one name keeps it
+        d.findElement(By.id("download-all")).click();
+        waitFor("Downloaded accelerator-pages-");
+        Assert.assertTrue(d.findElement(By.id("notes")).getText().contains("'Jsp Login 2'"));
+        String zip = (String) ((JavascriptExecutor) d).executeAsyncScript("const done = arguments[0], r = new FileReader();"
+                + "r.onload = () => done(r.result.split(',')[1]); r.readAsDataURL(saved[0]);");
+        Map<String, String> files = new java.util.TreeMap<>();
+        Path file = Files.write(Files.createTempDirectory("zip").resolve("pages.zip"), java.util.Base64.getDecoder().decode(zip));
+        try (var z = new java.util.zip.ZipFile(file.toFile())) {   // checks the sizes and checksums
+            for (var e : java.util.Collections.list(z.entries())) {
+                files.put(e.getName(), new String(z.getInputStream(e).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        Assert.assertEquals(files.keySet(), java.util.Set.of("pages/jsp-login.yaml", "pages/jsp-login-2.yaml", "pages/orders.yaml",
+                "java/JspLoginPage.java", "java/JspLogin2Page.java", "java/OrdersPage.java"));
+        Assert.assertEquals(com.accelerator.model.PageFileReader.read("Orders", files.get("pages/orders.yaml"), "orders").elementNames().size(), n);
+        Assert.assertTrue(files.get("java/JspLogin2Page.java").contains("class JspLogin2Page"));
+
+        // another page than the one in the tab is shown; picking goes back to the one in the tab
+        d.findElements(name).get(1).click();
+        waitFor("'Orders' isn't the page in the tab");
+        Assert.assertEquals(cards().size(), n);
+        js("loaded(7, { status: 'complete' })");
+        d.findElement(By.id("as-yaml")).click();
+        Assert.assertTrue(d.findElement(By.id("output")).getText().contains("https://shop.example/orders"), "a reload of the tab doesn't change it");
+        d.findElement(By.id("pick")).click();
+        waitFor("each one is added here");
+        Assert.assertEquals(d.findElement(By.id("page-name")).getDomProperty("value"), "Jsp Login");
+        js("heard({ type: 'acc-picking', on: false }, { tab: { id: 7 } })");
+
+        // deleted, one or all, and put back
+        d.findElement(By.id("as-pages")).click();
+        d.findElement(By.cssSelector("#pages button[aria-label='Delete Orders']")).click();
+        waitFor("The list of 'Orders' is deleted.");
+        Assert.assertEquals(d.findElements(name).size(), 2);
+        d.findElement(By.id("clear-all")).click();
+        waitFor("2 pages deleted.");
+        Assert.assertEquals(js("return Object.keys(store).length"), 0L);
+        Assert.assertFalse(d.findElement(By.id("views")).isDisplayed());
+        d.findElement(By.cssSelector("#status button")).click();
+        waitFor("Put back.");
+        Assert.assertEquals(d.findElement(By.id("as-pages")).getText(), "All pages 2");
+        d.findElement(By.id("as-list")).click();
+        Assert.assertEquals(cards().size(), n, "the page in the tab has its elements again");
     }
 
     private List<WebElement> cards() {

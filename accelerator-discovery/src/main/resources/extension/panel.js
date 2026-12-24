@@ -1,9 +1,11 @@
-// The side panel: puts the scripts in the page when asked to, keeps the list of elements for each page (until the
-// browser closes) and exports it. Page text is only ever shown as text.
+// The side panel: puts the scripts in the page when asked to, keeps the list of elements for each page (in
+// the browser's storage, until it is deleted) and exports it. Page text is only ever shown as text.
 const $ = id => document.getElementById(id);
 let tabId = null;
-let page = null;       // { url, name, elements, frames }
-let view = 'list';     // or 'yaml', 'java'
+let page = null;       // the one shown: { url, name, elements, frames, at: when it was last saved }
+let front = null;      // the address of the page in the tab, when it can be read
+let kept = [];         // every page with elements, the newest first
+let view = 'list';     // or 'yaml', 'java', 'pages'
 let filter = 'all';    // or 'strong', 'fair', 'weak'
 let opened = null;     // the element whose locators are shown
 let rowOf = new Map();
@@ -64,12 +66,67 @@ async function inPage(name, args, target) {
 async function open(url) {
   const key = keyOf(url);
   if (!page || keyOf(page.url) !== key) {
-    page = (await chrome.storage.session.get(key))[key] || newPage(url);
+    page = (await chrome.storage.local.get(key))[key] || newPage(url);
   }
   show();
 }
 
-const save = () => chrome.storage.session.set({ [keyOf(page.url)]: page }).catch(() => say('This list is too large to keep: export it before you leave the page.', true));
+const isFront = p => !!front && keyOf(p.url) === keyOf(front);
+
+/** Keeps the page shown; a page without elements isn't kept. */
+async function save() {
+  const key = keyOf(page.url);
+  page.at = Date.now();
+  try {
+    await (page.elements.length ? chrome.storage.local.set({ [key]: page }) : chrome.storage.local.remove(key));
+  } catch (e) {
+    say('There is no room to keep this page: download pages in All pages, then delete them there.', true);
+  }
+  await readKept();
+}
+
+/** Reads the kept pages again and shows how many there are. */
+async function readKept() {
+  const all = await chrome.storage.local.get(null);
+  kept = Object.keys(all).filter(k => k.startsWith('page:') && all[k].elements.length).map(k => all[k]).sort((a, b) => (b.at || 0) - (a.at || 0));
+  $('as-pages').textContent = 'All pages' + (kept.length ? ' ' + kept.length : '');
+  if (view === 'pages') show();
+  else $('views').hidden = !kept.length && !(page && page.elements.length);
+}
+
+/** Deletes kept pages, and offers them back until the next message. */
+async function forget(pages) {
+  const items = Object.fromEntries(pages.map(p => [keyOf(p.url), p]));
+  const mine = page && items[keyOf(page.url)] ? page : null;
+  await chrome.storage.local.remove(Object.keys(items));
+  if (mine) {
+    page = newPage(mine.url);
+    if (isFront(mine)) tellPage(null, null);
+  }
+  await readKept();
+  show();
+  notes([]);
+  say(pages.length === 1 ? "The list of '" + pages[0].name + "' is deleted." : pages.length + ' pages deleted.');
+  const undo = button('Undo', 'Undo: put back what was deleted', () => next(async () => {
+    await chrome.storage.local.set(items);
+    if (mine && page && keyOf(page.url) === keyOf(mine.url)) page = mine;
+    await readKept();
+    show();
+    say('Put back.');
+  }));
+  $('status').append(undo);
+}
+
+/** Shows a kept page, also when another one is in the tab. */
+async function openKept(p) {
+  if (picking && !isFront(p)) await pick();
+  view = 'list';
+  filter = 'all';
+  opened = null;
+  await open(p.url);
+  notes([]);
+  say(isFront(p) ? '' : "'" + p.name + "' isn't the page in the tab. Pick and Capture add to the page in the tab.");
+}
 
 function pickingIs(on) {
   picking = on;
@@ -97,12 +154,15 @@ async function look() {
   try {
     const [r] = await inPage('about');
     pickingIs(r.result.picking);
-    if (page && keyOf(page.url) === keyOf(r.result.url)) return;   // shown already: what it says still holds
+    const same = isFront(r.result);
+    front = r.result.url;
+    if (page && same) return;   // looked at already: what is shown and said still holds
     await open(r.result.url);
     notes([]);
     say(page.elements.length ? '' : 'Pick elements, or capture the whole page.');
   } catch (e) {
     page = null;
+    front = null;
     notes([]);
     pickingIs(false);
     show();
@@ -123,6 +183,7 @@ async function capture() {
     await inPage('about', [], { allFrames: true });
     const [top] = await inPage('capture');
     const found = top.result;
+    front = found.url;
     await open(found.url);
     let n = accAdd(page.elements, found.elements, null);
     const more = [...found.notes];
@@ -158,7 +219,10 @@ async function capture() {
 async function pick() {
   notes([]);
   waitNoMore();
-  if (!picking) toList();
+  if (!picking) {
+    if (front) await open(front);
+    toList();
+  }
   try {
     const [r] = await inPage('pick', [!picking]);
     pickingIs(r.result);
@@ -170,6 +234,7 @@ async function pick() {
 
 /** Adds what was picked on the page; the answer is the name for its outline, or why it wasn't added. */
 async function addPick(m) {
+  front = m.result.url;
   await open(m.result.url);
   const before = page.elements.length;
   const n = accAdd(page.elements, m.result.elements, null, m.pick);
@@ -270,7 +335,8 @@ const ICONS = {
   show: ['M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
   remove: ['M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'],
   open: ['M6 9l6 6 6-6'],
-  copy: ['M9 9h11v11H9z', 'M5 15H4V4h11v1']
+  copy: ['M9 9h11v11H9z', 'M5 15H4V4h11v1'],
+  save: ['M12 4v11M7 11l5 5 5-5M5 20h14']
 };
 
 function make(tag, cls, text) {
@@ -392,15 +458,60 @@ function locatorsOf(e) {
   return list;
 }
 
-function output() {
-  if (view === 'java') {
-    const j = accJava(page, ACC_SETTINGS);
-    return { file: j.className + '.java', text: j.text };
-  }
-  const d = new Date();
+/** 2026-12-24 09:30 */
+function timeOf(d) {
   const two = n => String(n).padStart(2, '0');
-  const now = d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
-  return { file: accFileName(page.name) + '.yaml', text: accYaml(page, ACC_SETTINGS, now) };
+  return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+}
+
+const pageFile = p => ({ file: accFileName(p.name) + '.yaml', text: accYaml(p, ACC_SETTINGS, timeOf(new Date())) });
+
+function output() {
+  if (view !== 'java') return pageFile(page);
+  const j = accJava(page, ACC_SETTINGS);
+  return { file: j.className + '.java', text: j.text };
+}
+
+function download(file, content, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = file;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  say('Downloaded ' + file);
+}
+
+/** Every kept page in one zip: pages/*.yaml and java/*.java. */
+async function downloadAll() {
+  await readKept();
+  if (!kept.length) return;
+  const now = new Date();
+  const all = accExportPages([...kept].reverse(), ACC_SETTINGS);   // the oldest first: it keeps its name
+  const files = all.flatMap(x => [{ name: x.file, text: accYaml(x.page, ACC_SETTINGS, timeOf(now)) }, { name: x.java, text: accJava(x.page, ACC_SETTINGS).text }]);
+  download('accelerator-pages-' + timeOf(now).replace(/[ :]/g, '-') + '.zip', accZip(files, now), 'application/zip');
+  notes(all.filter(x => x.renamed).map(x => "'" + x.page.name + "' (" + addressOf(x.page) + ') has the same name as another page: that is its name in the zip.'));
+}
+
+const addressOf = p => { const u = new URL(p.url); return u.host + u.pathname + (/^#!?\//.test(u.hash) ? u.hash.split('?')[0] : ''); };
+
+/** A kept page's card: its name opens it. */
+function pageCard(p) {
+  const li = make('li', page && keyOf(page.url) === keyOf(p.url) ? 'shown' : '');
+  const top = make('div', 'top');
+  const name = button(p.name, 'Open ' + p.name, () => next(() => openKept(p)));
+  name.className = 'name';
+  top.append(name);
+  if (isFront(p)) top.append(make('span', 'badge quiet', 'In the tab'));
+  top.append(button('save', 'Download the page file of ' + p.name, () => { const o = pageFile(p); download(o.file, o.text, 'text/plain'); }),
+    button('remove', 'Delete ' + p.name, () => next(() => forget([p]))));
+  const about = make('div', 'about');
+  const weak = p.elements.filter(e => accStrength(e, 0) === 'weak').length;
+  about.append(make('span', '', p.elements.length + (p.elements.length === 1 ? ' element' : ' elements')));
+  if (weak) about.append(make('span', 'badge weak', weak + ' weak'));
+  if (p.at) about.append(make('span', '', timeOf(new Date(p.at))));
+  about.append(make('span', 'tag', addressOf(p)));
+  li.append(top, about);
+  return li;
 }
 
 /** Back to the elements, all of them: something is about to be added. */
@@ -413,15 +524,27 @@ function toList() {
 
 function show() {
   const any = !!page && page.elements.length > 0;
-  ['content', 'views', 'export'].forEach(id => { $(id).hidden = !any; });
-  if (!any) {
+  if (view === 'pages' ? !kept.length : !any) {
     view = 'list';
     filter = 'all';
+  }
+  const pages = view === 'pages';
+  $('views').hidden = !any && !kept.length;
+  ['as-yaml', 'as-java'].forEach(id => { $(id).hidden = !any; });
+  $('page-name').hidden = !any || pages;
+  $('content').hidden = !any && !pages;
+  $('export').hidden = !any || pages;
+  ['pages', 'export-all'].forEach(id => { $(id).hidden = !pages; });
+  ['list', 'yaml', 'java', 'pages'].forEach(v => $('as-' + v).setAttribute('aria-pressed', String(view === v)));
+  if (!any || pages) {
     rowOf = new Map();
     $('elements').replaceChildren();
+    ['list', 'output'].forEach(id => { $(id).hidden = true; });
+    const cards = make('ol');
+    if (pages) cards.append(...kept.map(pageCard));
+    $('pages').replaceChildren(cards);
     return;
   }
-  ['list', 'yaml', 'java'].forEach(v => $('as-' + v).setAttribute('aria-pressed', String(view === v)));
   $('page-name').value = page.name;
   $('list').hidden = view !== 'list';
   $('output').hidden = view === 'list';
@@ -449,26 +572,18 @@ $('later').addEventListener('click', pickLater);
 $('try').addEventListener('submit', e => { e.preventDefault(); next(tryLocator); });
 $('locator').addEventListener('input', () => { $('matches').textContent = ''; });
 $('clear').addEventListener('click', () => {
-  if (!page) return;
-  page = newPage(page.url);
-  show();
-  notes([]);
-  say('The list is empty.');
-  save();
-  tellPage(null, null);
+  if (page) next(() => forget([page]));
 });
 $('page-name').addEventListener('change', () => { page.name = $('page-name').value.trim() || page.name; $('page-name').value = page.name; if (view !== 'list') show(); save(); });
-['list', 'yaml', 'java'].forEach(v => $('as-' + v).addEventListener('click', () => { view = v; show(); }));
+['list', 'yaml', 'java', 'pages'].forEach(v => $('as-' + v).addEventListener('click', () => { view = v; show(); }));
 $('copy').addEventListener('click', () => copyText(output().text, view === 'java' ? 'Java' : 'Page file'));
 $('download').addEventListener('click', () => {
   const o = output();
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([o.text], { type: 'text/plain' }));
-  a.download = o.file;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  say('Downloaded ' + o.file);
+  download(o.file, o.text, 'text/plain');
 });
+$('download-all').addEventListener('click', () => next(downloadAll));
+$('clear-all').addEventListener('click', () => next(() => forget(kept)));
 chrome.tabs.onActivated.addListener(() => next(look));
 chrome.tabs.onUpdated.addListener((id, change) => { if (id === tabId && change.status === 'complete') next(look); });
+next(readKept);
 next(look);

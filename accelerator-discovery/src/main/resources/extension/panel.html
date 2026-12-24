@@ -12,6 +12,7 @@
         <button type="button" id="as-list" aria-pressed="true">Elements</button>
         <button type="button" id="as-yaml" aria-pressed="false">Page file</button>
         <button type="button" id="as-java" aria-pressed="false">Java</button>
+        <button type="button" id="as-pages" aria-pressed="false">All pages</button>
       </div>
       <input id="page-name" type="text" autocomplete="off" spellcheck="false" aria-label="Page name" title="Page name">
     </div>
@@ -35,6 +36,7 @@
       <div class="tabs" id="filters" role="group" aria-label="Show elements by the strength of their locator"></div>
       <ol id="elements"></ol>
     </section>
+    <section id="pages" aria-label="All pages" hidden></section>
     <pre id="output" tabindex="0" aria-label="Preview" hidden></pre>
   </main>
   <footer id="export" class="bar" hidden>
@@ -42,11 +44,16 @@
     <button type="button" id="download">Download</button>
     <button type="button" id="clear" class="plain">Clear list</button>
   </footer>
+  <footer id="export-all" class="bar" hidden>
+    <button type="button" id="download-all" title="One zip with the page file and the Java class of every page">Download all</button>
+    <button type="button" id="clear-all" class="plain">Delete all</button>
+  </footer>
   <script src="settings.js"></script>
   <script src="resolve.js"></script>
   <script src="model.js"></script>
   <script src="export-yaml.js"></script>
   <script src="export-java.js"></script>
+  <script src="export-zip.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

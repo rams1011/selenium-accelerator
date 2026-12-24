@@ -34,6 +34,8 @@ Each release lists what test projects must change under "Upgrade notes".
   clicked. It reads a tab only after a click on its icon and sends nothing anywhere.
   Each element is a card with its strength (strong, fair, weak) and, when open, every locator with how many elements it
   finds now. A test box tries any CSS or XPath on the page, and *Pick in 3 s* gives time to open a menu, which stays open.
+  *All pages* lists every page captured so far, kept on disk until it is deleted there, and downloads all of them as one
+  zip with their page files and Java classes.
 - **`generate-page common [dir]`** moves the elements most page files share (menu, header, footer) into
   `common.yaml` and removes them from the pages, with no browser: the same first locator on 80% of the files (at
   least 3, `--min`) and, where fingerprints exist, the same tag, text and link at the same place on each page.

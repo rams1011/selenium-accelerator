@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 public final class ExtensionWriter {
 
     /** Files taken as they are from {@code extension/}. */
-    private static final List<String> PLAIN = List.of("worker.js", "resolve.js", "model.js", "export-yaml.js", "export-java.js",
+    private static final List<String> PLAIN = List.of("worker.js", "resolve.js", "model.js", "export-yaml.js", "export-java.js", "export-zip.js",
             "panel.html", "panel.css", "panel.js");
     private static final Pattern VERSION = Pattern.compile("^(\\d+(?:\\.\\d+){0,2})");
     private static final ObjectMapper JSON = new ObjectMapper();

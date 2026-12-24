@@ -758,7 +758,8 @@ And I select "Pro" from "Plan dropdown"</code></pre>
   </ol>
   <ul>
     <li>Names and locators are the ones <code>scan</code> gives. It doesn't merge into a project, save fingerprints or know <code>common.yaml</code>: copy what you need into the page file.</li>
-    <li>The list of each page is kept until the browser closes. Nothing is sent anywhere.</li>
+    <li><b>All pages</b> lists every page you captured or picked from. Open one again, download its page file, or click <b>Download all</b> for one zip with <code>pages/*.yaml</code> and <code>java/*.java</code>. One page is one address without its <code>?...</code>.</li>
+    <li>The lists stay on your computer, in the browser's storage, until you delete them there (<b>Undo</b> brings them back until the next message) or remove the extension. They hold example values from the pages, such as names or request numbers. Nothing is sent anywhere.</li>
     <li>A frame from another site is read only after you click <b>Allow this site</b>. Pick works in the page itself, not inside frames or web components: use Capture for those. Closed web components can't be read.</li>
     <li>After an accelerator upgrade, write the folder again and click the reload arrow on the extension. Icon words and the <code>generator.rows</code> settings go into it; <code>generator.data.values</code> doesn't, so data names may need a look.</li>
   </ul>
