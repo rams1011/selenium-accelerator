@@ -41,6 +41,7 @@ public class BidiTest extends BaseTest {
         go("/errors.html");
         Waits.until(d -> d.findElement(By.id("done")).getText().equals("done"));
         driver().get(ConfigManager.baseUrl() + "/api/broken");   // a page load, not fetch/XHR: only BiDi sees it
+        Waits.until(d -> BrowserErrors.collect().size() >= 5);   // events arrive a moment after what caused them
 
         List<BrowserErrors.Error> errors = BrowserErrors.collect();
         Assert.assertEquals(errors.stream().map(BrowserErrors.Error::type).sorted().toList(),

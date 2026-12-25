@@ -146,6 +146,10 @@ final class Cli {
               --pick [address]     The same browser, but only the elements you pick are added (the command 'pick'):
                                    --watch --no-auto-capture --watch-first-scan none. Starts at base.url unless
                                    you give a page, e.g. pick /employees.
+                                   When a watch or a pick ends and most page files share elements (a menu, a header),
+                                   it lists them and asks whether to move them to common.yaml.
+              --panel              With pick (a trial): the browser extension's panel opens beside the browser. Each
+                                   click adds the element to its list; Save to project adds them to the page file.
 
             Code from page files (no browser):
               --code <file|dir>    Write a Java page object (and with --feature a feature skeleton) for a page
@@ -324,7 +328,14 @@ final class Cli {
             StartPage.open(driver, o, listed.isEmpty() ? null : listed.get(0));
 
             if (o.watch) {
-                return WatchConsole.run(driver, o);   // you navigate; every page you open gets a page file
+                long started = System.currentTimeMillis();
+                ConsoleInput console = ConsoleInput.start();
+                int code = o.panel ? PickPanel.run(driver, o, console) : WatchConsole.run(driver, o, console);
+                DriverManager.quit();   // before the question: nobody has to answer it for the browser to close
+                if (!o.print) {
+                    CommonElements.offer(o.outDir, started, console);
+                }
+                return code;   // you navigate; every page you open gets a page file
             }
             if (multiPage) {
                 // --url (or the first listed page, already open) is scanned first, then the list

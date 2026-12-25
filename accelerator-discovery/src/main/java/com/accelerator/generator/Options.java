@@ -28,6 +28,8 @@ final class Options {
     String watchFirstScan = "all";
     /** --pick [address]: a --watch that adds only what you pick. */
     boolean pick;
+    /** --panel: with --pick, the list of elements is in a window beside the browser (see {@link PickPanel}). */
+    boolean panel;
     /** --no-frames: leave the content of iframes out of the scan. */
     boolean noFrames;
     /** --no-shadow: leave the content of shadow roots (web components) out of the scan. */
@@ -108,6 +110,7 @@ final class Options {
                     o.noAutoCapture = true;
                     o.watchFirstScan = "none";
                 }
+                case "--panel" -> o.panel = true;
                 case "--no-auto-capture" -> o.noAutoCapture = true;
                 case "--watch-first-scan" -> {
                     o.watchFirstScan = value(args, ++i, a).toLowerCase(java.util.Locale.ROOT);
@@ -193,6 +196,17 @@ final class Options {
             }
             if (o.dryRun) {
                 throw new IllegalArgumentException("--dry-run is for --tidy-rows");
+            }
+            if (o.panel) {
+                if (!o.pick) {
+                    throw new IllegalArgumentException("--panel is for pick: pick --panel [address]");
+                }
+                for (String unused : List.of("--name", "--scope", "--include", "--max", "--print", "--force", "--save-urls", "--max-pages")) {
+                    if (given.contains(unused)) {
+                        throw new IllegalArgumentException(unused + " isn't for pick --panel"
+                                + (unused.equals("--name") ? ": change the page's name in the panel" : ""));
+                    }
+                }
             }
             if (o.pick && o.url == null) {
                 o.url = "/";

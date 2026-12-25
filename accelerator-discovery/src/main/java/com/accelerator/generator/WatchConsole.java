@@ -2,11 +2,9 @@ package com.accelerator.generator;
 
 import org.openqa.selenium.WebDriver;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -20,7 +18,7 @@ final class WatchConsole {
     }
 
     /** --watch: steps every half second until q, the browser is closed, or Ctrl+C. */
-    static int run(WebDriver driver, Options o) throws IOException {
+    static int run(WebDriver driver, Options o, ConsoleInput console) throws IOException {
         Watcher w = Watcher.start(driver, o);
         Set<String> errorsShown = new HashSet<>();
         AtomicBoolean quit = new AtomicBoolean();
@@ -35,29 +33,15 @@ final class WatchConsole {
             System.out.println(">>> Only some elements: click Pick, press Alt+Shift+P, or type p and Enter here; then click them and press Enter.");
             System.out.println(">>> Finish: type q and Enter here, or close the browser.");
         }
-        Thread input = new Thread(() -> {
-            try {
-                BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-                for (String line; (line = in.readLine()) != null; ) {
-                    String c = line.trim().toLowerCase();
-                    if (c.equals("q") || c.equals("quit") || c.equals("exit")) {
-                        quit.set(true);
-                        return;
-                    }
-                    if (c.equals("c") || c.equals("capture")) {
-                        w.capture();
-                    } else if (c.equals("p") || c.equals("pick")) {
-                        w.pick();
-                    } else {
-                        System.out.println("  " + (o.pick ? "" : "c + Enter: capture what is on screen; ") + "p + Enter: pick elements; q + Enter: finish");
-                    }
-                }
-            } catch (IOException ignored) {
-                // no console: finish by closing the browser
+        console.onLine(line -> {
+            switch (line.toLowerCase(Locale.ROOT)) {
+                case "q", "quit", "exit" -> quit.set(true);
+                case "c", "capture" -> w.capture();
+                case "p", "pick" -> w.pick();
+                default -> System.out.println("  " + (o.pick ? "" : "c + Enter: capture what is on screen; ")
+                        + "p + Enter: pick elements; q + Enter: finish");
             }
-        }, "watch-input");
-        input.setDaemon(true);
-        input.start();
+        });
         // Ctrl+C: still write the report and close the browser
         Thread hook = new Thread(() -> {
             try {

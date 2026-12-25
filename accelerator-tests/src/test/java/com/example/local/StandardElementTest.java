@@ -182,12 +182,17 @@ public class StandardElementTest extends SharedBrowserTest {
         Assert.assertTrue(ElementTiming.summary().startsWith("element timing: 50 calls"), ElementTiming.summary());
     }
 
+    /** The checks of 50 clicks, from the median click: a few slow ones on a busy computer don't decide. */
     private static long checkNanos(PageElement e) {
         ElementTiming.reset();
-        for (int i = 0; i < 50; i++) {
+        long[] each = new long[50];
+        for (int i = 0; i < each.length; i++) {
+            long before = ElementTiming.checkNanos();
             e.click();
+            each[i] = ElementTiming.checkNanos() - before;
         }
         Assert.assertEquals(ElementTiming.calls(), 50L);
-        return ElementTiming.checkNanos();
+        java.util.Arrays.sort(each);
+        return each[each.length / 2] * each.length;
     }
 }

@@ -239,4 +239,78 @@ public class CommonElementsTest {
         Assert.assertEquals(CommonElements.threshold("5", 10), 5);
         Assert.assertThrows(IllegalArgumentException.class, () -> CommonElements.threshold("most", 10));
     }
+
+    /** At the end of watch and pick: asked once something was written, and moved only on a yes. */
+    @Test
+    public void theOfferAtTheEndMovesOnlyOnYes() throws Exception {
+        Path root = Files.createTempDirectory("common-offer");
+        Path pages = Files.createDirectories(root.resolve("pages"));
+        System.setProperty("healing.store", root.resolve("fingerprints").toString());
+        try {
+            for (String s : List.of("o1-a", "o1-b", "o1-c")) {
+                page(pages, s, "  PIM link: text=PIM", "  " + s + " field: id=" + s);
+            }
+            long now = System.currentTimeMillis();
+            Path common = pages.resolve("common.yaml");
+            Assert.assertEquals(offer(pages, now + 60_000, "y", true), "", "nothing written since: not asked");
+            String piped = offer(pages, now - 60_000, "y", false);
+            Assert.assertTrue(piped.contains("run generate-page common") && !piped.contains("[y/N]"), piped);
+            for (String answer : List.of("n", "", "q")) {
+                Assert.assertTrue(offer(pages, now - 60_000, answer, true).contains("Nothing moved"), answer);
+            }
+            Assert.assertFalse(Files.exists(common));
+
+            String out = offer(pages, now - 60_000, "Y", true);
+            Assert.assertTrue(out.contains("'PIM link'") && out.contains("Move it to common.yaml and remove it from 3 page file(s)? [y/N]"), out);
+            Assert.assertEquals(read(common).elementNames(), java.util.Set.of("PIM link"));
+            Assert.assertEquals(read(pages.resolve("o1-a.yaml")).elementNames(), java.util.Set.of("o1-a field"));
+            Assert.assertEquals(offer(pages, now - 60_000, "y", true), "", "nothing left to move");
+        } finally {
+            restoreStore();
+        }
+    }
+
+    /** A q typed while the browser still opens isn't lost. */
+    @Test
+    public void whatIsTypedBeforeAnyoneListensCounts() throws Exception {
+        ConsoleInput input = new ConsoleInput(new java.io.ByteArrayInputStream("q\n".getBytes(StandardCharsets.UTF_8)), true);
+        Thread.sleep(300);   // read, with nobody listening yet
+        List<String> lines = new java.util.concurrent.CopyOnWriteArrayList<>();
+        input.onLine(lines::add);
+        Assert.assertEquals(lines, List.of("q"));
+        Assert.assertFalse(input.yes("After the end of the input?"), "nobody can answer: no");
+    }
+
+    /** Offers with this typed as the answer once the question is shown; what was typed before isn't the answer. */
+    private static String offer(Path dir, long since, String answer, boolean interactive) throws Exception {
+        PrintStream console = System.out;
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        java.io.PipedOutputStream keys = new java.io.PipedOutputStream();
+        ConsoleInput input = new ConsoleInput(new java.io.PipedInputStream(keys), interactive);
+        java.util.concurrent.CountDownLatch before = new java.util.concurrent.CountDownLatch(1);
+        input.onLine(line -> before.countDown());
+        keys.write("yes\n".getBytes(StandardCharsets.UTF_8));
+        keys.flush();
+        Assert.assertTrue(before.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        System.setOut(new PrintStream(bytes, true, StandardCharsets.UTF_8));
+        try {
+            Thread person = new Thread(() -> {
+                try {
+                    for (int i = 0; i < 100 && !bytes.toString(StandardCharsets.UTF_8).contains("[y/N]"); i++) {
+                        Thread.sleep(20);
+                    }
+                    keys.write((answer + "\n").getBytes(StandardCharsets.UTF_8));
+                    keys.close();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            person.start();
+            CommonElements.offer(dir, since, input);
+            person.join();
+        } finally {
+            System.setOut(console);
+        }
+        return bytes.toString(StandardCharsets.UTF_8);
+    }
 }
