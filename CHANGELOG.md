@@ -7,6 +7,12 @@ Each release lists what test projects must change under "Upgrade notes".
 ## [Unreleased]
 
 ### Fixed
+- **Picking a table's cell in the panel** (`pick --panel` and the extension) looked as if nothing was picked, and a second
+  cell took the table out of the list again. The panel now says that the list has the whole table, and shows a plain
+  XPath for the cell, to copy into any tool: its row by a text in it (the person or number, not the role), its column by
+  the header. **Add this cell** puts it in the list for every row (`Employee ID cell`, `${name}`), so the page file and
+  the Java class have it (`employeeIdCellText("Asha Verma")`). The same cell again takes the table back. Without a
+  column header, or where nothing in the row finds it, there is only the message.
 - **Cards that are one button or link** (a board's tickets, product tiles, search results) couldn't be picked when the
   same record number is on several of them, and scans left them out or found only some. They are now one element, named
   after the card's class and found by its title (`Ticket button`, `${ticket}`: `OR-1071 · Hotel`), for all columns of a

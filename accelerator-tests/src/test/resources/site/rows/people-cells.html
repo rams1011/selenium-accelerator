@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>People</title>
+<style>#people th { text-transform: uppercase; } td, th { padding: 4px 12px; } [role=row] { display: flex; } [role=row] > * { width: 120px; }</style></head>
+<body>
+<main>
+  <h1>People</h1>
+  <table id="people">
+    <thead><tr><th>#</th><th>Role</th><th>Name</th><th>Employee ID</th><th>Note</th><th></th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Agent</td><td><a href="/people/a1"><b>Asha Verma</b></a></td><td class="mono">EM-1011</td><td>Says "hi"</td><td>x</td></tr>
+      <tr><td>2</td><td>Agent</td><td><a href="/people/b2"><b>Ben Cole</b></a></td><td class="mono">EM-1012</td><td>New<br>joiner</td><td>y</td></tr>
+      <tr><td>3</td><td>Lead</td><td><a href="/people/c3"><b>Cara Diaz</b></a></td><td class="mono">EM-1013</td><td></td><td>z</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <caption>Staff</caption>
+    <thead><tr><th>Roles</th><th>Person</th><th>Staff no</th></tr></thead>
+    <tbody>
+      <tr><td>CFO</td><td><a href="/staff/1"><span>MO</span><div>Mary O'Neil</div><div>mary@example.org</div></a></td><td>ST-1</td></tr>
+      <tr><td>Agent</td><td><a href="/staff/2"><span>DP</span><div>Dev Patel</div><div>dev@example.org</div></a></td><td>ST-2</td></tr>
+    </tbody>
+  </table>
+  <table id="plain">
+    <tr><td>Paris</td><td>75</td></tr>
+    <tr><td>Lyon</td><td>69</td></tr>
+  </table>
+  <table id="regions">
+    <thead><tr><th>Region</th><th>Sales</th><th>Owner</th></tr></thead>
+    <tbody><tr><th scope="row">North</th><td>10</td><td>Asha</td></tr><tr><th scope="row">South</th><td>12</td><td>Ben</td></tr></tbody>
+  </table>
+  <div role="grid" id="orders" aria-label="Orders">
+    <div role="row"><span role="columnheader" aria-colindex="1">Order</span><span role="columnheader" aria-colindex="2">Status</span></div>
+    <div role="row"><span role="gridcell" aria-colindex="1">OR-1</span><span role="gridcell" aria-colindex="2">Open</span></div>
+    <div role="row"><span role="gridcell" aria-colindex="1">OR-2</span><span role="gridcell" aria-colindex="2">Open</span></div>
+  </div>
+</main>
+</body>
+</html>

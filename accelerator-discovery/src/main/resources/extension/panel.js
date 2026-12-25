@@ -10,6 +10,7 @@ let view = 'list';     // or 'yaml', 'java', 'pages'
 let filter = 'all';    // or 'strong', 'fair', 'weak'
 let opened = null;     // the element whose locators are shown
 let rowOf = new Map();
+let clicked = null;    // the table cell clicked last: { table: its element in the list, cell: from page.js }
 let countdown = 0;
 let picking = false;
 let work = Promise.resolve();
@@ -26,6 +27,8 @@ function say(text, warn) {
 }
 
 function notes(list) {
+  clicked = null;
+  showCell();
   $('notes').replaceChildren(...list.map(n => {
     const li = document.createElement('li');
     if (typeof n === 'string') li.textContent = n;
@@ -40,6 +43,36 @@ function notes(list) {
     }
     return li;
   }));
+}
+
+/** Says what a click on a table's cell picked, with a locator for the cell alone, which can be added too. */
+function showCell() {
+  if (clicked && !(page && page.elements.includes(clicked.table))) clicked = null;
+  $('cell').replaceChildren();
+  if (!clicked) return;
+  const { table, cell } = clicked;
+  const found = cell.element;
+  const there = found && accSame(page.elements, found, null);
+  $('cell').append(make('p', '', "This is a cell in '" + table.name + "'. " + (there ? "The list has it as '" + there.name + "', for every row."
+    : 'The list has the whole table, not the cell.' + (found ? ' This finds the cell:' : ''))));
+  if (!found) return;
+  const locator = accFill(found.locators[0], found.params);
+  const line = make('div', 'found');
+  line.append(make('code', '', locator), button('copy', 'Copy the locator of this cell', () => copyText(locator, 'Locator')));
+  $('cell').append(line);
+  if (!there) $('cell').append(button('Add this cell', 'Add this cell to the list, for every row', () => next(addCell)));
+}
+
+/** Adds the cell clicked last as an element of its own, its row's text as a value to give. */
+function addCell() {
+  if (!clicked || !clicked.cell.element || !accAdd(page.elements, [clicked.cell.element], null)) return;
+  const e = page.elements[page.elements.length - 1];
+  toList();
+  opened = e;
+  show();
+  save();
+  light([e]);
+  say("'" + e.name + "' added");
 }
 
 const NO_ACCESS = "Click the extension's icon in the toolbar to read this page.";
@@ -78,6 +111,7 @@ const isFront = p => !!front && keyOf(p.url) === keyOf(front);
 async function save() {
   const key = keyOf(page.url);
   page.at = Date.now();
+  showCell();   // the table may be renamed or removed
   try {
     await (page.elements.length ? chrome.storage.local.set({ [key]: page }) : chrome.storage.local.remove(key));
   } catch (e) {
@@ -249,6 +283,11 @@ async function addPick(m) {
   if (n) say(n === 1 ? "'" + rows[0].name + "' added" : n + ' elements added');
   else if (rows.length) say(rows.length === 1 ? "'" + rows[0].name + "' is already in the list" : 'All of it is already in the list');
   else say(m.result.notes[0] || 'Nothing to add there', true);
+  if (m.result.cell && rows.length === 1) {
+    clicked = { table: rows[0], cell: m.result.cell };
+    showCell();
+    if (!n) return { name: '', why: "A cell in '" + rows[0].name + "': see the panel" };
+  }
   return n ? { name: rows[0].name } : { name: '', why: rows.length ? 'Already in the list' : 'Not added: no locator finds only this' };
 }
 

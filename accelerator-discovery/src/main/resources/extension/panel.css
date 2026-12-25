@@ -32,6 +32,10 @@ input { min-width: 0; min-height: 32px; flex: 1; font: inherit; color: inherit; 
 #status, #notes { margin: 0; }
 #status.warn, #matches.warn { color: var(--weak-ink); }
 #matches.good { color: var(--good-ink); }
+#cell p { margin: 4px 0; }
+.found { display: flex; align-items: center; gap: 4px; }
+.found code { flex: 1; min-width: 0; max-height: 9em; overflow: auto; overflow-wrap: anywhere; }
+#cell > button { margin-top: 6px; }
 #notes { padding: 0; list-style: none; color: var(--soft); max-height: 30vh; overflow: auto; }
 #notes li { margin-top: 4px; overflow-wrap: anywhere; }
 #elements { margin: 8px 0 0; padding: 0; list-style: none; }

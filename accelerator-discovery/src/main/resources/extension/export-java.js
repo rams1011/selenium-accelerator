@@ -88,7 +88,7 @@ function accJava(page, settings) {
         rows = true;
         method('List<String>', id + 'Rows', '', [p + 'return ' + by + '.findElements(By.cssSelector("tr, [role=row]")).stream().map(WebElement::getText).toList();']);
         break;
-      case 'heading': case 'message':
+      case 'heading': case 'message': case 'cell':
         method('String', id + 'Text', '', [p + 'return ' + by + '.getText();']);
         break;
       default:

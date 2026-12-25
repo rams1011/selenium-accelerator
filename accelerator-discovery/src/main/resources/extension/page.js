@@ -20,7 +20,7 @@
     if (!helpers) {
       helpers = (() => {
         /*SCAN*/
-        return { kindOf, candidates, pick, baseName, kindOfPicked, pickedName, pickedCandidates, dropdownBox, findRows, pickedRow };
+        return { kindOf, candidates, pick, baseName, kindOfPicked, pickedName, pickedCandidates, dropdownBox, findRows, pickedRow, isLayoutTable, placeholderOf };
       })();
     }
     return helpers;
@@ -123,6 +123,100 @@
     }
   }
 
+  /** Text as XPath's normalize-space() gives it: what the page's source has, before any CSS upper case. */
+  const spaced = el => el.textContent.replace(/[ \t\r\n]+/g, ' ').trim();
+  const usable = t => !!t && t.length <= 80 && !/[\\\u00a0]|\$\{/.test(t) && !(t.includes("'") && t.includes('"'));
+
+  /** The text a cell's row can be found by: all of it, or in a cell with several lines its link or first real text. */
+  function rowText(cell) {
+    if (cell.querySelector('input, select, textarea')) return '';
+    const oneLine = el => !!el.innerText.trim() && !/[\n\t]/.test(el.innerText.trim()) && usable(spaced(el));
+    if (oneLine(cell)) return spaced(cell);
+    const seen = [...cell.querySelectorAll('*')].filter(e => e instanceof HTMLElement && e.getClientRects().length && oneLine(e) && /\p{L}{2}/u.test(spaced(e)));
+    const leaves = seen.filter(e => !e.children.length);
+    // not the initials beside a name
+    const best = seen.find(e => e.tagName === 'A') || leaves.find(e => spaced(e).length > 3) || leaves[0];
+    return best ? spaced(best) : '';
+  }
+
+  // columns that say which record a row is, before those that only happen to differ now, such as a role
+  const IDENTIFIES = /\b(name|id|code|number|no|e-?mail|reference|ref|title|subject)\b/i;
+
+  /**
+   * The cell a person clicked in a table: { element }, an element for the list whose locator is plain XPath: the row
+   * by a text in it (${...}), the column by its header. null when no such locator finds the cell and only it. Null
+   * for a header, and in a layout table. picked: the table's own element.
+   */
+  function cellOf(table, cell, picked) {
+    if (cell.closest('table, [role=grid]') !== table || S().isLayoutTable(table)) return null;
+    const native = table.tagName === 'TABLE';
+    const isHead = r => r.cells.length > 0 && (!!r.closest('thead') || [...r.cells].every(c => c.tagName === 'TH'));
+    const row = native ? cell.parentElement : cell.closest('[role=row]');
+    if (native && isHead(row)) return null;
+    const none = { element: null };
+    if (!row) return none;
+
+    let heads, rows, under;
+    let attr = null;   // in a grid: what says which column a cell is in
+    if (native) {
+      const all = [...table.rows];
+      const first = all.findIndex(r => !isHead(r));
+      const top = all[first - 1];
+      const plain = r => r.cells.length === top.cells.length && [...r.cells].every(c => c.colSpan === 1);
+      if (!top || !plain(top) || !plain(row)) return none;   // cells that span others shift the columns
+      heads = [...top.cells];
+      rows = all.slice(first).filter(r => !isHead(r) && plain(r));
+      under = (r, i) => r.cells[i];
+    } else {
+      heads = [...table.querySelectorAll('[role=columnheader]')];
+      attr = ['aria-colindex', 'col-id'].find(a => cell.hasAttribute(a) && heads.some(h => h.getAttribute(a) === cell.getAttribute(a)));
+      const cells = r => [...r.querySelectorAll('[role=gridcell], [role=cell]')];
+      rows = [...table.querySelectorAll('[role=row]')].filter(r => cells(r).length);
+      under = (r, i) => (attr ? cells(r).find(c => c.getAttribute(attr) === heads[i].getAttribute(attr)) : cells(r)[i]);
+    }
+    const at = heads.findIndex((h, i) => under(row, i) === cell);
+    if (at < 0 || !usable(spaced(heads[at])) || (native && heads[at].tagName !== 'TH')) return none;
+
+    const keys = heads.map((h, i) => {
+      const own = i === at ? null : under(row, i);
+      const text = own && rowText(own);
+      if (!text) return null;
+      const column = rows.map(r => { const c = under(r, i); return c ? rowText(c) : ''; });
+      if (rows.length > 1 && column.every((t, n) => t === String(n + 1))) return null;   // row numbers: they say nothing about the row
+      const repeats = new Set(column.filter(Boolean)).size < column.filter(Boolean).length;
+      return { text, name: S().placeholderOf(spaced(h)) || 'row',
+        rank: (repeats ? 4 : /\p{L}/u.test(text) ? 0 : 2) + (IDENTIFIES.test(spaced(h)) || own.querySelector('a') ? 0 : 1) };
+    }).filter(Boolean).sort((a, b) => a.rank - b.rank);
+
+    const any = native ? '//table' : "//*[@role='grid']";
+    const bases = picked.locators.map((l, i) => ({ weak: picked.strategies[i] === 'position',
+      path: l.startsWith('id=') ? (native ? '//table' : '//*') + '[@id=' + accXpathText(l.slice(3)) + ']' : /^(xpath=|\/\/)/.test(l) ? l.replace(/^xpath=/, '') : '' }))
+      .filter(b => b.path);
+    if (table.getAttribute('aria-label')) bases.push({ path: any + '[@aria-label=' + accXpathText(table.getAttribute('aria-label')) + ']' });
+    bases.push({ path: any });
+    bases.sort((a, b) => !!a.weak - !!b.weak);
+
+    const is = '[normalize-space()=' + accXpathText(spaced(heads[at])) + ']';
+    const head = native ? '//th' + is : "//*[@role='columnheader']" + is;
+    const own = native ? 'ancestor::table[1]' : "ancestor::*[@role='grid'][1]";
+    const column = attr ? "//*[@role='gridcell' or @role='cell'][@" + attr + '=' + own + head + '/@' + attr + ']'
+      : '/*[count(' + own + head + '/preceding-sibling::*)+1]';
+    for (const key of keys) {
+      const quote = key.text.includes("'") ? '"' : "'";
+      const params = { [key.name]: key.text };
+      for (const base of bases) {
+        // the table must have the header: without it the count would be 0, and the first column would be read
+        const locator = base.path + '[.' + head + ']' + (native ? '//tr' : "//*[@role='row']")
+          + '[.//*[normalize-space()=' + quote + '${' + key.name + '}' + quote + ']]' + column;
+        const found = accFindAll(locator, params);
+        if (found.length !== 1 || found[0] !== cell) continue;
+        return { element: { name: spaced(heads[at]) + ' cell', kind: 'cell', tag: cell.tagName.toLowerCase(), locators: [locator],
+          strategies: [base.weak ? 'position' : 'cell'], quality: base.weak ? 'weak' : 'ok', params, rules: {} } };
+      }
+    }
+    return none;
+  }
+
   let picker;
   const tell = async message => chrome.runtime.sendMessage(message);   // rejects when the panel is closed
 
@@ -154,7 +248,11 @@
         remove: id => { tell({ type: 'acc-unpicked', pick: id }).catch(() => {}); },
         add: async item => {
           let result;
-          try { result = picked([item]); } catch (e) { result = Object.assign(about(), { elements: [], notes: [String(e.message || e)] }); }
+          try {
+            result = picked([item]);
+            const cell = item.cell && result.elements.length === 1 ? cellOf(item.cell.closest('table, [role=grid]'), item.cell, result.elements[0]) : null;
+            if (cell) result.cell = cell;
+          } catch (e) { result = Object.assign(about(), { elements: [], notes: [String(e.message || e)] }); }
           let answer;
           try { answer = await tell({ type: 'acc-picked', pick: item.id, result }); } catch (e) { }
           if (!answer) { picker.stop(); return ''; }   // no panel to put it in: give the page back

@@ -55,6 +55,7 @@ public class ExtensionBrowserTest {
         return new Object[][]{{"/home.html"}, {"/forms.html"}, {"/pick.html"}, {"/widgets.html"}, {"/shadow.html"}, {"/signin.html"},
                 {"/rows/employees.html"}, {"/rows/list.html"}, {"/rows/table.html"}, {"/rows/wrapped-cards.html"},
                 {"/rows/unaligned.html"}, {"/rows/requests.html"}, {"/rows/approvals.html"}, {"/rows/clickable-cards.html"},
+                {"/rows/people-cells.html"},
                 {"/jsp/login.html"}, {"/jsp/claim.html"}};
     }
 
@@ -183,6 +184,60 @@ public class ExtensionBrowserTest {
         Assert.assertEquals(js("return sent[1].result.elements[0].locators[0] === sent[2].result.elements[0].locators[0]"), true);
     }
 
+    /** The table is picked; with it goes a plain XPath for the cell, by a text of its row and its column's header. */
+    @Test
+    public void aCellOfATableComesWithALocatorAnyToolCanUse() throws Exception {
+        open("/rows/people-cells.html");
+        js("window.chrome = window.chrome || {}; window.sent = []; window.names = []; window.chrome.runtime = { sendMessage: async m => {"
+                + " sent.push(m); if (m.type !== 'acc-picked') return undefined; const e = m.result.elements[0];"
+                + " return names.includes(e.name) ? { name: '', why: 'there' } : { name: (names.push(e.name), e.name) }; } };"
+                + script("resolve.js", "page.js") + "__accPage.pick(true);");
+        String id = "#people tbody tr:nth-child(%d) td:nth-child(%d)";
+        Assert.assertEquals(cell(id.formatted(1, 4)), "People table|Employee ID cell|name=Asha Verma", "not by the row's number or its role");
+        String locator = (String) js("return sent[sent.length - 1].result.cell.element.locators[0]");
+        Assert.assertEquals(locator, "//table[@id='people'][.//th[normalize-space()='Employee ID']]//tr[.//*[normalize-space()='${name}']]"
+                + "/*[count(ancestor::table[1]//th[normalize-space()='Employee ID']/preceding-sibling::*)+1]");
+        Assert.assertEquals(d.findElement(By.xpath(locator.replace("${name}", "Cara Diaz"))).getText(), "EM-1013", "and any other row");
+        js("document.querySelectorAll('#people tr').forEach(r => r.prepend(r.cells[3]))");
+        Assert.assertEquals(d.findElement(By.xpath(locator.replace("${name}", "Cara Diaz"))).getText(), "EM-1013", "the columns in another order");
+        js("document.querySelectorAll('#people tr').forEach(r => r.cells[3].after(r.cells[0]))");
+        js("document.querySelectorAll('#people th')[3].textContent = 'Number'");
+        Assert.assertEquals(d.findElements(By.xpath(locator.replace("${name}", "Cara Diaz"))).size(), 0, "not another column when the header is gone");
+        js("document.querySelectorAll('#people th')[3].textContent = 'Employee ID'");
+
+        Assert.assertEquals(cell(id.formatted(2, 2)), "People table|Role cell|name=Ben Cole", "another cell of the picked table");
+        Assert.assertEquals(cell(id.formatted(2, 5)), "People table|Note cell|name=Ben Cole", "a text of two lines");
+        Assert.assertEquals(cell(id.formatted(3, 5)), "People table|Note cell|name=Cara Diaz", "an empty cell");
+        Assert.assertEquals(cell(id.formatted(1, 6)), "People table|no locator", "a column without a name");
+        Assert.assertEquals(js(PICKED), List.of("People table"), "still picked");
+        d.findElement(By.cssSelector(id.formatted(1, 6))).click();
+        Assert.assertEquals(js("return sent[sent.length - 1].type"), "acc-unpicked", "the same cell again takes the table back");
+        Assert.assertEquals(js(PICKED), List.of());
+
+        Assert.assertEquals(cell("caption + thead + tbody tr td:nth-child(3)"), "Staff table|Staff no cell|person=Mary O'Neil",
+                "by the person, whose cell has more lines, not by a role that others may get");
+        Assert.assertEquals(cell("#plain tr:nth-child(2) td"), "Plain table|no locator", "no headers");
+        Assert.assertEquals(cell("#regions tbody td"), "Regions table|Sales cell|region=North", "rows that start with a header");
+        Assert.assertEquals(cell("#regions thead th"), "", "a header isn't a cell to find");
+        Assert.assertEquals(cell("#orders [role=row]:nth-child(3) [aria-colindex='2']"), "Orders table|Status cell|order=OR-2", "a grid");
+        Assert.assertEquals(cell(id.formatted(1, 3) + " a"), "", "a link in a cell is picked itself");
+    }
+
+    /** Clicks it and says which table and cell went to the panel; "" when what was sent has no cell. */
+    private Object cell(String css) throws Exception {
+        long before = (long) js("return sent.length");
+        WebElement clicked = d.findElement(By.cssSelector(css));
+        clicked.click();
+        Object said = js("const m = sent.slice(" + before + ").find(x => x.type === 'acc-picked'); if (!m) return 'nothing sent';"
+                + "const c = m.result.cell; if (!c) return ''; const e = c.element;"
+                + "return m.result.elements[0].name + '|' + (e ? e.name + '|' + Object.entries(e.params).map(p => p.join('=')).join() : 'no locator');");
+        if (String.valueOf(said).contains("=")) {
+            String xpath = (String) js(script("resolve.js") + "const e = sent.filter(x => x.type === 'acc-picked').pop().result.cell.element; return accFill(e.locators[0], e.params);");
+            Assert.assertEquals(d.findElements(By.xpath(xpath)), List.of(clicked), xpath);
+        }
+        return said;
+    }
+
     private static final String PICKED = "return __accPage.picker().picked().map(p => p.label)";
 
     private Object js(String script) {
@@ -292,6 +347,41 @@ public class ExtensionBrowserTest {
         d.findElement(By.cssSelector("button[aria-label='Remove Password']")).click();
         Assert.assertEquals(js("return JSON.stringify(asked.filter(a => a[0] === 'pickChanged').slice(-2))"),
                 "[[\"pickChanged\",[\"p1\",\"Agent\"]],[\"pickChanged\",[\"p3\",null]]]");
+        // a cell of a table: what was picked, and a locator for the cell, which can go into the list too
+        By code = By.cssSelector("#cell code");
+        js("window.tableIs = element => heard({ type: 'acc-picked', pick: 'p4', result: { url: FOUND.url, notes: [], cell: { element },"
+                + " elements: [{ name: 'Table', kind: 'table', locators: ['id=t'], params: {} }] } }, { tab: { id: 7 } }, a => { window.told = a; });"
+                + "window.noteOf = who => ({ name: 'Note cell', kind: 'cell', tag: 'td', locators: [\"//tr[.//*[.='${name}']]/*[2]\"], strategies: ['cell'],"
+                + " quality: 'ok', params: { name: who }, rules: {} }); tableIs(noteOf('Asha Verma'));");
+        waitFor("'Table' added");
+        Assert.assertEquals(d.findElement(code).getText(), "//tr[.//*[.='Asha Verma']]/*[2]", "ready to use, without a placeholder");
+        Assert.assertTrue(d.findElement(By.id("cell")).getText().startsWith("This is a cell in 'Table'. The list has the whole table, not the cell."));
+        d.findElement(By.cssSelector("#cell button.icon")).click();
+        new org.openqa.selenium.support.ui.WebDriverWait(d, java.time.Duration.ofSeconds(5))
+                .until(x -> x.findElement(By.id("status")).getText().matches("Locator copied\\.|Could not copy.*"));
+        d.findElement(By.xpath("//input[@aria-label='Name of element 2']")).sendKeys(Keys.chord(Keys.CONTROL, "a"), "People", Keys.TAB);
+        Assert.assertTrue(d.findElement(By.id("cell")).getText().startsWith("This is a cell in 'People'."), "renamed");
+        By add = By.xpath("//*[@id='cell']/button[.='Add this cell']");
+        d.findElement(add).click();
+        waitFor("'Note cell' added");
+        Assert.assertEquals(cards().size(), 3);
+        Assert.assertTrue(cards().get(2).getText().contains("One for every row"));
+        Assert.assertEquals(d.findElements(add).size(), 0, "it is there now");
+        js("tableIs(noteOf('Ben Cole'))");
+        waitFor("'People' is already in the list");
+        Assert.assertTrue(d.findElement(By.id("cell")).getText().contains("The list has it as 'Note cell', for every row."), "another row's, too");
+        Assert.assertEquals(d.findElement(code).getText(), "//tr[.//*[.='Ben Cole']]/*[2]");
+        d.findElement(By.id("as-java")).click();
+        Assert.assertTrue(d.findElement(By.id("output")).getText().contains("public String noteCellText(String name) {"));
+        d.findElement(By.id("as-list")).click();
+        js("tableIs(null)");
+        new org.openqa.selenium.support.ui.WebDriverWait(d, java.time.Duration.ofSeconds(5)).until(x -> x.findElements(code).isEmpty());
+        Assert.assertTrue(d.findElement(By.id("cell")).getText().contains("a cell in 'People'"), "nothing finds it: only the message");
+        Assert.assertEquals(js("return told.why"), "A cell in 'People': see the panel");
+        d.findElement(By.cssSelector("button[aria-label='Remove People']")).click();
+        Assert.assertEquals(d.findElement(By.id("cell")).getText(), "", "gone with the table");
+        d.findElement(By.cssSelector("button[aria-label='Remove Note cell']")).click();
+
         js("heard({ type: 'acc-unpicked', pick: 'p1' }, { tab: { id: 7 } })");
         waitFor("'Agent' removed");
         js("heard({ type: 'acc-picking', on: false }, { tab: { id: 7 } })");
