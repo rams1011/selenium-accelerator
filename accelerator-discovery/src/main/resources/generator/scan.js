@@ -792,7 +792,7 @@ for (const el of all) {
     if (kind === 'message' && !include.has('messages')) continue;
     if (kind === 'table' && isLayoutTable(el)) continue;
     const at = rows.at(el);
-    if (at && (at.c.table || !paramOf(el, kind))) {
+    if (at && !foundByParam(at, el, kind)) {
       if (!written.has(at.slot)) {
         written.add(at.slot);
         at.slot.one = slotElement(at);

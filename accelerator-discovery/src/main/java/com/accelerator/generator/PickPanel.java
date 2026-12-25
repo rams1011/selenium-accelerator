@@ -1,12 +1,15 @@
 package com.accelerator.generator;
 
 import com.accelerator.config.ConfigManager;
+import com.accelerator.driver.Bidi;
 import com.accelerator.repository.ObjectRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import org.openqa.selenium.By;
 import org.openqa.selenium.Dimension;
+import org.openqa.selenium.HasCapabilities;
 import org.openqa.selenium.JavascriptException;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.NoSuchWindowException;
@@ -27,6 +30,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -35,12 +39,16 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 /**
- * {@code pick --panel}: the browser extension's panel in a window beside the browser. The panel is the extension's own
- * (extension/panel.*), and so is the script that picks in the page (extension/page.js); generator/panel-host.js stands
- * in for the extension functions and asks this class, over a server that only this computer reaches, at an address
- * with a secret in it. The list is kept here, so what wasn't saved is added to the page files at the end.
+ * {@code pick --panel}: the browser extension's panel at the side of the browser window, put there by a small extension
+ * that is added for this session; or, where the browser takes no extension or with {@code generator.panel=window}, in a
+ * window beside the browser. The panel is the extension's own (extension/panel.*), and so is the script that picks in
+ * the page (extension/page.js); generator/panel-host.js stands in for the extension functions and asks this class, over
+ * a server that only this computer reaches, at an address with a secret in it. The list is kept here: closing the panel
+ * loses nothing, and what wasn't saved is added to the page files at the end.
  */
 final class PickPanel implements AutoCloseable {
 
@@ -86,7 +94,14 @@ final class PickPanel implements AutoCloseable {
     private final Map<String, JsonNode> saved = new HashMap<>();
     /** The application's windows, the newest last. */
     private final Set<String> windows = new LinkedHashSet<>();
+    /** The panel's own window; null when it is at the side of the browser's. */
     private String panel;
+    /** The extension's folder, null without one. */
+    private Path folder;
+    /** The panel's requests for events that wait now, and when the last one ended. */
+    private final AtomicInteger waiting = new AtomicInteger();
+    private volatile long lastAsked;
+    private boolean panelThere;
     private String lastUrl;
 
     private PickPanel(WebDriver driver, Options o) throws IOException {
@@ -99,13 +114,31 @@ final class PickPanel implements AutoCloseable {
         server.start();
     }
 
-    /** Opens the panel beside the browser, which shows the application already. */
+    private static boolean inside() {
+        String where = ConfigManager.get("generator.panel", "side");
+        if (!where.equals("side") && !where.equals("window")) {
+            throw new IllegalArgumentException("generator.panel is side or window, not " + where);
+        }
+        return where.equals("side");
+    }
+
+    /** Opens the panel; the application's page is opened after it. */
     static PickPanel open(WebDriver driver, Options o) throws IOException {
         if (ConfigManager.gridUrl() != null && !ConfigManager.gridUrl().isBlank()) {
             throw new IllegalArgumentException("--panel needs a browser on this computer, not one on a grid");
         }
         PickPanel p = new PickPanel(driver, o);
         try {
+            if (inside()) {
+                try {
+                    p.openInside();
+                    return p;
+                } catch (IOException | RuntimeException e) {
+                    System.out.println("The panel gets a window of its own, beside the browser: it couldn't open inside it ("
+                            + Cli.brief(e) + ")");
+                    p.deleteFolder();
+                }
+            }
             p.openWindow();
             return p;
         } catch (RuntimeException e) {
@@ -118,9 +151,15 @@ final class PickPanel implements AutoCloseable {
     static int run(WebDriver driver, Options o, ConsoleInput console) throws IOException {
         AtomicBoolean quit = new AtomicBoolean();
         try (PickPanel p = open(driver, o)) {
+            synchronized (p) {   // the panel's questions wait until the page is there
+                StartPage.open(driver, o, null);
+            }
             System.out.println();
             System.out.println(">>> Click Pick in the panel, then the elements you want. Save to project adds them to " + o.outDir);
-            System.out.println(">>> Finish: close the browser or the panel, or type q and Enter here. What isn't saved yet is saved then.");
+            System.out.println(p.panel == null
+                    ? ">>> Closed the panel? Click Open panel at the right of the page: the list is still there."
+                    : ">>> The panel is a window of its own. Closing it finishes too.");
+            System.out.println(">>> Finish: close the browser, or type q and Enter here. What isn't saved yet is saved then.");
             console.onLine(line -> {
                 if (List.of("q", "quit", "exit").contains(line.toLowerCase(java.util.Locale.ROOT))) {
                     quit.set(true);
@@ -128,7 +167,10 @@ final class PickPanel implements AutoCloseable {
                     System.out.println("  q + Enter: finish");
                 }
             });
-            Thread hook = new Thread(p::saveRest, "pick-shutdown");   // Ctrl+C
+            Thread hook = new Thread(() -> {
+                p.saveRest();
+                p.deleteFolder();
+            }, "pick-shutdown");   // Ctrl+C
             Runtime.getRuntime().addShutdownHook(hook);
             try {
                 while (!quit.get()) {
@@ -155,6 +197,14 @@ final class PickPanel implements AutoCloseable {
     public void close() {
         server.stop(0);
         threads.shutdownNow();
+        deleteFolder();
+    }
+
+    /** The names in the panel's list, of every page. */
+    synchronized List<String> listed() {
+        List<String> names = new ArrayList<>();
+        kept.values().forEach(p -> p.path("elements").forEach(e -> names.add(e.path("name").asText())));
+        return names;
     }
 
     String panelWindow() {
@@ -162,6 +212,89 @@ final class PickPanel implements AutoCloseable {
     }
 
     // ------------------------------------------------------------------ the windows
+
+    private String address() {
+        return "http://127.0.0.1:" + server.getAddress().getPort() + "/" + secret + "/";
+    }
+
+    /**
+     * At the side of the browser's window: adds the extension, and clicks its button on a page of ours, since a browser
+     * opens a side panel only after a click. The panel then stays while the person goes from page to page.
+     */
+    private synchronized void openInside() throws IOException {
+        String browser = driver instanceof HasCapabilities c ? c.getCapabilities().getBrowserName().toLowerCase(Locale.ROOT) : "";
+        if (!browser.contains("chrome") && !browser.contains("edge")) {
+            throw new IllegalStateException("only Chrome and Edge can");
+        }
+        folder = Files.createTempDirectory("pick-panel-extension");
+        for (String name : FILES.keySet()) {
+            Files.writeString(folder.resolve(name), ExtensionWriter.resource("extension/" + name));
+        }
+        Files.writeString(folder.resolve("panel.html"), panelPage("<script src=\"connect.js\"></script>\n  "));
+        Files.writeString(folder.resolve("connect.js"), "window.accBase = " + JSON.writeValueAsString(address()) + ";");
+        Files.writeString(folder.resolve("settings.js"), settings());
+        Files.writeString(folder.resolve("host.js"), ExtensionWriter.resource("generator/panel-host.js"));
+        Files.writeString(folder.resolve("worker.js"), ExtensionWriter.resource("generator/panel-worker.js"));
+        Files.writeString(folder.resolve("open.js"), ExtensionWriter.resource("generator/panel-open.js"));
+        Files.writeString(folder.resolve("manifest.json"), JSON.writeValueAsString(Map.of(
+                "manifest_version", 3, "name", "Accelerator Picker", "version", "1.0", "minimum_chrome_version", "116",
+                "permissions", List.of("sidePanel"), "host_permissions", List.of("http://127.0.0.1/*"),
+                "action", Map.of("default_title", "Open the panel"), "background", Map.of("service_worker", "worker.js"),
+                "side_panel", Map.of("default_path", "panel.html"),
+                "content_scripts", List.of(Map.of("matches", List.of("<all_urls>"), "js", List.of("open.js"))))));
+        Bidi.installExtension(driver, folder);
+        driver.get(address() + "start.html");
+        windows.addAll(driver.getWindowHandles());
+        waitFor("its button isn't on the page", () -> Boolean.TRUE.equals(
+                js("const b = document.querySelector('acc-side'); return !!b && b.getBoundingClientRect().width > 0")));
+        driver.findElement(By.cssSelector("acc-side")).click();
+        waitFor("the side panel didn't open", this::panelAsks);
+        panelThere = true;
+    }
+
+    private static void waitFor(String otherwise, BooleanSupplier done) {
+        long until = System.currentTimeMillis() + 15_000;
+        while (!done.getAsBoolean()) {
+            if (System.currentTimeMillis() > until) {
+                throw new IllegalStateException(otherwise);
+            }
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    /** The panel is open: it asks for events all the time. */
+    boolean panelAsks() {
+        return waiting.get() > 0 || System.currentTimeMillis() - lastAsked < 1500;
+    }
+
+    private void deleteFolder() {
+        if (folder == null) {
+            return;
+        }
+        try (var files = Files.list(folder)) {
+            for (Path f : files.toList()) {
+                Files.deleteIfExists(f);
+            }
+            Files.deleteIfExists(folder);
+        } catch (IOException e) {
+            // left in the temp folder
+        }
+        folder = null;
+    }
+
+    private static String panelPage(String first) throws IOException {
+        return ExtensionWriter.resource("extension/panel.html")
+                .replace("<script src=\"settings.js\">", first + "<script src=\"host.js\"></script>\n  <script src=\"settings.js\">");
+    }
+
+    private static String settings() throws IOException {
+        return "const ACC_SETTINGS = " + ExtensionWriter.script(ExtensionWriter.settings()) + ";";
+    }
 
     /** A window of its own on the right, the application's on the left of it. The application never sees its address. */
     private synchronized void openWindow() {
@@ -184,7 +317,7 @@ final class PickPanel implements AutoCloseable {
         place(left, top, appWidth, height);
         driver.switchTo().window(panel);
         place(left + appWidth, top, WIDTH, height);
-        driver.get("http://127.0.0.1:" + server.getAddress().getPort() + "/" + secret + "/panel.html");
+        driver.get(address() + "panel.html");
         driver.switchTo().window(app);
     }
 
@@ -201,6 +334,7 @@ final class PickPanel implements AutoCloseable {
     synchronized void step() {
         try {
             followWindows();
+            followPanel();
             List<?> now = (List<?>) js("return [location.href, document.readyState, !!globalThis.__accPage,"
                     + " window.__accOut ? window.__accOut.splice(0) : []]");
             String url = String.valueOf(now.get(0));
@@ -235,9 +369,21 @@ final class PickPanel implements AutoCloseable {
     /** The panel was told of a page that doesn't have our script yet. */
     private boolean told;
 
+    /** The side panel was closed: picking stops, since there is no list to add to. The list itself is kept here. */
+    private void followPanel() {
+        if (panel != null || panelThere == panelAsks()) {
+            return;
+        }
+        panelThere = !panelThere;
+        if (!panelThere) {
+            events.clear();
+            js("if (globalThis.__accPage && globalThis.__accPage.picker()) globalThis.__accPage.pick(false)");
+        }
+    }
+
     private void followWindows() {
         Set<String> now = driver.getWindowHandles();
-        if (!now.contains(panel)) {
+        if (panel != null && !now.contains(panel)) {
             throw new Closed("The panel was closed.");
         }
         windows.retainAll(now);
@@ -275,10 +421,10 @@ final class PickPanel implements AutoCloseable {
             }
             String name = path.substring(secret.length() + 2);
             switch (name) {
-                case "panel.html" -> send(x, "text/html", ExtensionWriter.resource("extension/panel.html")
-                        .replace("<script src=\"settings.js\">", "<script src=\"host.js\"></script>\n  <script src=\"settings.js\">"));
+                case "panel.html" -> send(x, "text/html", panelPage(""));
+                case "start.html" -> send(x, "text/html", "<!doctype html><title>Accelerator Picker</title><p>Opening the panel…</p>");
                 case "host.js" -> send(x, "text/javascript", ExtensionWriter.resource("generator/panel-host.js"));
-                case "settings.js" -> send(x, "text/javascript", "const ACC_SETTINGS = " + ExtensionWriter.script(ExtensionWriter.settings()) + ";");
+                case "settings.js" -> send(x, "text/javascript", settings());
                 case "events" -> send(x, "application/json", JSON.writeValueAsString(nextEvents()));
                 case "call" -> send(x, "application/json", JSON.writeValueAsString(answer(JSON.readTree(x.getRequestBody()))));
                 default -> {
@@ -302,17 +448,21 @@ final class PickPanel implements AutoCloseable {
         x.getResponseBody().write(bytes);
     }
 
-    /** The events since the last call; waits for one up to 20 s. */
+    /** The events since the last call; waits for one up to 2 s, so that a closed panel is noticed soon. */
     private List<Map<String, Object>> nextEvents() {
         List<Map<String, Object>> out = new ArrayList<>();
+        waiting.incrementAndGet();
         try {
-            Map<String, Object> first = events.poll(20, TimeUnit.SECONDS);
+            Map<String, Object> first = events.poll(2, TimeUnit.SECONDS);
             if (first != null) {
                 out.add(first);
                 events.drainTo(out);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        } finally {
+            lastAsked = System.currentTimeMillis();
+            waiting.decrementAndGet();
         }
         return out;
     }

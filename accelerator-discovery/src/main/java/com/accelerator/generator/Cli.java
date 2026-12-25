@@ -148,8 +148,10 @@ final class Cli {
                                    you give a page, e.g. pick /employees.
                                    When a watch or a pick ends and most page files share elements (a menu, a header),
                                    it lists them and asks whether to move them to common.yaml.
-              --panel              With pick (a trial): the browser extension's panel opens beside the browser. Each
-                                   click adds the element to its list; Save to project adds them to the page file.
+              --panel              With pick (a trial): the browser extension's panel opens at the side of the browser
+                                   window (in a window of its own where extensions aren't allowed, or with
+                                   -Dgenerator.panel=window). Each click adds the element to its list; Save to
+                                   project adds them to the page file.
 
             Code from page files (no browser):
               --code <file|dir>    Write a Java page object (and with --feature a feature skeleton) for a page
@@ -325,7 +327,9 @@ final class Cli {
                 }
                 return TidyRows.run(driver, o);
             }
-            StartPage.open(driver, o, listed.isEmpty() ? null : listed.get(0));
+            if (!o.panel) {   // the panel opens first, then the page
+                StartPage.open(driver, o, listed.isEmpty() ? null : listed.get(0));
+            }
 
             if (o.watch) {
                 long started = System.currentTimeMillis();

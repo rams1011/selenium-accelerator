@@ -16,7 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Supplier;
 
-/** pick --panel: the extension's panel in a window of its own, working in the application's window. */
+/** pick --panel with the panel in a window of its own (generator.panel=window), working in the application's window. */
 @Test(singleThreaded = true)
 public class PickPanelTest {
 
@@ -32,11 +32,13 @@ public class PickPanelTest {
         d = DriverManager.getDriver();
         d.get(ConfigManager.baseUrl() + "/rows/employees.html");
         app = d.getWindowHandle();
+        System.setProperty("generator.panel", "window");
         panel = PickPanel.open(d, Options.parse(new String[]{"--pick", "--panel", "--out", pages.toString()}));
     }
 
     @AfterClass(alwaysRun = true)
     public void stop() {
+        System.clearProperty("generator.panel");
         if (panel != null) {
             panel.close();
         }
@@ -69,6 +71,25 @@ public class PickPanelTest {
         panel.saveRest();
         Assert.assertTrue(Files.readString(pages.resolve("jsp-login.yaml")).contains("  User Name:\n    - name=userName\n"));
         Assert.assertEquals(Files.readString(file).split(first, -1).length, 2, "what was saved isn't added again");
+
+        // a cell of a table: the table is picked, and the panel has a locator for the cell, which can be added and saved
+        synchronized (panel) {
+            d.get(ConfigManager.baseUrl() + "/rows/people-cells.html");
+        }
+        until("the table's page is shown", () -> names().isEmpty());
+        press("pick");
+        until("picking", () -> inApp("return String(!!window.__accPage && __accPage.picker() && __accPage.picker().on())").equals("true"));
+        String code = "return (document.querySelector('#cell code') || document.createElement('p')).textContent";
+        click(By.xpath("//td[.='EM-1011']"));
+        until("the locator", () -> inPanel(code).startsWith("//table[@id='people']") && inPanel(code).contains("'Asha Verma'"));
+        click(By.xpath("//td[.='EM-1013']"));
+        until("the next cell's locator", () -> inPanel(code).contains("'Cara Diaz'"));
+        Assert.assertEquals(names(), "People table", "still there after a second cell");
+        inPanel("document.querySelector('#cell > button').click(); return ''");
+        until("the cell in the list", () -> names().contains("Employee ID cell"));
+        panel.saveRest();
+        String saved = Files.readString(pages.resolve("rows-people-cells.yaml"));
+        Assert.assertTrue(saved.contains("Employee ID cell: ") && saved.contains("${name}"), saved);
     }
 
     @Test(dependsOnMethods = "picksGoToThePanelAndIntoTheProject")

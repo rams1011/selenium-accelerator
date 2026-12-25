@@ -239,7 +239,7 @@ Rename elements freely after generating. Steps only use the names.
 | `crawl --url / --max-pages 10` | Follows links; a page file per page |
 | `explore --url /` | Crawls and clicks menus, tabs and dialogs too |
 | `watch --url /` | You use the app; every page you open gets a page file |
-| `pick [/page]` | You click elements in the browser; only those are added to the page's file |
+| `pick [/page]` | You click elements in the browser; only those are added to the page's file. `pick --panel` (a trial) lists them in a panel at the side of the browser |
 | `record --url /login --name "Sign in"` | Records a feature |
 | `diff --url / --crawl` | What changed since the page files were written; writes nothing (see *What a crawl tells you*); exit code 1 if an element is missing |
 | `flows` | A navigation feature from the last crawl's or watch's graph; `--test` writes it as a TestNG class |

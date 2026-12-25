@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Clickable cards</title>
+<style>
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.ticket{display:grid;text-align:left;width:100%;margin:6px 0}
+.shop,.tiles{display:flex;gap:12px}.product-card span,.result span,.tile span{display:block}
+</style></head>
+<body>
+<h1>Clickable cards</h1>
+<!-- a board: one order has several cards, a column can hold one card, and the title is in three pieces of text -->
+<div class="board" id="lanes"></div>
+
+<h2>Shop</h2>
+<div class="shop">
+  <a class="product-card" href="/products/11"><b>Desk lamp</b><span>$ 24.00</span></a>
+  <a class="product-card" href="/products/12"><b>Office chair</b><span>$ 180.00</span></a>
+  <a class="product-card" href="/products/13"><b>Notebook</b><span>$ 3.50</span></a>
+</div>
+
+<h2>Results</h2>
+<div class="found">
+  <div><a href="/docs?id=7"><strong>Expense policy</strong><span> Finance</span></a></div>
+  <div><a href="/docs?id=8"><strong>Leave policy</strong><span> People</span></a></div>
+  <div><a href="/docs?id=9"><strong>Travel policy</strong><span> Finance</span></a></div>
+</div>
+
+<!-- not cards: tiles that open different pages, and tabs with a count -->
+<h2>Settings</h2>
+<div class="tiles">
+  <button class="tile"><b>Users</b><span>Add and remove people</span></button>
+  <button class="tile"><b>Roles</b><span>Say who may do what</span></button>
+  <button class="tile"><b>Billing</b><span>Cards and invoices</span></button>
+</div>
+<div class="counts">
+  <button><span>Unread</span> <span>5</span></button>
+  <button><span>Archived</span> <span>31</span></button>
+</div>
+<script>
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+const orders = {
+  'New': [['OR-1071', 'Hotel', '8d late', 'Asha Rao'], ['OR-1071', 'Travel advance', '7d late', 'Asha Rao'],
+    ['OR-1073', 'Flight', '7d late', 'Eve Stone'], ['OR-1073', 'Hotel', '7d late', 'Eve Stone']],
+  'In progress': [['OR-1071', 'Flight', '8d late', 'Asha Rao', 'Dee'], ['OR-1059', 'Flight', '5d late', 'Sam Lee', 'Dee']],
+  'Waiting': [['OR-1062', 'Hotel', '', 'Jay Hill', 'Liv']],
+  'Booked': [['OR-1053', 'Flight', '', 'Jay Hill', 'Liv'], ['OR-1053', 'Hotel', '', 'Jay Hill', 'Liv']]
+};
+for (const [title, cards] of Object.entries(orders)) {
+  document.getElementById('lanes').append(el('div', 'lane', el('h3', '', el('span', '', title), el('span', '', String(cards.length))),
+    ...cards.map(([no, what, late, who, by]) => el('button', 'ticket ', el('span', 'line', el('span', 'id', no, ' · ', what),
+      late ? el('span', 'late', late) : el('span', 'pill', 'On time')), el('b', '', who), ...(by ? [el('span', '', 'Assigned to ', by)] : [])))));
+}
+</script>
+</body>
+</html>

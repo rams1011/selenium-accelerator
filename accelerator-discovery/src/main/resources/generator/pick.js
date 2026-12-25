@@ -9,7 +9,8 @@
 //
 // With ui.add each pick is handed over at once, for a list kept elsewhere (the extension's panel): no list and button
 // here, a second click takes a pick back, and Esc only stops. ui.add({n, all, label, id}) gives (a promise of) the name
-// it got, or '' when it wasn't added; ui.remove(id) takes it back; ui.changed(on) tells when picking starts or stops.
+// it got, or '' when it wasn't added, and cell, the cell clicked in a table: another cell of a table that is picked
+// already is handed over too, with the table's id; ui.remove(id) takes it back; ui.changed(on) tells when picking starts or stops.
 // With ui.hold the page doesn't hear that the pointer or the focus moved either: a menu its script opened stays open.
 const PICK_CSS = ''
     + '.marks{position:fixed;inset:0;pointer-events:none}'
@@ -202,24 +203,32 @@ function pickMode(ui) {
 
   const drop = p => { picks = picks.filter(x => x !== p); };
 
-  /** Hands a new pick over, or takes back one made since picking started. */
-  function giveOrTake(el, all) {
+  /** Hands a new pick over, or takes back one made since picking started. node: what was clicked. */
+  function giveOrTake(el, all, node) {
+    const at = !all && !up && el.matches('table, [role=grid]') && node instanceof Element
+      ? node.closest('td, th, [role=gridcell], [role=cell]') : null;
+    const cell = at && el.contains(at) ? at : null;
     up = 0;
     const known = picks.find(p => p.el === el);
+    if (known && cell && known.cell !== cell) {   // the table stays: the person is asking about this cell
+      known.cell = cell;
+      Promise.resolve(ui.add(Object.assign({ id: known.id, cell }, mark([known])[0]))).catch(() => {});
+      return;
+    }
     if (known) {
       drop(known);
       ui.remove(known.id);
       return;
     }
-    const p = Object.assign({ el, all, name: '', id: Date.now() + '-' + (++given) }, look(el, all));
+    const p = Object.assign({ el, all, cell, name: '', id: Date.now() + '-' + (++given) }, look(el, all));
     picks.push(p);
-    Promise.resolve(ui.add(Object.assign({ id: p.id }, mark([p])[0])))
+    Promise.resolve(ui.add(Object.assign({ id: p.id, cell }, mark([p])[0])))
       .then(name => { if (!name) drop(p); else if (!all) p.name = name; }, () => drop(p));
   }
 
-  function toggle(el, all) {
+  function toggle(el, all, node) {
     if (!el) return;
-    if (ui.add) { giveOrTake(el, all); return; }
+    if (ui.add) { giveOrTake(el, all, node); return; }
     const i = picks.findIndex(p => p.el === el);
     if (i >= 0) picks.splice(i, 1);
     else picks.push(Object.assign({ el, all, name: '' }, look(el, all)));
@@ -252,7 +261,7 @@ function pickMode(ui) {
     e.preventDefault();
     e.stopImmediatePropagation();
     if (ui.add && e.detail > 1) return;   // a double click is one pick, not a pick taken back
-    if (e.type === 'click') toggle(targetOf(e.target), e.shiftKey);
+    if (e.type === 'click') toggle(targetOf(e.target), e.shiftKey, e.target);
   };
   ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'submit']
     .forEach(t => window.addEventListener(t, take, true));
@@ -282,7 +291,8 @@ function pickMode(ui) {
     } else if (e.key === ' ') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      toggle(targetOf(hovered || document.activeElement), e.shiftKey);
+      const node = hovered || document.activeElement;
+      toggle(targetOf(node), e.shiftKey, node);
     }
   }, true);
   window.addEventListener('keyup', e => { shiftDown = e.shiftKey; }, true);

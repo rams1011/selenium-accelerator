@@ -39,7 +39,8 @@ public class RowsTest {
                 "/rows/cards.html", "/rows/list.html", "/rows/kanban.html", "/rows/hover.html", "/rows/same-names.html",
                 "/rows/no-text.html", "/rows/one-row.html", "/rows/empty.html", "/rows/landing.html", "/rows/permissions.html",
                 "/rows/dashboard.html", "/rows/settings-form.html", "/rows/employees.html",
-                "/rows/wrapped-cards.html", "/rows/unaligned.html", "/rows/requests.html", "/rows/approvals.html"));
+                "/rows/wrapped-cards.html", "/rows/unaligned.html", "/rows/requests.html", "/rows/approvals.html",
+                "/rows/clickable-cards.html"));
         var args = new java.util.ArrayList<>(List.of("--urls", urls.toString(), "--out", out.toString(), "--no-shots",
                 "-Dhealing.store.update=false"));
         if (merge) {
@@ -122,6 +123,17 @@ public class RowsTest {
         has("kanban", "row", "Open To do row button", "Open Doing row button", "Open Done row button");
         has("permissions", "row", "Approve row button", "View row button");
         Assert.assertEquals(page("permissions").locators("Escalate button").get(0), "text=Escalate", "in one row only: as before");
+    }
+
+    @Test
+    public void cardsThatAreOneButtonOrLink() throws Exception {
+        has("clickable-cards", "ticket", "Ticket button");
+        has("clickable-cards", "productCard", "Product card link");
+        has("clickable-cards", "card", "Card link");
+        PageModel p = page("clickable-cards");
+        Assert.assertEquals(p.locators("Ticket button"), List.of("xpath=//*[@id='lanes']//button[contains(@class, 'ticket')]"
+                + "[.//span[normalize-space()='${ticket}']]"), "one for the whole board, by the title in three pieces of text");
+        Assert.assertTrue(p.elementNames().containsAll(List.of("Unread button", "Archived button")), "tabs with a count: " + p.elementNames());
     }
 
     @Test
