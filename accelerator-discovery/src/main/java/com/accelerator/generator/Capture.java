@@ -49,25 +49,28 @@ final class Capture {
     static Result capture(WebDriver driver, String pageName, Path file, ScanRequest request, WritePolicy policy)
             throws IOException {
         Scanner.ScannedPage page = Scanner.scan(driver, request);
-        return write(driver, pageName, file, page.elements(), page.frames(), policy, request);
+        return write(driver, driver.getCurrentUrl(), pageName, file, page.elements(), page.frames(), policy, request);
     }
 
-    /** Writes, merges or prints {@code elements} as {@link #capture} does; merging leaves only the new ones in it. */
-    private static Result write(WebDriver driver, String pageName, Path file, List<ScannedElement> elements,
+    /**
+     * Writes, merges or prints {@code elements} as {@link #capture} does; merging leaves only the new ones in it.
+     * {@code driver} is null when the page isn't open any more: then there are no fingerprints and no row hint.
+     */
+    private static Result write(WebDriver driver, String url, String pageName, Path file, List<ScannedElement> elements,
                                 Map<String, String> frames, WritePolicy policy, ScanRequest request) throws IOException {
         boolean merging = policy.merge() && Files.exists(file) && !PageFiles.placeholder(file);
         elements = CommonElements.leaveOut(driver, file, elements);   // the menu and header are in common.yaml
         String yaml;
         String rowHint = null;
         if (merging) {
-            rowHint = RowEntries.hint(file.getFileName().toString(), RowEntries.find(driver,
+            rowHint = driver == null ? null : RowEntries.hint(file.getFileName().toString(), RowEntries.find(driver,
                     com.accelerator.model.PageFileReader.read("page", Files.readString(file), file.toString()), request));
             yaml = PageFiles.merge(file, elements, frames);
             if (yaml == null) {
                 return new Result(List.of(), true, policy.print(), 0, rowHint);
             }
         } else {
-            yaml = PageFiles.render(Urls.pattern(driver.getCurrentUrl()), driver.getCurrentUrl(), elements,
+            yaml = PageFiles.render(Urls.pattern(url), url, elements,
                     PageFiles.schemaReference(file.getParent()), frames);
         }
         if (policy.print()) {
@@ -75,7 +78,7 @@ final class Capture {
             return new Result(elements, merging, true, 0, rowHint);
         }
         PageFiles.write(file, yaml);
-        int saved = fingerprints(driver, ObjectRepository.fileName(pageName), elements);
+        int saved = driver == null ? 0 : fingerprints(driver, ObjectRepository.fileName(pageName), elements);
         return new Result(elements, merging, false, saved, rowHint);
     }
 
@@ -153,7 +156,7 @@ final class Capture {
         List<ScannedElement> fresh = new ArrayList<>(scanned);
         fresh.removeIf(already::containsKey);
         List<ScannedElement> written = fresh.isEmpty() ? List.of()
-                : write(driver, pageName, file, fresh, frames, policy.merging(true), base).elements();
+                : write(driver, driver.getCurrentUrl(), pageName, file, fresh, frames, policy.merging(true), base).elements();
 
         List<String> notes = new ArrayList<>();
         int added = 0;
@@ -190,6 +193,40 @@ final class Capture {
             }
         }
         return new PickOutcome(added, already.size(), notes);
+    }
+
+    /** What {@link #addFound} did: how many elements were added, how many the file had, and notes for the person. */
+    record Found(int added, int already, List<String> notes) {
+    }
+
+    /**
+     * Adds elements found earlier (the panel's list, see {@link PickPanel}) to the page file, as a pick does.
+     * {@code driver} is null when {@code url} isn't the page that is open: the elements get no fingerprints then.
+     */
+    static Found addFound(WebDriver driver, String url, String pageName, Path file, List<ScannedElement> elements,
+                          Map<String, String> frames, WritePolicy policy) throws IOException {
+        Map<String, String> inFile = new HashMap<>();
+        if (Files.exists(file) && !PageFiles.placeholder(file)) {
+            PageFiles.read(Files.readString(file, java.nio.charset.StandardCharsets.UTF_8)).elements()
+                    .forEach((name, locators) -> locators.forEach(l -> inFile.putIfAbsent(l.trim(), name)));
+        }
+        List<String> notes = new ArrayList<>();
+        List<ScannedElement> fresh = new ArrayList<>();
+        int already = 0;
+        for (ScannedElement e : elements) {
+            String there = inFile.get(e.locators.get(0).trim());
+            if (there == null) {
+                fresh.add(e);
+                continue;
+            }
+            already++;
+            if (!there.equals(e.name)) {
+                notes.add("'" + e.name + "' is in the file already, as '" + there + "'");
+            }
+        }
+        List<ScannedElement> written = fresh.isEmpty() ? List.of()
+                : write(driver, url, pageName, file, fresh, frames, policy.merging(true), null).elements();
+        return new Found(written.size(), already, notes);
     }
 
     /** Records the fingerprint of every element written, so tests can heal them later. Returns how many. */

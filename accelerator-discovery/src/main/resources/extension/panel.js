@@ -1,6 +1,7 @@
 // The side panel: puts the scripts in the page when asked to, keeps the list of elements for each page (in
 // the browser's storage, until it is deleted) and exports it. Page text is only ever shown as text.
 const $ = id => document.getElementById(id);
+const host = window.accHost;   // set when the panel is a window of `pick --panel` (panel-host.js): saves into the project
 let tabId = null;
 let page = null;       // the one shown: { url, name, elements, frames, at: when it was last saved }
 let front = null;      // the address of the page in the tab, when it can be read
@@ -481,6 +482,15 @@ function download(file, content, type) {
   say('Downloaded ' + file);
 }
 
+/** With `pick --panel`: adds these pages to the project's page files, and says what each file got. */
+async function saveToProject(pages) {
+  say('Saving…');
+  const done = await host.save(pages);
+  const n = done.reduce((sum, d) => sum + d.added, 0);
+  say(done.length === 1 ? done[0].file + ': ' + done[0].text : n + (n === 1 ? ' element' : ' elements') + ' added to ' + done.length + ' page files');
+  notes([...(done.length > 1 ? done.map(d => d.file + ': ' + d.text) : []), ...done.flatMap(d => d.notes)]);
+}
+
 /** Every kept page in one zip: pages/*.yaml and java/*.java. */
 async function downloadAll() {
   await readKept();
@@ -502,7 +512,8 @@ function pageCard(p) {
   name.className = 'name';
   top.append(name);
   if (isFront(p)) top.append(make('span', 'badge quiet', 'In the tab'));
-  top.append(button('save', 'Download the page file of ' + p.name, () => { const o = pageFile(p); download(o.file, o.text, 'text/plain'); }),
+  top.append(host ? button('save', 'Save to the project: ' + p.name, () => next(() => saveToProject([p])))
+    : button('save', 'Download the page file of ' + p.name, () => { const o = pageFile(p); download(o.file, o.text, 'text/plain'); }),
     button('remove', 'Delete ' + p.name, () => next(() => forget([p]))));
   const about = make('div', 'about');
   const weak = p.elements.filter(e => accStrength(e, 0) === 'weak').length;
@@ -578,10 +589,17 @@ $('page-name').addEventListener('change', () => { page.name = $('page-name').val
 ['list', 'yaml', 'java', 'pages'].forEach(v => $('as-' + v).addEventListener('click', () => { view = v; show(); }));
 $('copy').addEventListener('click', () => copyText(output().text, view === 'java' ? 'Java' : 'Page file'));
 $('download').addEventListener('click', () => {
+  if (host) { next(() => saveToProject([page])); return; }
   const o = output();
   download(o.file, o.text, 'text/plain');
 });
-$('download-all').addEventListener('click', () => next(downloadAll));
+$('download-all').addEventListener('click', () => next(host ? () => saveToProject(kept) : downloadAll));
+if (host) {
+  $('download').textContent = 'Save to project';
+  $('download-all').textContent = 'Save all to project';
+  $('download-all').title = 'Add the elements of every page to the page files of the project';
+  ['download', 'download-all'].forEach(id => $(id).classList.add('main'));
+}
 $('clear-all').addEventListener('click', () => next(() => forget(kept)));
 chrome.tabs.onActivated.addListener(() => next(look));
 chrome.tabs.onUpdated.addListener((id, change) => { if (id === tabId && change.status === 'complete') next(look); });

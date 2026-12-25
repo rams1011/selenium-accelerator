@@ -81,7 +81,7 @@ public final class ExtensionWriter {
     }
 
     /** page.js with the scanner, the frame and dialog scripts and pick mode put in. */
-    private static String pageScript() throws IOException {
+    static String pageScript() throws IOException {
         String page = resource("extension/page.js").replace("/*PICK*/", resource("generator/pick.js"));
         return Recorder.withScanHelpers(page)
                 .replace("/*SETTINGS*/", script(settings()))
@@ -91,7 +91,7 @@ public final class ExtensionWriter {
     }
 
     /** What the scripts need to know from the Java side. */
-    private static Map<String, Object> settings() throws IOException {
+    static Map<String, Object> settings() throws IOException {
         Options defaults = new Options();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("schemaVersion", PageModel.CURRENT_VERSION);
@@ -105,7 +105,7 @@ public final class ExtensionWriter {
     }
 
     /** JSON that is also a JavaScript value. */
-    private static String script(Map<String, Object> value) throws IOException {
+    static String script(Map<String, Object> value) throws IOException {
         return JSON.writeValueAsString(value);
     }
 
@@ -115,7 +115,7 @@ public final class ExtensionWriter {
         return m.find() ? m.group(1) : "0.0.1";
     }
 
-    private static String resource(String name) throws IOException {
+    static String resource(String name) throws IOException {
         try (InputStream in = ExtensionWriter.class.getClassLoader().getResourceAsStream(name)) {
             if (in == null) {
                 throw new IllegalStateException(name + " missing from the accelerator jar");

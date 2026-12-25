@@ -133,16 +133,17 @@
       const host = document.createElement('acc-picker');
       host.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;display:block;pointer-events:none;';   // the label covers nothing: clicks go to what is under it
       const root = host.attachShadow({ mode: 'closed' });
-      const style = document.createElement('style');
-      style.textContent = ':host{all:initial}.status{padding:4px 10px;border-radius:6px;background:#1f2328;color:#fff;'
-        + 'font:12px/1.4 system-ui,sans-serif}.status[hidden]{display:none}' + PICK_CSS;
+      const style = new CSSStyleSheet();   // not a <style>: a page's security policy can forbid those
+      style.replaceSync(':host{all:initial}.status{padding:4px 10px;border-radius:6px;background:#1f2328;color:#fff;'
+        + 'font:12px/1.4 system-ui,sans-serif}.status[hidden]{display:none}' + PICK_CSS);
+      root.adoptedStyleSheets = [style];
       const marks = document.createElement('div');
       marks.className = 'marks';
       marks.setAttribute('aria-hidden', 'true');
       const status = document.createElement('div');
       status.className = 'status';
       status.setAttribute('role', 'status');
-      root.append(style, marks, status);
+      root.append(marks, status);
       document.documentElement.appendChild(host);
       picker = pickMode({
         host, marks, helpers: S, hold: true,

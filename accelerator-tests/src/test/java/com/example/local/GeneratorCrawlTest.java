@@ -340,14 +340,15 @@ public class GeneratorCrawlTest {
         Path out = Files.createTempDirectory("watch-cli");
         Path reports = Files.createTempDirectory("watch-cli-reports");
         java.io.InputStream console = System.in;
-        long typedAt = System.currentTimeMillis() + 8_000;   // the person types q after a few seconds
+        Path page = out.resolve("app-home.yaml");
+        long atLatest = System.currentTimeMillis() + 90_000;   // the person types q once the page was written
         System.setIn(new java.io.InputStream() {
             private final byte[] q = "q\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
             private int next;
 
             @Override
             public int read() {
-                while (System.currentTimeMillis() < typedAt) {
+                while (!Files.exists(page) && System.currentTimeMillis() < atLatest) {
                     try {
                         Thread.sleep(100);
                     } catch (InterruptedException e) {
@@ -362,7 +363,7 @@ public class GeneratorCrawlTest {
             int exit = (int) invoke("--url", "/app/home", "--watch", "--out", out.toString(),
                     "-Dhealing.store.update=false", "-Dsummary.dir=" + reports);
             Assert.assertEquals(exit, 0);
-            Assert.assertTrue(Files.exists(out.resolve("app-home.yaml")), "the start page was written while watching");
+            Assert.assertTrue(Files.exists(page), "the start page was written while watching");
             Assert.assertTrue(Files.exists(reports.resolve("crawl-report.md")), "q writes the crawl report");
         } finally {
             System.setIn(console);

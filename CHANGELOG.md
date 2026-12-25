@@ -28,6 +28,9 @@ Each release lists what test projects must change under "Upgrade notes".
 - Cards and list items line up a control with no name even when one item wraps it in an extra `div` or `span`.
 
 ### Added
+- **`watch` and `pick` offer to move shared elements** to `common.yaml` when they end: they list them and ask first.
+- **`pick --panel`** (a trial): the browser extension's panel in a window beside the browser; **Save to project** adds
+  the picked elements to the page files.
 - **`generate-page pick [/page]`** opens the application and adds only the elements you pick; short for
   `watch --url / --no-auto-capture --watch-first-scan none`.
 - **Browser extension**: `generate-page extension [--out dir]` writes Pick and Capture as an extension for Chrome and

@@ -781,6 +781,7 @@ And I select "Pro" from "Plan dropdown"</code></pre>
     <li><b>Names:</b> the name most files use. A copy you renamed in one file stays there and is listed (<code>kept 'Main PIM' in ...: the same element as 'PIM link'</code>). Names <code>common.yaml</code> already has are not added again.</li>
     <li><b>Your code:</b> steps keep working. A page object call such as <code>employees.clickPimLink()</code>, or <code>"Employees &gt; PIM link"</code>, is listed with what to write instead (<code>common().clickPimLink()</code>, <code>"PIM link"</code>).</li>
     <li><b>Afterwards:</b> scans, crawls, watch and <code>diff</code> leave out what <code>common.yaml</code> has (<code>N element(s) are in common.yaml: left out</code>), so they don't come back; <code>generator.common.skip=false</code> keeps them. A crawl that wrote 3 or more files says when they share elements.</li>
+    <li><b>When <code>watch</code> or <code>pick</code> ends:</b> if it wrote page files and most of them share elements, it lists those and asks <code>Move these 12 to common.yaml and remove them from 6 page file(s)? [y/N]</code>. Only <code>y</code> moves them. Without a console to answer in (a pipeline, some IDE run windows) it prints the command instead.</li>
   </ul>
   <p>Or scan the navigation into <code>common.yaml</code> yourself, and the pages without it:</p>
 <pre><code>.\generate-page.ps1 --url / --name Common --scope "aside" --include links,buttons

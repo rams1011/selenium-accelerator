@@ -107,7 +107,8 @@ final class CommonElements {
             System.out.printf("Nothing to compare: %d page file(s) in %s, at least %d are needed%n", plan.files(), dir, AT_LEAST);
             return 0;
         }
-        report(plan);
+        reportMoves(plan);
+        reportLeft(plan);
         int removed = plan.moves().stream().mapToInt(m -> m.removed().size()).sum();
         int added = (int) plan.moves().stream().filter(m -> !m.known()).count();
         if (removed == 0) {
@@ -115,20 +116,78 @@ final class CommonElements {
             return 0;
         }
         callers(plan, TidyRows.sources(Path.of("src", "test"))).forEach(c -> System.out.println("  " + c));
-        Set<String> touched = plan.moves().stream().flatMap(m -> m.removed().stream()).map(Copy::stem)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
         if (!dry) {
             write(dir, plan);
         }
+        Set<String> touched = touched(plan);
         System.out.printf("%n%d entr%s %s from %d page file(s), %d added to %s%s%n", removed, removed == 1 ? "y" : "ies",
                 dry ? "would be removed" : "removed", touched.size(), added, FILE, dry ? " (--dry-run: nothing written)" : "");
         if (!dry) {
-            System.out.println("If you use page objects, run codegen again: the pages lose these methods and CommonPage gets them.");
+            System.out.println(CODEGEN);
         }
         return 0;
     }
 
-    private static void report(Plan plan) {
+    private static final String CODEGEN =
+            "If you use page objects, run codegen again: the pages lose these methods and CommonPage gets them.";
+
+    private static Set<String> touched(Plan plan) {
+        return plan.moves().stream().flatMap(m -> m.removed().stream()).map(Copy::stem)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
+     * At the end of --watch and pick: when page files written since {@code since} (milliseconds) leave the folder with
+     * elements most pages share, shows them and moves them if the person says yes. Returns true when they were moved.
+     */
+    static boolean offer(Path dir, long since, ConsoleInput console) {
+        try {
+            if (!writtenSince(dir, since)) {
+                return false;   // nothing new: the same question as last time
+            }
+            Plan plan = find(dir, null);
+            int removed = plan.moves().stream().mapToInt(m -> m.removed().size()).sum();
+            if (plan.files() < AT_LEAST || removed == 0) {
+                return false;
+            }
+            System.out.println();
+            if (!console.interactive()) {
+                System.out.printf("%d element(s) are shared by most of the %d page files: run generate-page common --dry-run"
+                        + " to see them, and without --dry-run to move them to %s%n", plan.moves().size(), plan.files(), FILE);
+                return false;
+            }
+            reportMoves(plan);
+            callers(plan, TidyRows.sources(Path.of("src", "test"))).forEach(c -> System.out.println("  " + c));
+            if (!console.yes(String.format("Move %s to %s and remove %s from %d page file(s)?",
+                    plan.moves().size() == 1 ? "it" : "these " + plan.moves().size(), FILE,
+                    plan.moves().size() == 1 ? "it" : "them", touched(plan).size()))) {
+                System.out.println("Nothing moved. Later: generate-page common");
+                return false;
+            }
+            write(dir, plan);
+            System.out.println("Moved. " + CODEGEN);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            System.out.println("Shared elements not moved: " + e.getMessage());
+            return false;
+        }
+    }
+
+    private static boolean writtenSince(Path dir, long since) throws IOException {
+        if (!Files.isDirectory(dir)) {
+            return false;
+        }
+        try (Stream<Path> files = Files.list(dir)) {
+            for (Path f : files.filter(x -> x.toString().endsWith(".yaml")).toList()) {
+                if (Files.getLastModifiedTime(f).toMillis() >= since) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void reportMoves(Plan plan) {
         List<Move> fresh = plan.moves().stream().filter(m -> !m.known()).toList();
         List<Move> known = plan.moves().stream().filter(Move::known).toList();
         int width = plan.moves().stream().mapToInt(m -> m.name().length()).max().orElse(10) + 3;
@@ -140,6 +199,10 @@ final class CommonElements {
             System.out.printf("already in %s, removed from the pages:%n", FILE);
             known.forEach(m -> System.out.println(line(m, width)));
         }
+    }
+
+    private static void reportLeft(Plan plan) {
+        int width = plan.moves().stream().mapToInt(m -> m.name().length()).max().orElse(10) + 3;
         if (!plan.left().isEmpty()) {
             System.out.println("left in the pages:");
             plan.left().forEach(l -> System.out.printf("  %-" + width + "s %s: on %d of %d files, %s%n",
