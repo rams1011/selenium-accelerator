@@ -28,7 +28,7 @@ final class Options {
     String watchFirstScan = "all";
     /** --pick [address]: a --watch that adds only what you pick. */
     boolean pick;
-    /** --panel: with --pick, the list of elements is in a window beside the browser (see {@link PickPanel}). */
+    /** --panel: with --pick, the list of elements is in a panel at the side of the browser's window (see {@link PickPanel}). */
     boolean panel;
     /** --no-frames: leave the content of iframes out of the scan. */
     boolean noFrames;

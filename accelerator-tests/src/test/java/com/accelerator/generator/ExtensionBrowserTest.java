@@ -54,7 +54,8 @@ public class ExtensionBrowserTest {
     public Object[][] pages() {
         return new Object[][]{{"/home.html"}, {"/forms.html"}, {"/pick.html"}, {"/widgets.html"}, {"/shadow.html"}, {"/signin.html"},
                 {"/rows/employees.html"}, {"/rows/list.html"}, {"/rows/table.html"}, {"/rows/wrapped-cards.html"},
-                {"/rows/unaligned.html"}, {"/rows/requests.html"}, {"/rows/approvals.html"}, {"/jsp/login.html"}, {"/jsp/claim.html"}};
+                {"/rows/unaligned.html"}, {"/rows/requests.html"}, {"/rows/approvals.html"}, {"/rows/clickable-cards.html"},
+                {"/jsp/login.html"}, {"/jsp/claim.html"}};
     }
 
     @Test(dataProvider = "pages")
@@ -146,6 +147,23 @@ public class ExtensionBrowserTest {
         Assert.assertEquals(js("__accPage.test('input'); const n = document.querySelectorAll('input:not([type=hidden])').length;"
                 + " return document.querySelectorAll('acc-pointer').length === n && n > 1"), true, "every match is outlined");
         Assert.assertEquals(js("return __accPage.count(['name=password', 'css=#none'], {})"), List.of(1L, 0L));
+    }
+
+    @Test
+    public void aCardOfABoardIsPickedByItsWholeTitle() throws Exception {
+        open("/rows/clickable-cards.html");
+        js("window.chrome = window.chrome || {}; window.sent = []; window.chrome.runtime = { sendMessage: async m => { sent.push(m);"
+                + " return m.type === 'acc-picked' ? { name: 'Ticket button' } : undefined; } };"
+                + script("resolve.js", "page.js") + "__accPage.pick(true);");
+        List<WebElement> cards = d.findElements(By.cssSelector(".ticket b"));
+        for (int i : new int[]{0, 1, 4, 6, 8}) {   // two of one order, one in each other column, one of them alone there
+            cards.get(i).click();
+        }
+        Assert.assertEquals(js("return sent.filter(m => m.type === 'acc-picked').map(m => m.result.elements.map(e =>"
+                        + " e.name + ' ' + e.params.ticket + ' ' + __accPage.count(e.locators, e.params)).join() || m.result.notes.join())"),
+                List.of("Ticket button OR-1071 · Hotel 1", "Ticket button OR-1071 · Travel advance 1", "Ticket button OR-1071 · Flight 1",
+                        "Ticket button OR-1062 · Hotel 1", "Ticket button OR-1053 · Hotel 1"));
+        Assert.assertEquals(js("return new Set(sent.filter(m => m.type === 'acc-picked').map(m => m.result.elements[0].locators[0])).size"), 1L);
     }
 
     @Test

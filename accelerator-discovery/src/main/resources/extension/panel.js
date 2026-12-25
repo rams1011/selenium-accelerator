@@ -1,7 +1,7 @@
 // The side panel: puts the scripts in the page when asked to, keeps the list of elements for each page (in
 // the browser's storage, until it is deleted) and exports it. Page text is only ever shown as text.
 const $ = id => document.getElementById(id);
-const host = window.accHost;   // set when the panel is a window of `pick --panel` (panel-host.js): saves into the project
+const host = window.accHost;   // set in `pick --panel` (panel-host.js): saves into the project
 let tabId = null;
 let page = null;       // the one shown: { url, name, elements, frames, at: when it was last saved }
 let front = null;      // the address of the page in the tab, when it can be read

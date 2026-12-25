@@ -7,6 +7,10 @@ Each release lists what test projects must change under "Upgrade notes".
 ## [Unreleased]
 
 ### Fixed
+- **Cards that are one button or link** (a board's tickets, product tiles, search results) couldn't be picked when the
+  same record number is on several of them, and scans left them out or found only some. They are now one element, named
+  after the card's class and found by its title (`Ticket button`, `${ticket}`: `OR-1071 · Hotel`), for all columns of a
+  board. A text that a page builds from several pieces, as React does, is read as a whole.
 - **Picking a control of a row** (`--watch` and the extension) wrote an entry per row (`View Request link 2`, `link 3` ...).
   It is now one element for every row, as in a scan, and picking it in another row finds the entry that is there.
 - Tables whose rows have no text of their own were left out when a detail row follows each row. The record number in the
@@ -29,8 +33,9 @@ Each release lists what test projects must change under "Upgrade notes".
 
 ### Added
 - **`watch` and `pick` offer to move shared elements** to `common.yaml` when they end: they list them and ask first.
-- **`pick --panel`** (a trial): the browser extension's panel in a window beside the browser; **Save to project** adds
-  the picked elements to the page files.
+- **`pick --panel`** (a trial): the browser extension's panel at the side of the browser's window; **Save to project** adds
+  the picked elements to the page files. Closing the panel keeps the list and shows an **Open panel** button on the page.
+  Where the browser takes no extension, or with `generator.panel=window`, the panel gets a window of its own.
 - **`generate-page pick [/page]`** opens the application and adds only the elements you pick; short for
   `watch --url / --no-auto-capture --watch-first-scan none`.
 - **Browser extension**: `generate-page extension [--out dir]` writes Pick and Capture as an extension for Chrome and

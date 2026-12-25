@@ -103,6 +103,25 @@ public final class Bidi {
         }
     }
 
+    /**
+     * Adds an unpacked extension to a local Chrome or Edge, for this session only.
+     *
+     * @throws IllegalStateException when the browser has no BiDi connection or refuses the extension
+     */
+    public static void installExtension(WebDriver driver, java.nio.file.Path folder) {
+        Session s = SESSIONS.get(driver);
+        if (s == null) {
+            throw new IllegalStateException("no WebDriver BiDi connection");
+        }
+        try {
+            ((HasBiDi) s.bidi).maybeGetBiDi().orElseThrow().send(new org.openqa.selenium.bidi.Command<>("webExtension.install",
+                    Map.of("extensionData", Map.of("type", "path", "path", folder.toAbsolutePath().toString())), Map.class));
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("the browser refused the extension: "
+                    + String.valueOf(e.getMessage()).lines().findFirst().orElse(""), e);
+        }
+    }
+
     /** Called by DriverFactory: listens to the browser's log and network events when BiDi is there. */
     static void start(WebDriver driver) {
         if (!wanted()) {

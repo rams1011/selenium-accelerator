@@ -1,6 +1,7 @@
-// Lets the browser extension's panel (extension/panel.js) run as a window of `pick --panel`: stands in for the
-// extension functions it uses, by asking the running command (PickPanel), which works in the application's page.
+// Lets the browser extension's panel (extension/panel.js) run in `pick --panel`: stands in for the extension
+// functions it uses, by asking the running command (PickPanel), which works in the application's page.
 (() => {
+  const BASE = window.accBase || '';   // where the command listens (connect.js), when it didn't serve this page itself
   const listeners = { message: [], updated: [] };
   const none = { addListener() {} };
   const GONE = 'The command has ended. Start it again to go on.';
@@ -8,7 +9,7 @@
   async function call(op, more) {
     let answer;
     try {
-      const r = await fetch('call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ op }, more)) });
+      const r = await fetch(BASE + 'call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ op }, more)) });
       answer = await r.json();
     } catch (e) {
       throw new Error(GONE);
@@ -37,7 +38,7 @@
   (async () => {
     for (;;) {
       let events;
-      try { events = await (await fetch('events')).json(); } catch (e) { document.getElementById('status').textContent = GONE; return; }
+      try { events = await (await fetch(BASE + 'events')).json(); } catch (e) { document.getElementById('status').textContent = GONE; return; }
       for (const e of events) {
         if (e.type === 'page') listeners.updated.forEach(f => f(1, { status: 'complete' }));
         else listeners.message.forEach(f => f(e.message, { tab: { id: 1 } }, value => { call('answer', { id: e.id, value }).catch(() => {}); }));

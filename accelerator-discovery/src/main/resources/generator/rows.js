@@ -180,7 +180,8 @@ function rowTexts(item, cells) {
     if (!node || isIcon(el)) continue;
     const box = el.closest(skip);
     if (box && box !== item && item.contains(box)) continue;
-    const value = node.textContent.replace(/\s+/g, ' ').trim();
+    // React writes "{number} · {type}" as several text nodes: together they are the text
+    const value = (el.children.length ? node : el).textContent.replace(/\s+/g, ' ').trim();
     if (value.length > 100 || !isVisible(el)) continue;
     out.push({
       el, place: placeIn(item, el), value, own: normText(el) !== value,
@@ -227,8 +228,8 @@ function placeholderOf(header) {
   return /^[a-z]\w{0,29}$/.test(id) && !['value', 'option', 'ticked', 'today'].includes(id) ? id : '';
 }
 
-/** The texts at the same place in every item, the best key first. */
-function keyColumns(texts, headers, cellLists) {
+/** The texts at the same place in every item, the best key first; {@code cards}: the items are controls themselves. */
+function keyColumns(texts, headers, cellLists, cards) {
   const out = [];
   texts[0].forEach((first, order) => {
     const same = texts.map(list => list.find(t => t.place === first.place));
@@ -242,7 +243,9 @@ function keyColumns(texts, headers, cellLists) {
     const word = KEY_HEADERS.findIndex(k => h.split(/\W+/).includes(k));
     const heading = /^(H[1-6]|A|STRONG|B)$/.test(first.el.tagName) || !!first.el.closest('h1, h2, h3, h4, h5, h6');
     // a record number says which row best, then the column's header; dates, amounts and counts only when nothing else does
-    const score = all('record') ? 0 : exact >= 0 ? 10 + exact : word >= 0 ? 20 + word : all('email') ? 30
+    // on a card a title with the record number in it ("TR-12 · Hotel") is better than a person's name
+    const titled = cards && values.every(v => (paramIn(v) || {}).param === 'record');
+    const score = all('record') ? 0 : titled ? 5 : exact >= 0 ? 10 + exact : word >= 0 ? 20 + word : all('email') ? 30
       : all('name') ? 31 : values.some(v => dataAt(v) >= 0 || /^[^\p{L}]*$/u.test(v)) ? 60 : heading ? 35 : 40;
     out.push({
       texts: same, values, header, score: score + order / 1000,
@@ -377,6 +380,61 @@ function looksLikeHeader(items) {
     && !/\d/.test(items[0].innerText || '') && rowTexts(items[0], []).length > 1;
 }
 
+// ---------------------------------------------------------------- cards that are one button or link
+
+const CARD_NOISE = new RegExp('^(a|btn|button|link|item|items|list|group|root|base|wrapper|wrap|container|inner|outer|box|block|'
+  + 'content|clickable|action|actions|mui|ant|chakra|mantine|js|ui|el|component|element|nav|row|col|column)$');
+const CSS_UTILITY = new RegExp('^(flex|grid|inline|relative|absolute|fixed|sticky|static|border|rounded|shadow|text|font|bg|'
+  + 'items|justify|gap|space|hover|transition|cursor|overflow|group|peer|min|max|full|left|right|top|bottom|center|start|end|'
+  + 'mt|mb|ml|mr|mx|my|pt|pb|pl|pr|px|py|small|large|muted|primary|secondary|default|light|dark|truncate|leading|tracking|'
+  + 'ring|outline|opacity|duration|ease|divide|select|pointer|align|self|order|between|stretch|animate)$');
+
+/** What a clickable card is, from the class every one has: ticket -> "ticket", product-card__link -> "product card"; or "card". */
+function cardNoun(items) {
+  for (const c of rowClasses(items[0]).filter(k => items.every(x => x.classList.contains(k)))) {
+    const words = wordsOf(c);
+    if (/\d/.test(c) || words.some(w => CSS_UTILITY.test(w))) continue;
+    const kept = words.filter(w => !CARD_NOISE.test(w));
+    if (kept.length && kept.length <= 3 && kept.join('').length > 2) return kept.join(' ');
+  }
+  return 'card';
+}
+
+const isAct = el => el.matches(ROW_CONTROLS) && ['button', 'link'].includes(kindOf(el));
+
+/** Links to records of one kind (/products/11, /docs?id=7), not to the pages of a menu. */
+function recordLinks(links) {
+  if (links.some(a => !a.pathname || a.origin !== location.origin)) return false;
+  const dir = a => a.pathname.replace(/[^/]*\/?$/, '');
+  const sameDir = new Set(links.map(dir)).size === 1;
+  const samePath = new Set(links.map(a => a.pathname)).size === 1 && links.every(a => a.search);
+  const numbers = links.filter(a => /\d/.test(a.pathname.slice(dir(a).length) + a.search)).length >= links.length / 2;
+  return samePath || sameDir && (dir(links[0]) !== '/' || numbers);
+}
+
+/**
+ * Each item is one button or link with several texts, and they are data: a number, amount or date in every one, or a
+ * text that some share (the person a ticket is for). The tiles of a settings page and tabs with a count are neither.
+ */
+function areCards(items, texts, columns) {
+  if (!items.every(isAct) || !texts.every(l => l.filter(t => /\p{L}{2}/u.test(t.value) || dataAt(t.value) >= 0).length > 1)) return false;
+  if (items.every(x => x.tagName === 'A')) return recordLinks(items);
+  return columns.some(c => c.values.every(v => /\d/.test(v)) || !c.unique && new Set(c.values).size > 1);
+}
+
+/**
+ * The cards of a whole board, when this card is in one of several alike columns: one element finds a card in any of
+ * them, also in a column that holds a single card, and after it moved to another. Null when it isn't on a board.
+ */
+function boardOf(card) {
+  const lane = card.parentElement;
+  const board = lane.parentElement;
+  if (!board || !isAct(card)) return null;
+  const lanes = [...board.children].filter(x => rowSig(x) === rowSig(lane) && isVisible(x));
+  const cards = lanes.map(l => [...l.children].filter(x => rowSig(x) === rowSig(card) && isVisible(x)));
+  return cards.filter(l => l.length).length > 1 ? { board, cards: cards.flat() } : null;
+}
+
 /**
  * Reads items as rows: their key, and the controls that line up. Null when they aren't data: nothing tells them
  * apart, or they are parts of a form or a menu.
@@ -397,7 +455,7 @@ function readRows(container, found, table) {
       items = items.slice(1);
     }
     if (items.length < ROWS.min || items.some(x => x.querySelector(ROW_TABLES + ', h1') || x.matches('main, form'))) return null;
-    header = header || looseHeader(container, items);
+    header = header || (items.every(isAct) ? null : looseHeader(container, items));
   }
   if (items.length < ROWS.min) return null;
   // every row is lined up; checking a key's locator costs a search per row, so only the first rows.max are checked
@@ -408,6 +466,12 @@ function readRows(container, found, table) {
   const headers = table ? headerTexts(header) : header ? headerTexts(header) : {};
   const texts = items.map((x, i) => rowTexts(x, cellLists[i]));
   const c = { container, table, items, header, headers, cellLists, controls, columns: keyColumns(texts, headers, cellLists) };
+  c.cards = !table && areCards(items, texts, c.columns);
+  if (c.cards) {
+    c.noun = cardNoun(items);
+    c.columns = keyColumns(texts, headers, cellLists, true);
+    c.columns.filter(x => x.name === 'row').forEach(x => { x.name = placeholderOf(c.noun) || 'card'; });
+  }
   if (!chooseKey(c)) return null;
   lineUp(c);
   return isFormOrMenu(c, texts) ? null : c;
@@ -445,6 +509,7 @@ function linkKey(items) {
 function chooseKey(c) {
   const anchors = containerXpaths(c.container, c.items);
   const steps = itemSteps(c.items, c.table);
+  if (c.items[0].parentElement !== c.container && !c.table) steps.push('//' + c.items[0].tagName.toLowerCase());   // a board's cards
   const finds = (rowX, key) => c.items.slice(0, ROWS.max).every((x, i) => {
     const r = xAll(fillRow(rowX, key, i));
     return r.length === 1 && r[0] === x;
@@ -533,7 +598,7 @@ function lineUp(c) {
   for (const m of all) {
     // a control with no name: by its column in a table, else by its place without plain wrappers, as one row may
     // wrap it differently (a box the user can't tick, a tooltip around a disabled button)
-    const what = values.has(m) ? 'at ' + m.place : m.same ? 'is ' + m.same
+    const what = c.cards && m.el === m.item ? 'card' : values.has(m) ? 'at ' + m.place : m.same ? 'is ' + m.same
       : m.icon ? 'icon ' + (m.icon.name || m.icon.token)
       : c.table && m.cell >= 0 ? 'column ' + colOf(c.cellLists[m.row], m.cell) + ' ' + m.el.tagName
       : 'within ' + loosePlaceIn(m.item, m.el);
@@ -578,13 +643,7 @@ function isFormOrMenu(c, texts) {
   // only a link in the item, with one text: a menu, unless the addresses are records of one kind
   c.bare = c.items.every((x, i) => c.controls[i].length === 1 && normText(x) === normText(c.controls[i][0].el) && texts[i].length < 2);
   if (!c.bare || c.container.matches('[role=listbox], [role=feed]')) return false;
-  const links = c.controls.map(l => l[0].el);
-  if (links.some(a => !a.pathname || a.origin !== location.origin)) return true;
-  const dir = a => a.pathname.replace(/[^/]*\/?$/, '');
-  const sameDir = new Set(links.map(dir)).size === 1;
-  const samePath = new Set(links.map(a => a.pathname)).size === 1 && links.every(a => a.search);
-  const numbers = links.filter(a => /\d/.test(a.pathname.slice(dir(a).length) + a.search)).length >= links.length / 2;
-  return !(samePath || sameDir && (dir(links[0]) !== '/' || numbers));
+  return !recordLinks(c.controls.map(l => l[0].el));
 }
 
 // ---------------------------------------------------------------- names and locators of a slot
@@ -598,13 +657,14 @@ function bareLabel(same) {
 }
 
 /** Nothing on the page says what it does: no text, no icon the dictionary knows. */
-const namelessSlot = s => !FIELD_KINDS.includes(s.kind) && (s.value || !bareLabel(s.members[0].same)
+const namelessSlot = s => s.members[0].el !== s.members[0].item && !FIELD_KINDS.includes(s.kind) && (s.value || !bareLabel(s.members[0].same)
   && !s.members[0].same.includes('§') && !(s.members[0].icon && s.members[0].icon.name));
 
 /** What a slot is called: { name, review }. {@code title}: the list's own, when the page has several alike. */
 function slotName(c, s, title) {
   const first = s.members[0];
   const suffix = s.kind === 'field' ? '' : ' ' + s.kind;
+  if (c.cards && first.el === first.item) return { name: cap((title ? title + ' ' : '') + c.noun) + suffix };
   const header = first.cell >= 0 ? c.headers[colOf(c.cellLists[first.row], first.cell)] || '' : '';
   const full = label => {
     let l = label;
@@ -738,6 +798,19 @@ function findRows(within) {
     }
     return known.get(sig);
   };
+  const boards = new Map();   // a board -> its cards, by what they look like
+  const boardAround = card => {
+    const board = card.parentElement.parentElement;
+    if (!boards.has(board)) boards.set(board, new Map());
+    const known = boards.get(board);
+    const sig = rowSig(card.parentElement) + ' > ' + rowSig(card);
+    if (!known.has(sig)) {
+      const b = boardOf(card);
+      const c = b && readRows(b.board, b.cards, false);
+      known.set(sig, c && c.cards ? c : null);
+    }
+    return known.get(sig);
+  };
   const loose = new Set();
   for (const el of within.querySelectorAll(ROW_CONTROLS)) {
     if (belongs.has(el) || inDataTable(el)) continue;
@@ -746,7 +819,7 @@ function findRows(within) {
     const around = [];
     for (let n = el, i = 0; n !== within && n.parentElement && i < 14; n = n.parentElement, i++) {
       if (n.matches('td, th, [role=cell], [role=gridcell], [role=row], option, body, label')) continue;
-      const c = rowsAround(n);
+      const c = n === el && boardAround(n) || rowsAround(n);
       if (c && c.controls.some(l => l.some(m => m.el === el))) around.push(c);
     }
     // the innermost rows, but not a bare list of links inside a card, nor the small lists of many cards
@@ -819,12 +892,24 @@ function slotElement(at, row) {
 }
 
 /**
+ * Outside tables a control with a record number, e-mail or known name in its text is found by that alone; not a card
+ * whose title says more ("TR-12 · Hotel"), or whose number other cards have too.
+ */
+function foundByParam(at, el, kind) {
+  const { c } = at;
+  const param = !c.table && paramOf(el, kind);
+  if (!param || !c.cards || !c.items.includes(el)) return !!param;
+  const own = c.items.map(x => (paramIn(normText(x)) || {}).value);
+  return new Set(own).size === own.length && !c.key.parts[0].values.some((v, i) => v !== own[i] && v.includes(own[i]));
+}
+
+/**
  * A picked control that every row has, as the one element for all of them, with the values of its own row; null when
  * it isn't one. {@code lines}: findRows of the page.
  */
 function pickedRow(el, kind, lines) {
   const at = lines.at(el);
-  if (!at || at.slot.members.length < 2 || !at.c.table && paramOf(el, kind)) return null;
+  if (!at || at.slot.members.length < 2 || foundByParam(at, el, kind)) return null;
   const mine = at.slot.members.find(m => m.el === el);
   const quoted = at.c.key.parts.some(p => /['"]/.test(p.values[mine.row]));
   return slotElement(at, quoted ? undefined : mine.row);

@@ -16,7 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Supplier;
 
-/** pick --panel: the extension's panel in a window of its own, working in the application's window. */
+/** pick --panel with the panel in a window of its own (generator.panel=window), working in the application's window. */
 @Test(singleThreaded = true)
 public class PickPanelTest {
 
@@ -32,11 +32,13 @@ public class PickPanelTest {
         d = DriverManager.getDriver();
         d.get(ConfigManager.baseUrl() + "/rows/employees.html");
         app = d.getWindowHandle();
+        System.setProperty("generator.panel", "window");
         panel = PickPanel.open(d, Options.parse(new String[]{"--pick", "--panel", "--out", pages.toString()}));
     }
 
     @AfterClass(alwaysRun = true)
     public void stop() {
+        System.clearProperty("generator.panel");
         if (panel != null) {
             panel.close();
         }
