@@ -35,7 +35,7 @@ final class WatchPage {
 
     WatchPage(WebDriver driver) throws IOException {
         this.driver = driver;
-        this.script = Recorder.withScanHelpers(resource("generator/watch.js"));
+        this.script = Recorder.withScanHelpers(resource("generator/watch.js").replace("/*PICK*/", resource("generator/pick.js")));
         windows.addAll(driver.getWindowHandles());
         // with BiDi the Capture button is in every page before it shows, and a click reaches the generator at once
         com.accelerator.driver.Bidi.preload(driver, script, m -> {

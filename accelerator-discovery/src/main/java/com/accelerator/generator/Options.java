@@ -26,6 +26,8 @@ final class Options {
     boolean noAutoCapture;
     /** --watch-first-scan all|none: with --watch, scan a page the first time it opens (all), or wait for Pick/Capture. */
     String watchFirstScan = "all";
+    /** --pick [address]: a --watch that adds only what you pick. */
+    boolean pick;
     /** --no-frames: leave the content of iframes out of the scan. */
     boolean noFrames;
     /** --no-shadow: leave the content of shadow roots (web components) out of the scan. */
@@ -100,6 +102,12 @@ final class Options {
                 case "--print" -> o.print = true;
                 case "--crawl" -> o.crawl = true;
                 case "--watch" -> o.watch = true;
+                case "--pick" -> {
+                    o.pick = true;
+                    o.watch = true;
+                    o.noAutoCapture = true;
+                    o.watchFirstScan = "none";
+                }
                 case "--no-auto-capture" -> o.noAutoCapture = true;
                 case "--watch-first-scan" -> {
                     o.watchFirstScan = value(args, ++i, a).toLowerCase(java.util.Locale.ROOT);
@@ -143,7 +151,12 @@ final class Options {
                 case "--max" -> o.max = Integer.parseInt(value(args, ++i, a));
                 case "--include" -> o.include = Arrays.stream(value(args, ++i, a).split(","))
                         .map(String::trim).filter(s -> !s.isEmpty()).toList();
-                default -> throw new IllegalArgumentException("Unknown option: " + a);
+                default -> {
+                    if (!o.pick || o.url != null || a.startsWith("-")) {
+                        throw new IllegalArgumentException("Unknown option: " + a);
+                    }
+                    o.url = a.startsWith("/") || a.contains("://") ? a : "/" + a;   // pick /employees
+                }
             }
         }
         if (!o.help) {
@@ -181,6 +194,9 @@ final class Options {
             if (o.dryRun) {
                 throw new IllegalArgumentException("--dry-run is for --tidy-rows");
             }
+            if (o.pick && o.url == null) {
+                o.url = "/";
+            }
             if (o.url == null && !list) {
                 throw new IllegalArgumentException("--url is required (or --urls <file> / --sitemap)");
             }
@@ -188,7 +204,7 @@ final class Options {
                 throw new IllegalArgumentException("--urls: no file " + o.urlsFile.toAbsolutePath());
             }
             if (o.watch && (o.crawl || o.explore || list || o.interactive)) {
-                throw new IllegalArgumentException("--watch is used on its own: you do the navigating"
+                throw new IllegalArgumentException((o.pick ? "pick" : "--watch") + " is used on its own: you do the navigating"
                         + " (not with --crawl, --explore, --urls, --sitemap or --interactive)");
             }
             if (o.name == null && !o.crawl && !o.explore && !o.watch && !list) {
@@ -206,6 +222,16 @@ final class Options {
             }
         }
         return o;
+    }
+
+    /** What a watch says of a page it leaves to the person: --watch-first-scan none, or pick. */
+    String notScanned() {
+        return pick ? "ready to pick" : "not scanned (--watch-first-scan=none)";
+    }
+
+    /** What the page's own message says to do there. */
+    String howToAdd() {
+        return "Page generator: " + (pick ? "click Pick" : "Pick (Alt+Shift+P) or Capture") + " to add elements of this ";
     }
 
     /**

@@ -160,6 +160,61 @@ function labelText(el) {
   return '';
 }
 
+// ------------------------------------------------------------------ tables used for layout
+// JSP, servlet and other older pages place forms and whole pages with <table>. Their fields are the page's own
+// elements, not a data table's rows: they are scanned like any others, and the table itself is no element.
+const TEXT_FIELDS = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button])'
+  + ':not([type=reset]):not([type=image]), select, textarea';
+const layoutTables = new Map();
+
+function isLayoutTable(t) {
+  if (!layoutTables.has(t)) layoutTables.set(t, looksLikeLayout(t));
+  return layoutTables.get(t);
+}
+
+function looksLikeLayout(t) {
+  if (t.tagName !== 'TABLE') return false;
+  const role = (t.getAttribute('role') || '').toLowerCase();
+  if (role) return role === 'presentation' || role === 'none';
+  const rows = [...t.rows];
+  // a header row: column names, so data (a form's <th>Name</th><td>..</td> has a td beside it)
+  if (t.tHead && t.tHead.querySelector('th')) return false;
+  if (rows.some(r => r.cells.length > 1 && [...r.cells].every(c => c.tagName === 'TH'))) return false;
+  const own = css => [...t.querySelectorAll(css)].filter(e => e.closest('table') === t);
+  if (own('input[type=password]').length === 1) return true;
+  if (t.querySelector('table')) return true;
+  // a form: every field is another one; the rows of a data table repeat theirs (qty, qty or amount1, amount2)
+  const fields = own(TEXT_FIELDS);
+  if (fields.length) {
+    const keys = fields.map(f => (f.name || f.id || cellText(f)).replace(/\d+/g, '#').toLowerCase());
+    return keys.every(Boolean) && new Set(keys).size === keys.length;
+  }
+  // one row with nothing but links or buttons: a menu or toolbar
+  return rows.length === 1 && own('a[href], button, input').length > 0
+    && [...rows[0].cells].every(c => !clean(c.textContent) || c.querySelector('a[href], button'));
+}
+
+/** The cell before the one a field is in, when it holds only text: <td>User name:</td><td><input></td>. */
+function cellBefore(el) {
+  const cell = el.closest('td, th');
+  const before = cell && cell.previousElementSibling;
+  if (!before || before.querySelector('input:not([type=hidden]), select, textarea, button, a[href], table')) return null;
+  // the first field of its cell: a second one isn't what the text names
+  return cell.querySelector(TEXT_FIELDS) === el && clean(before.textContent) ? before : null;
+}
+
+function cellText(el) {
+  const before = cellBefore(el);
+  const t = before ? clean(before.textContent).replace(/[\s:*]+$/, '').replace(/^[\s*]+/, '') : '';
+  return t.length <= 40 ? t : '';
+}
+
+/** As cellText, but only in a layout table: in a data table the cell before is the row's data. */
+function cellLabel(el) {
+  const t = el.closest('table');
+  return t && isLayoutTable(t) ? cellText(el) : '';
+}
+
 // Text that repeats what a form field holds (the person's name as the heading of their profile) is data: it changes
 // with the record, so it is used neither for the element's name nor for its locator.
 let dataFields = null;
@@ -300,7 +355,7 @@ function baseName(el, kind) {
       break;
     }
     default:
-      name = labelText(el) || attr('placeholder') || attr('title') || adjacentText(el) || fromIdOrName();
+      name = labelText(el) || attr('placeholder') || attr('title') || adjacentText(el) || cellLabel(el) || fromIdOrName();
   }
   if (!name) name = kind === 'field' ? (el.getAttribute('type') || el.tagName.toLowerCase()) : '';
   name = cap(shorten(name, 40));
@@ -439,6 +494,11 @@ function candidates(el, kind) {
     const t = normText(el.labels[0]);
     const xp = '//*[@id=//label[normalize-space()=' + xlit(t) + ']/@for]';
     if (t && uniqueXpath(xp, el)) add('label', 'xpath=' + xp, 'good');
+  }
+  if (cellLabel(el)) {
+    const before = cellBefore(el);
+    const xp = '//' + before.tagName.toLowerCase() + '[normalize-space()=' + xlit(normText(before)) + ']/following-sibling::*[1]//' + tag;
+    if (uniqueXpath(xp, el)) add('cell-label', 'xpath=' + xp, 'good');
   }
   const aria = el.getAttribute('aria-label');
   if (aria && uniqueCss(attrCss(tag, 'aria-label', aria), el)) add('aria', 'css=' + attrCss(tag, 'aria-label', aria), 'good');
@@ -597,7 +657,18 @@ function kindOfPicked(el) {
   const role = (el.getAttribute('role') || '').toLowerCase();
   if (['input', 'select', 'textarea'].includes(tag) || el.isContentEditable
     || ['textbox', 'searchbox', 'combobox', 'spinbutton', 'slider'].includes(role)) return 'field';
-  return /^h[4-6]$/.test(tag) ? 'heading' : 'message';
+  if (/^h[4-6]$/.test(tag)) return 'heading';
+  return tag === 'img' || iconWord(el) ? 'image' : 'message';
+}
+
+/** What a bare icon shows (<i class="fa fa-filter"> -> "Filter"), or '' when the element isn't one. */
+function iconWord(el) {
+  if (isIcon(el)) return cap(normText(el).replace(/_/g, ' ')) || 'Icon';
+  const drawn = ['i', 'svg'].includes(el.tagName.toLowerCase());
+  if (normText(el) || el.children.length && !drawn) return '';
+  const icon = iconOf(el);
+  if (icon && (drawn || /^(bi|fa|mdi|icon|anticon|glyphicon|ti|ri|la|pi|lucide|feather)-/i.test(icon.token))) return icon.name || cap(humanize(icon.token.replace(/^[a-z]+-/i, '').replace(/Icon$/, ''))) || 'Icon';
+  return drawn ? 'Icon' : '';
 }
 
 /**
@@ -642,6 +713,7 @@ function typedName(el, kind) {
   const typed = clean(el.getAttribute('data-acc-pick-name'));
   if (!typed) return '';
   const suffix = kind === 'field' ? '' : kind;
+  if (kind === 'image' && /\bicon$/i.test(typed)) return typed;
   return suffix && !typedKind(el) ? typed + ' ' + suffix : typed;
 }
 
@@ -649,6 +721,8 @@ function typedName(el, kind) {
 function pickedName(el, kind) {
   const typed = typedName(el, kind);
   if (typed) return typed;
+  const word = kind === 'image' ? iconWord(el) : '';
+  if (word) return word === 'Icon' ? word : shorten(word, 40) + ' icon';
   const name = baseName(el, kind);
   if (name.toLowerCase() === kind) {
     const group = kind === 'dropdown' || kind === 'field' ? groupLabel(el) : null;
@@ -698,11 +772,11 @@ const picking = !!opts.picked;
 const all = picking ? [...document.querySelectorAll(opts.picked)]
   : [...root.querySelectorAll(selectors.join(','))].filter(e => isMessage(e) || interesting.some(s => e.matches(s)));
 if (!picking && opts.withRoot && opts.scope && (isMessage(root) || interesting.some(s => root.matches(s)))) all.unshift(root);
-const tables = all.filter(e => e.matches('table, [role=grid]'));
+const tables = all.filter(e => e.matches('table, [role=grid]') && !isLayoutTable(e));
 const clickables = all.filter(e => ['button', 'link'].includes(kindOf(e)));
 const messages = all.filter(e => kindOf(e) === 'message');
 // rows, cards and list items with the same controls: one element per control (see rows.js)
-const rows = findRows(picking ? document.createElement('div') : root);
+const rows = findRows(picking ? document.body : root);
 if (opts.rowItems) {
   // --hover: the first rows of each list, for the mouse to go over before the scan
   return { rowItems: rows.list.flatMap(c => c.items.slice(0, 3)) };
@@ -716,6 +790,7 @@ for (const el of all) {
   const kind = picking ? (typedKind(el) || kindOfPicked(el)) : kindOf(el);
   if (!picking) {
     if (kind === 'message' && !include.has('messages')) continue;
+    if (kind === 'table' && isLayoutTable(el)) continue;
     const at = rows.at(el);
     if (at && (at.c.table || !paramOf(el, kind))) {
       if (!written.has(at.slot)) {
@@ -735,6 +810,16 @@ for (const el of all) {
     if (clickables.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kind))) continue;
     // nested message areas (div.alert > p.alert-text): keep the outer one
     if (kind === 'message' && messages.some(m => m !== el && m.contains(el))) continue;
+  }
+  if (picking) {
+    // the same control in every row: one element for all of them, whichever row it was picked in
+    const one = pickedRow(el, kindOf(el), rows);
+    if (one) {
+      const mine = Object.assign({}, one, { kind, name: typedName(el, kind) || one.name, pick: el.getAttribute('data-acc-pick') });
+      if (kind === one.kind) mine.review = typedName(el, kind) ? undefined : one.review;
+      elements.push(mine);
+      continue;
+    }
   }
   const param = paramOf(el, kind);
   // repeated cards / rows are data; one with a record number or known value becomes a ${...} element below,
@@ -884,7 +969,8 @@ function walkShadow(scope, uniqueIn, hosts, depth) {
       if (elements.length >= max) return;
       const kind = kindOf(el);
       if (kind === 'message' && !include.has('messages')) continue;
-      if (kind !== 'table' && found.some(t => t !== el && kindOf(t) === 'table' && t.contains(el))) continue;
+      if (kind === 'table' && isLayoutTable(el)) continue;
+      if (kind !== 'table' && found.some(t => t !== el && kindOf(t) === 'table' && !isLayoutTable(t) && t.contains(el))) continue;
       if (['button', 'link'].includes(kind) && found.some(c => c !== el && c.contains(el) && ['button', 'link'].includes(kindOf(c)))) continue;
       if (kind !== 'message' && !isVisible(el)) continue;
       if (isBusy(el, kind)) continue;

@@ -389,7 +389,7 @@ function readRows(container, found, table) {
     items = items.filter(r => !isHeaderRow(r) && !r.closest('tfoot'));
     const counts = new Map();
     items.forEach(r => counts.set(cellsOf(r).length, (counts.get(cellsOf(r).length) || 0) + 1));
-    const most = [...counts].sort((a, b) => b[1] - a[1])[0];
+    const most = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];   // as many detail rows: the ones with more cells
     items = most ? items.filter(r => cellsOf(r).length === most[0]) : [];   // not a detail row that spans the columns
   } else {
     if (isHeaderRow(items[0]) || looksLikeHeader(items)) {
@@ -413,7 +413,35 @@ function readRows(container, found, table) {
   return isFormOrMenu(c, texts) ? null : c;
 }
 
-/** Finds the key and the XPath of a row for it: one column, two together, else (tables only) the row's number. */
+/**
+ * The record number in a link that every row has, when only that differs ("...request?id=1702"): { parts, cond }, or
+ * null. For rows whose texts repeat.
+ */
+function linkKey(items) {
+  const links = items.map(x => [...x.querySelectorAll('a[href]')].map(a => a.getAttribute('href')));
+  for (let n = 0; n < 3 && links.every(l => l.length > n); n++) {
+    const all = links.map(l => l[n]);
+    let from = 0;
+    while (all.every(h => from < h.length && h[from] === all[0][from])) from++;
+    let to = 0;
+    while (all.every(h => to < h.length - from && h[h.length - 1 - to] === all[0][all[0].length - 1 - to])) to++;
+    // whole numbers: 1702 and 1701 differ in more than their last digit
+    const before = all[0].slice(0, from).replace(/[\w-]+$/, '');
+    const after = all[0].slice(all[0].length - to).replace(/^[\w-]+/, '');
+    const values = all.map(h => h.slice(before.length, h.length - after.length));
+    if (!values.every(v => /^(\d+|[0-9a-f-]{16,}|[A-Z]{2,}-\d[\d-]*)$/i.test(v)) || new Set(values).size < values.length) continue;
+    if (/['"$]/.test(before + after) || hasData(before) || hasData(after)) continue;
+    const asked = (/[?&]([a-z]\w*)=$/i.exec(before) || [])[1];
+    const name = !asked || asked === 'index' ? 'record' : asked;
+    return { parts: [{ name, values, inLabel: false }], cond: "[.//a[@href='" + before + '${' + name + '}' + after + "']]" };
+  }
+  return null;
+}
+
+/**
+ * Finds the key and the XPath of a row for it: one column, two together, else (tables only) the record number in the
+ * row's link, else the row's number.
+ */
 function chooseKey(c) {
   const anchors = containerXpaths(c.container, c.items);
   const steps = itemSteps(c.items, c.table);
@@ -452,14 +480,20 @@ function chooseKey(c) {
     }
   }
   if (!c.table) return false;
+  const link = linkKey(c.items);
+  if (link && works({ parts: link.parts }, [link.cond])) return true;
   // nothing tells the rows apart: their number
   const key = { parts: [{ name: 'index', values: c.items.map((x, i) => String(i + 1)) }], index: true };
   for (const anchor of anchors.filter(Boolean)) {
     for (const step of steps) {
-      const rowX = '(' + anchor + step + (step === '//tr' ? '[td]' : "[not(.//*[@role='columnheader'])]") + ')[${index}]';
-      if (finds(rowX, key)) {
-        Object.assign(c, { rowX, key });
-        return true;
+      // the second one leaves out the detail rows between them
+      const only = step === '//tr' ? ['[td]', '[td][count(td|th)=' + c.cellLists[0].length + ']'] : ["[not(.//*[@role='columnheader'])]"];
+      for (const cond of only) {
+        const rowX = '(' + anchor + step + cond + ')[${index}]';
+        if (finds(rowX, key)) {
+          Object.assign(c, { rowX, key });
+          return true;
+        }
       }
     }
   }
@@ -681,7 +715,8 @@ function slotCandidates(c, s) {
 function findRows(within) {
   const list = [];
   if (!ROWS.on) return { list, at: () => null, itemOf: () => null, headerOf: () => null };
-  const tables = [...(within.matches(ROW_TABLES) ? [within] : []), ...within.querySelectorAll(ROW_TABLES)].filter(isVisible);
+  const tables = [...(within.matches(ROW_TABLES) ? [within] : []), ...within.querySelectorAll(ROW_TABLES)]
+    .filter(t => isVisible(t) && !isLayoutTable(t));
   const belongs = new Map();   // control -> its collection
   for (const t of tables) {
     const aria = [...t.querySelectorAll('[role=row]')].filter(r => r.parentElement.closest(ROW_TABLES) === t);
@@ -705,7 +740,7 @@ function findRows(within) {
   };
   const loose = new Set();
   for (const el of within.querySelectorAll(ROW_CONTROLS)) {
-    if (belongs.has(el) || el.closest('table, [role=grid], [role=treegrid]')) continue;
+    if (belongs.has(el) || inDataTable(el)) continue;
     const menu = el.closest(NOT_ROWS);
     if (menu || !ROWS.hover && !usable(el, kindOf(el))) continue;
     const around = [];
@@ -783,11 +818,31 @@ function slotElement(at, row) {
   };
 }
 
+/**
+ * A picked control that every row has, as the one element for all of them, with the values of its own row; null when
+ * it isn't one. {@code lines}: findRows of the page.
+ */
+function pickedRow(el, kind, lines) {
+  const at = lines.at(el);
+  if (!at || at.slot.members.length < 2 || !at.c.table && paramOf(el, kind)) return null;
+  const mine = at.slot.members.find(m => m.el === el);
+  const quoted = at.c.key.parts.some(p => /['"]/.test(p.values[mine.row]));
+  return slotElement(at, quoted ? undefined : mine.row);
+}
+
+/** In a table or grid of data, not only in tables that lay the page out. */
+function inDataTable(el) {
+  for (let t = el.closest('table, [role=grid], [role=treegrid]'); t; t = t.parentElement && t.parentElement.closest('table, [role=grid], [role=treegrid]')) {
+    if (!isLayoutTable(t)) return true;
+  }
+  return false;
+}
+
 /** Why a control of the rows is not one element: no locator finds it in every row. */
 function unlinedNote(at) {
   const { c, slot } = at;
   const n = slot.members.length;
-  const kept = !c.container.closest('table, [role=grid]');
+  const kept = !inDataTable(c.container);
   return "'" + slot.named.name + "' in " + rowsTitle(c) + ': no locator finds it in every row, so its ' + n
     + (kept ? ' controls are written one per row' : ' controls are left to the table steps')
     + ' (rows ' + [...new Set(slot.members.map(m => m.row + 1))].slice(0, 6).join(', ') + (n > 6 ? ', ...' : '') + ')';

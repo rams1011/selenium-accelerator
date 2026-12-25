@@ -42,6 +42,21 @@ public class WatcherTest {
     }
 
     @Test
+    public void pickIsAWatchThatAddsNothingByItself() {
+        Options o = Options.parse(new String[]{"--pick"});
+        Assert.assertTrue(o.watch && o.noAutoCapture);
+        Assert.assertEquals(o.watchFirstScan, "none");
+        Assert.assertEquals(o.url, "/", "the application's own address");
+        Assert.assertEquals(Options.parse(new String[]{"--pick", "/employees"}).url, "/employees");
+        Assert.assertEquals(Options.parse(new String[]{"--pick", "-Denv=qa", "--out", "x", "employees"}).url, "/employees");
+        Assert.assertEquals(Options.parse(new String[]{"--pick", "https://qa.acme.example/a"}).url, "https://qa.acme.example/a");
+        Assert.assertEquals(Options.parse(new String[]{"--pick", "--url", "/b"}).url, "/b");
+        for (String[] wrong : new String[][]{{"--pick", "/a", "/b"}, {"--pick", "--crawl"}, {"--watch", "/a"}, {"--pick", "--nope"}}) {
+            Assert.assertThrows(IllegalArgumentException.class, () -> Options.parse(wrong));
+        }
+    }
+
+    @Test
     public void watchFirstScanIsAllOrNone() {
         Assert.assertEquals(Options.parse(new String[]{"--url", "/", "--watch"}).watchFirstScan, "all");
         Assert.assertEquals(Options.parse(new String[]{"--url", "/", "--watch", "--watch-first-scan", "NONE"}).watchFirstScan, "none");

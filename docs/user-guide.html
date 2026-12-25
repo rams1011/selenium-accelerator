@@ -579,6 +579,11 @@ public class TripsTest extends SignedInTest {
     <div class="st"><b>5 &#xB7; Finish</b><span><code>q</code> + Enter, or close the browser: the crawl report is written</span></div>
   </div>
 
+  <h3 id="pick">Only the elements you choose: <code>pick</code></h3>
+<pre><code>.\generate-page.ps1 pick                # starts at base.url
+.\generate-page.ps1 pick /employees     # starts at this page</code></pre>
+  <p>The browser opens as for <code>watch</code>, but nothing is added by itself. Sign in and go to a page, click <b>Pick</b> (bottom right), click the elements, then <b>Add</b>. They go into that page's file; go on to the next page, and close the browser when you are done. It is short for <code>watch --url / --no-auto-capture --watch-first-scan none</code> and takes the other options of <code>watch</code>.</p>
+
   <h3>What happens to what you open</h3>
   <div class="tbl"><table>
     <thead><tr><th>You do</th><th>The generator</th></tr></thead>
@@ -741,6 +746,28 @@ And I select "Pro" from "Plan dropdown"</code></pre>
   <p>Give the dialog its own file and limit the scan to it, so the page behind it isn't captured again.</p>
 <pre><code>.\generate-page.ps1 --url /orders --name "Cancel Order Dialog" --click "text=Cancel order" --scope "[role=dialog]"</code></pre>
   <p>In a feature, switch to it without a URL check with <code>When I am working on the "Cancel Order Dialog" page</code>, then back with <code>When I am working on the "Orders" page</code>.</p>
+
+  <h3 id="extension">Pick and Capture in your own browser: the extension</h3>
+  <p>The same Pick and Capture as <code>watch</code>, in the Chrome or Edge you are signed in to already. It works on its own: whoever uses it needs no Java, Maven or project.</p>
+  <pre><code>.\generate-page.ps1 extension --out extension</code></pre>
+  <ol>
+    <li>Open <code>chrome://extensions</code> or <code>edge://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and choose the folder. To give it to someone else, send them the folder.</li>
+    <li>On a page, click the extension's icon. The panel opens, and only now may the extension read this tab; on another site, click the icon again.</li>
+    <li><b>Capture</b> adds the page, or its open dialog. <b>Pick</b> adds each element to the list as you click it: <b>Shift+click</b> takes everything in a container, a second click takes it back, and <b>Stop picking</b> or <b>Esc</b> ends it and keeps the list.</li>
+    <li>A control that every row, card or list item has is picked once <b>for all of them</b>, in <code>watch</code> too: <code>View request row link</code> with <code>${id}</code>. Picking it in another row shows the entry that is there.</li>
+    <li><b>Pick in 3 s</b> gives you time to open a menu first. While picking, the page isn't told that the pointer moved away, so a menu opened by its script stays open; one opened only by CSS <code>:hover</code> closes when the pointer leaves it.</li>
+    <li>Each element is a card: rename or remove it, or use the eye to see it on the page. Open it for all its locators, how many elements each finds now, <b>Use first</b> and copy.</li>
+    <li><b>Strong</b> is a test id, an id, a name, a label or a text; <b>Fair</b> is an attribute, a class or a place in a row; <b>Weak</b> is a position in the page, which breaks when the page changes. Click one to see only those.</li>
+    <li><b>Test</b> finds any CSS, XPath or page file locator on the page, outlines what it finds and counts it.</li>
+    <li>The other tabs show it as a <b>Page file</b>, or as a <b>Java</b> page object that needs only Selenium. Copy or download either.</li>
+  </ol>
+  <ul>
+    <li>Names and locators are the ones <code>scan</code> gives. It doesn't merge into a project, save fingerprints or know <code>common.yaml</code>: copy what you need into the page file.</li>
+    <li><b>All pages</b> lists every page you captured or picked from. Open one again, download its page file, or click <b>Download all</b> for one zip with <code>pages/*.yaml</code> and <code>java/*.java</code>. One page is one address without its <code>?...</code>.</li>
+    <li>The lists stay on your computer, in the browser's storage, until you delete them there (<b>Undo</b> brings them back until the next message) or remove the extension. They hold example values from the pages, such as names or request numbers. Nothing is sent anywhere.</li>
+    <li>A frame from another site is read only after you click <b>Allow this site</b>. Pick works in the page itself, not inside frames or web components: use Capture for those. Closed web components can't be read.</li>
+    <li>After an accelerator upgrade, write the folder again and click the reload arrow on the extension. Icon words and the <code>generator.rows</code> settings go into it; <code>generator.data.values</code> doesn't, so data names may need a look.</li>
+  </ul>
 
   <h3 id="gen-common">Header, menu and footer: <code>common.yaml</code></h3>
   <p>Shared navigation shouldn't be repeated in every page file. <code>common.yaml</code> (no <code>url</code>) holds it once: steps and page objects look there after the current page, so <code>When I click "PIM link"</code> works on every page, and in Java <code>common().clickPimLink()</code>.</p>
@@ -1139,7 +1166,8 @@ SmartElement billingTab = element("Billing tab");</code></pre>
       <tr><td><code>--sitemap [url]</code></td><td>Scan the pages in the sitemap; default <code>&lt;base.url&gt;/sitemap.xml</code>.</td></tr>
       <tr><td><code>--save-urls &lt;file&gt;</code></td><td>Also write the list of pages scanned to this file, for <code>--urls &lt;file&gt; --merge</code> later. Every multi-page run writes <code>target/crawl-report.md</code> and <code>target/crawl-urls.txt</code>.</td></tr>
       <tr><td><code>--interactive</code></td><td>Open a visible browser and wait for Enter, so you can sign in or click through first.</td></tr>
-      <tr><td><code>--watch</code></td><td>You navigate a visible browser; every page you open gets a page file; forms, dialogs and tabs that open on the same page are added by themselves (<code>--no-auto-capture</code> to turn off), and Capture (button, Alt+Shift+C or <code>c</code> + Enter) adds anything else. Pick (button, Alt+Shift+P or <code>p</code> + Enter) adds only the elements you click; <code>--watch-first-scan none</code> scans a page only when you pick or capture. Finish with <code>q</code> + Enter or by closing the browser. See <a href="#generator">Pages you navigate yourself</a>.</td></tr>
+      <tr><td><code>--watch</code></td><td>You navigate a visible browser; every page you open gets a page file; forms, dialogs and tabs that open on the same page are added by themselves (<code>--no-auto-capture</code> to turn off), and Capture (button, Alt+Shift+C or <code>c</code> + Enter) adds anything else. Pick (button, Alt+Shift+P or <code>p</code> + Enter) adds only the elements you click; <code>--watch-first-scan none</code> scans a page, a sign-in form included, only when you pick or capture. Finish with <code>q</code> + Enter or by closing the browser. See <a href="#generator">Pages you navigate yourself</a>.</td></tr>
+      <tr><td><code>--pick [address]</code></td><td>As <code>--watch</code>, but only the elements you pick are added. The command <code>pick</code>; see <a href="#pick">Only the elements you choose</a>.</td></tr>
       <tr><td><code>--click &lt;locator&gt;</code></td><td>Click before scanning. Repeat it for several clicks, run in order.</td></tr>
       <tr><td><code>--select &lt;locator&gt; &lt;text&gt;</code></td><td>Pick the first option containing the text in a <code>&lt;select&gt;</code> before scanning. Runs in order with the clicks.</td></tr>
       <tr><td><code>--wait-for &lt;css&gt;</code></td><td>Wait until this element is visible before scanning.</td></tr>
@@ -1818,6 +1846,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>record --url /login --name "Sign in"</code></td><td>Records a feature as you click</td><td><a href="#record">Record a scenario</a></td></tr>
       <tr><td><code>diff --url / --crawl</code></td><td>What changed since the page files were written; writes no page file; exit code 1 if an element is missing</td><td><a href="#insight">What a crawl tells you</a></td></tr>
       <tr><td><code>common [dir] [--dry-run] [--min 80%]</code></td><td>Moves what most page files share (menu, header, footer) to <code>common.yaml</code> and removes it from the pages; no browser</td><td><a href="#gen-common">common.yaml</a></td></tr>
+      <tr><td><code>extension [--out &lt;dir&gt;]</code></td><td>Writes Pick and Capture as an <a href="#extension">extension</a> for Chrome and Edge (default <code>target/extension</code>), opened with Load unpacked.</td></tr>
       <tr><td><code>tidy-rows &lt;file|dir&gt; [--dry-run]</code></td><td>Replaces entries written once per row (<code>Button 2</code>, <code>Button 3</code>) with one element per control of a row</td><td><a href="#tidy-rows">One entry per row</a></td></tr>
       <tr><td><code>flows</code></td><td>A navigation feature, or with <code>--test</code> a TestNG class, from the last crawl's or watch's graph</td><td><a href="#insight">What a crawl tells you</a></td></tr>
       <tr><td><code>coverage</code></td><td>Which page files and elements no feature or page object uses</td><td><a href="#insight">What a crawl tells you</a></td></tr>
@@ -2222,7 +2251,7 @@ Select record checkbox: css=input[aria-label='Select ${record}']</code></pre>
 Delete row button:   # ${name}: e.g. Freelance
   - xpath=//div[@role='table']//div[@role='row'][.//div[normalize-space()='${name}']]//button[.//i[contains(@class, 'bi-trash')]]</code></pre>
       <ul>
-        <li><b>The placeholder</b> is the column that tells rows apart, named after its header (<code>Employee Id</code> becomes <code>${employeeId}</code>), else <code>${row}</code>. When one column isn't enough, two are used; in a table whose rows have nothing different, <code>${index}</code>, the row's number, marked <code>REVIEW</code>.</li>
+        <li><b>The placeholder</b> is the column that tells rows apart, named after its header (<code>Employee Id</code> becomes <code>${employeeId}</code>), else <code>${row}</code>. When one column isn't enough, two are used; in a table whose rows have nothing different, the record number in their links (<code>?id=1702</code> gives <code>${id}</code>), else <code>${index}</code>, the row's number, marked <code>REVIEW</code>.</li>
         <li><b>The name</b> is the control's text or label, its column's header, or what its icon says (a bin is <code>Delete</code>). An icon it doesn't know gives <code>Action 1 row button</code>, marked <code>REVIEW: no name</code>: add the icon's word to <code>src/test/resources/generator/icons.txt</code>, one line per name (<code>Assign = user-plus, assign</code>).</li>
         <li><b>When a control can't be lined up</b>, because no locator finds it in every row and only there, each copy stays an element of its own, as without rows, and the scan says so: <code>rows: 'Select row checkbox' in Regions: no locator finds it in every row, so its 2 controls are written one per row (rows 1, 2)</code>. A control wrapped differently in one row (an extra <code>div</code> or <code>span</code>, a table cell laid out differently) still lines up.</li>
         <li><b>The header's controls</b> (<code>Select all checkbox</code>, sort buttons) stay single elements, as do form fields and the sections of a form, menus, a control that only one row has, and tiles that each show a different icon (a launcher's <code>Assign Leave</code>, <code>Leave List</code>: different actions, not one per row). Each column of a board is a list of its own: <code>Open To do row button</code>.</li>

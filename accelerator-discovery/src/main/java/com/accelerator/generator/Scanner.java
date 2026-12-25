@@ -23,7 +23,7 @@ import java.util.Set;
 final class Scanner {
 
     /** Marks the open dialog so the scanner can be scoped to it; returns true if one is open. */
-    private static final String MARK_DIALOG = """
+    static final String MARK_DIALOG = """
             document.querySelectorAll('[data-acc-explore]').forEach(e => e.removeAttribute('data-acc-explore'));
             const open = [...document.querySelectorAll(arguments[0])].filter(e => {
               const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
@@ -39,7 +39,7 @@ final class Scanner {
      * Visible iframes inside the scope (or the page) that are big enough to hold a form: for each, a name and
      * locators to find it by, best first. Returns null if the scope is missing.
      */
-    private static final String FRAMES = """
+    static final String FRAMES = """
             const root = arguments[0] ? document.querySelector(arguments[0]) : document;
             if (!root) return null;
             const human = s => (s || '').replace(/[-_.]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();

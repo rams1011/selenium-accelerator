@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Claims - New claim</title></head>
+<body>
+<table width="100%"><tr><td>
+  <h1>New claim</h1>
+  <form name="claimForm" action="#">
+    <!-- a form laid out in a table: row headers, fields with no name, two fields in a row -->
+    <table>
+      <tr><th>Claim number</th><td><input type="text" name="claimNo"></td><th>Type</th><td><select name="claimType"><option>Motor</option><option>Home</option></select></td></tr>
+      <tr><th>Details:</th><td colspan="3"><textarea rows="2"></textarea></td></tr>
+      <tr><td></td><td><input type="checkbox" name="urgent"> Urgent</td><td></td><td><input type="button" value="Save claim"></td></tr>
+    </table>
+  </form>
+  <!-- a data table in the same layout: one element per control of a row -->
+  <table id="claims">
+    <tr><th>Claim</th><th>Owner</th><th>Amount</th><th></th></tr>
+    <tr><td>Alpha</td><td>Kim</td><td><input type="text" name="amount1"></td><td><a href="#a">Edit</a></td></tr>
+    <tr><td>Beta</td><td>Lee</td><td><input type="text" name="amount2"></td><td><a href="#b">Edit</a></td></tr>
+    <tr><td>Gamma</td><td>Ray</td><td><input type="text" name="amount3"></td><td><a href="#c">Edit</a></td></tr>
+  </table>
+  <!-- editable rows without a header are data too -->
+  <table id="lines">
+    <tr><td>Bolt</td><td><input type="text" name="qty"></td></tr>
+    <tr><td>Nut</td><td><input type="text" name="qty"></td></tr>
+  </table>
+</td></tr></table>
+</body>
+</html>

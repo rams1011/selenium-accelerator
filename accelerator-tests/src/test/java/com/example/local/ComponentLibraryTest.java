@@ -1,6 +1,5 @@
 package com.example.local;
 
-import com.accelerator.base.BaseTest;
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.components.Autocomplete;
 import com.accelerator.components.DataGrid;
@@ -26,7 +25,8 @@ import java.util.Map;
 
 /** The component library against widgets.html on the local site. */
 @Feature("Framework: components")
-public class ComponentLibraryTest extends BaseTest {
+@Test(singleThreaded = true)
+public class ComponentLibraryTest extends SharedBrowserTest {
 
     @BeforeMethod(dependsOnMethods = "setUpBrowser")
     public void openWidgets() {

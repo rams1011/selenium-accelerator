@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Accelerator Picker</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header>
+    <div class="bar" id="views" hidden>
+      <div class="tabs" role="group" aria-label="View">
+        <button type="button" id="as-list" aria-pressed="true">Elements</button>
+        <button type="button" id="as-yaml" aria-pressed="false">Page file</button>
+        <button type="button" id="as-java" aria-pressed="false">Java</button>
+        <button type="button" id="as-pages" aria-pressed="false">All pages</button>
+      </div>
+      <input id="page-name" type="text" autocomplete="off" spellcheck="false" aria-label="Page name" title="Page name">
+    </div>
+    <div class="bar">
+      <button type="button" id="pick" class="main" title="Choose elements on the page: click one, or Shift+click a container for everything in it. Esc stops.">Pick</button>
+      <button type="button" id="capture" title="Add everything on the page, or in its open dialog">Capture</button>
+      <button type="button" id="later" title="Time to open a menu on the page before picking starts">Pick in 3 s</button>
+    </div>
+    <form class="bar" id="try">
+      <input id="locator" type="text" autocomplete="off" spellcheck="false" aria-label="Locator to test" placeholder="Test a CSS or XPath on the page">
+      <button type="submit">Test</button>
+      <p id="matches" role="status" aria-live="polite"></p>
+    </form>
+    <div class="told">
+      <p id="status" role="status" aria-live="polite"></p>
+      <ul id="notes"></ul>
+    </div>
+  </header>
+  <main id="content" hidden>
+    <section id="list" aria-label="Elements">
+      <div class="tabs" id="filters" role="group" aria-label="Show elements by the strength of their locator"></div>
+      <ol id="elements"></ol>
+    </section>
+    <section id="pages" aria-label="All pages" hidden></section>
+    <pre id="output" tabindex="0" aria-label="Preview" hidden></pre>
+  </main>
+  <footer id="export" class="bar" hidden>
+    <button type="button" id="copy">Copy page file</button>
+    <button type="button" id="download">Download</button>
+    <button type="button" id="clear" class="plain">Clear list</button>
+  </footer>
+  <footer id="export-all" class="bar" hidden>
+    <button type="button" id="download-all" title="One zip with the page file and the Java class of every page">Download all</button>
+    <button type="button" id="clear-all" class="plain">Delete all</button>
+  </footer>
+  <script src="settings.js"></script>
+  <script src="resolve.js"></script>
+  <script src="model.js"></script>
+  <script src="export-yaml.js"></script>
+  <script src="export-java.js"></script>
+  <script src="export-zip.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

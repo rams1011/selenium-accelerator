@@ -1,0 +1,432 @@
+package com.accelerator.generator;
+
+import com.accelerator.config.ConfigManager;
+import com.accelerator.core.Waits;
+import com.accelerator.driver.DriverManager;
+import com.accelerator.model.PageFileReader;
+import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.Keys;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebElement;
+import org.openqa.selenium.interactions.Actions;
+import org.openqa.selenium.support.ui.Select;
+import org.testng.Assert;
+import org.testng.annotations.AfterClass;
+import org.testng.annotations.BeforeClass;
+import org.testng.annotations.DataProvider;
+import org.testng.annotations.Test;
+
+import javax.tools.ToolProvider;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The browser extension's scripts in a page: the same page file as the command line's scan, page objects that compile
+ * and work, and the panel with stand-ins for the browser's extension functions.
+ */
+@Test(singleThreaded = true)
+public class ExtensionBrowserTest {
+
+    private Path dir;
+    private WebDriver d;
+
+    @BeforeClass
+    public void start() throws Exception {
+        dir = Files.createTempDirectory("extension");
+        ExtensionWriter.write(dir, "1.0.0");
+        DriverManager.start();
+        d = DriverManager.getDriver();
+    }
+
+    @AfterClass(alwaysRun = true)
+    public void stop() {
+        DriverManager.quit();
+    }
+
+    @DataProvider
+    public Object[][] pages() {
+        return new Object[][]{{"/home.html"}, {"/forms.html"}, {"/pick.html"}, {"/widgets.html"}, {"/shadow.html"}, {"/signin.html"},
+                {"/rows/employees.html"}, {"/rows/list.html"}, {"/rows/table.html"}, {"/rows/wrapped-cards.html"},
+                {"/rows/unaligned.html"}, {"/rows/requests.html"}, {"/rows/approvals.html"}, {"/jsp/login.html"}, {"/jsp/claim.html"}};
+    }
+
+    @Test(dataProvider = "pages")
+    public void thePageFileIsTheOneTheCommandLineWrites(String url) throws Exception {
+        open(url);
+        Scanner.ScannedPage page = Scanner.scan(d, ScanRequest.of(new Options()));
+        String expected = PageFiles.render(Urls.pattern(d.getCurrentUrl()), d.getCurrentUrl(), page.elements(), null, page.frames());
+        String yaml = export("accYaml(page, ACC_SETTINGS, 'NOW')", captured("Page"));
+        Assert.assertEquals(yaml.replaceFirst("on NOW from", "on DATE from"),
+                expected.replaceFirst("on [0-9-]+ [0-9:]+ from", "on DATE from"));
+        PageFileReader.read("Page", yaml, url);   // and the page file reader takes it
+    }
+
+    @Test
+    public void thePageObjectCompilesAndWorks() throws Exception {
+        for (String url : List.of("/shadow.html", "/rows/employees.html", "/jsp/claim.html", "/widgets.html")) {
+            open(url);
+            compile(export("accJava(page, ACC_SETTINGS).text", captured("Orders")), "OrdersPage");
+        }
+        open("/forms.html");
+        String java = export("accJava(page, ACC_SETTINGS).text", captured("Check out"));
+        Class<?> type = compile(java, "CheckOutPage");
+        Object page = type.getConstructor(WebDriver.class).newInstance(d);
+        type.getMethod("enterEmail", String.class).invoke(page, "ada@example.org");
+        type.getMethod("selectCountryDropdown", String.class).invoke(page, "India");
+        type.getMethod("enterCardNumber", String.class).invoke(page, "4111");   // in the frame, and back
+        Assert.assertEquals(d.findElement(By.id("email")).getDomProperty("value"), "ada@example.org");
+        Assert.assertEquals(new Select(d.findElement(By.id("country"))).getFirstSelectedOption().getText(), "India");
+        d.switchTo().frame("payment");
+        Assert.assertEquals(d.findElement(By.id("card")).getDomProperty("value"), "4111");
+    }
+
+    /** Page scripts only: the panel's answers are given by the test. */
+    @Test
+    public void eachPickIsHandedOverAtOnceAndCanBeTakenBack() throws Exception {
+        open("/jsp/login.html");
+        js("window.chrome = window.chrome || {}; window.sent = []; window.names = ['Agent', 'Password', ''];"
+                + "window.chrome.runtime = { sendMessage: async m => { sent.push(m);"
+                + "  return m.type === 'acc-picked' ? { name: names.shift(), why: 'Already in the list' } : undefined; } };"
+                + script("resolve.js", "page.js") + "__accPage.pick(true);");
+        d.findElement(By.name("userName")).click();
+        Assert.assertEquals(js("return sent[1].result.elements.map(e => e.name + ' ' + e.locators[0])"),
+                List.of("User Name name=userName"), "sent on the click");
+        new Actions(d).doubleClick(d.findElement(By.name("password"))).perform();   // one pick, not one taken back
+        Assert.assertEquals(js(PICKED), List.of("Agent", "Password"), "named as the panel answered");
+        d.findElement(By.cssSelector("input[type=submit]")).click();
+        Assert.assertEquals(js(PICKED), List.of("Agent", "Password"), "what the panel has already gets no outline");
+
+        js("__accPage.pickChanged(sent[1].pick, 'Agent id')");
+        Assert.assertEquals(js(PICKED), List.of("Agent id", "Password"));
+        d.findElement(By.name("password")).click();
+        Assert.assertEquals(js("const m = sent[sent.length - 1]; return m.type + (m.pick === sent[2].pick)"), "acc-unpickedtrue");
+        new Actions(d).sendKeys(Keys.ENTER).perform();
+        Assert.assertEquals(js("return __accPage.picker().on()"), true, "Enter does nothing");
+        new Actions(d).sendKeys(Keys.ESCAPE).perform();
+        Assert.assertEquals(js("return JSON.stringify(sent[sent.length - 1])"), "{\"type\":\"acc-picking\",\"on\":false}");
+
+        js("__accPage.pick(true); chrome.runtime.sendMessage = async () => { throw new Error('no panel'); }");
+        d.findElement(By.name("userName")).click();
+        Assert.assertEquals(js("return __accPage.picker().on()"), false, "without a panel the page is given back");
+        Assert.assertEquals(js("return document.querySelectorAll('[data-acc-pick], [data-acc-pick-name]').length"), 0L);
+        Assert.assertTrue(d.getCurrentUrl().endsWith("/jsp/login.html"));
+    }
+
+    /** Pick in 3 s: a menu that the page closes when the pointer leaves it stays open while picking. */
+    @Test
+    public void aMenuStaysOpenWhilePickingAndTypedLocatorsAreCounted() throws Exception {
+        open("/jsp/login.html");
+        js("const m = document.createElement('div'); m.id = 'm'; m.innerHTML = '<button>More</button><a href=\"#x\" hidden>Item</a>';"
+                + "document.body.prepend(m); const item = m.querySelector('a');"
+                + "m.addEventListener('mouseenter', () => { item.hidden = false; }); m.addEventListener('mouseleave', () => { item.hidden = true; });"
+                + "window.chrome = window.chrome || {}; window.chrome.runtime = { sendMessage: async () => ({ name: 'Item link' }) };"
+                + script("resolve.js", "page.js"));
+        Actions mouse = new Actions(d);
+        WebElement item = d.findElement(By.cssSelector("#m a"));
+        mouse.moveToElement(d.findElement(By.cssSelector("#m button"))).perform();
+        Assert.assertTrue(item.isDisplayed());
+        js("__accPage.pick(true)");
+        mouse.moveToElement(d.findElement(By.name("password"))).perform();
+        Assert.assertTrue(item.isDisplayed(), "still open with the pointer elsewhere");
+        item.click();
+        Assert.assertEquals(js(PICKED), List.of("Item link"));
+        js("__accPage.pick(false)");
+        mouse.moveToElement(d.findElement(By.cssSelector("#m button"))).moveToElement(d.findElement(By.name("password"))).perform();
+        Assert.assertFalse(item.isDisplayed(), "the page hears the pointer again");
+
+        Assert.assertEquals(js("return ['[name=password]', '//input[@name=\"password\"]', 'name=password', './/form', '#none', '//a[', 'a:b('].map(l => {"
+                + " const r = __accPage.test(l); return r.error ? 'error' : String(r.found); }).join()"), "1,1,1,1,0,error,error");
+        Assert.assertEquals(js("__accPage.test('input'); const n = document.querySelectorAll('input:not([type=hidden])').length;"
+                + " return document.querySelectorAll('acc-pointer').length === n && n > 1"), true, "every match is outlined");
+        Assert.assertEquals(js("return __accPage.count(['name=password', 'css=#none'], {})"), List.of(1L, 0L));
+    }
+
+    @Test
+    public void aControlOfARowIsPickedForEveryRowAndAnIconIsAnIcon() throws Exception {
+        open("/rows/requests.html");
+        js("window.chrome = window.chrome || {}; window.sent = []; window.chrome.runtime = { sendMessage: async m => { sent.push(m);"
+                + " return m.type === 'acc-picked' ? { name: m.result.elements[0].name } : undefined; } };"
+                + script("resolve.js", "page.js") + "__accPage.pick(true);");
+        List<WebElement> links = d.findElements(By.linkText("View request"));
+        links.get(1).click();
+        links.get(4).click();
+        d.findElement(By.cssSelector("i.fa-filter")).click();
+        Assert.assertEquals(js("return sent.filter(m => m.type === 'acc-picked').map(m => { const e = m.result.elements[0];"
+                        + " return e.name + ' ' + e.kind + ' ' + JSON.stringify(e.params) + ' ' + e.quality; })"),
+                List.of("View request row link link {\"id\":\"1701\"} good", "View request row link link {\"id\":\"1369\"} good",
+                        "Filter icon image {} ok"));
+        Assert.assertEquals(js("return sent[1].result.elements[0].locators[0] === sent[2].result.elements[0].locators[0]"), true);
+    }
+
+    private static final String PICKED = "return __accPage.picker().picked().map(p => p.label)";
+
+    private Object js(String script) {
+        return ((JavascriptExecutor) d).executeScript(script);
+    }
+
+    @Test
+    public void thePanelKeepsRenamesReordersAndExportsTheList() throws Exception {
+        open("/jsp/login.html");
+        String found = (String) ((JavascriptExecutor) d).executeScript(script("resolve.js", "page.js")
+                + "return JSON.stringify(globalThis.__accPage.capture());");
+        String standIn = "<script>const FOUND = " + found.replace("</", "<\\/") + ";\n"
+                + "const none = { addListener() {} }, store = {};\n"
+                + "const asked = []; let heard, loaded, gate;\n"
+                + "window.chrome = { runtime: { onMessage: { addListener(f) { heard = f; } } }, permissions: {},\n"
+                + "  tabs: { query: async () => [{ id: 7 }], onActivated: none, onUpdated: { addListener(f) { loaded = f; } } },\n"
+                + "  storage: { local: { get: async k => structuredClone(k === null ? store : { [k]: store[k] }), set: async o => { Object.assign(store, structuredClone(o)); }, remove: async k => { [k].flat().forEach(x => delete store[x]); } } },\n"
+                + "  scripting: { executeScript: async o => { if (o.files) return []; asked.push(o.args); if (o.args[0] === 'capture') { const f = structuredClone(FOUND); await gate; return [{ frameId: 0, result: f }]; } const canned = { point: true, pick: true, count: [1, 2, 0], test: window.tested }; return [{ frameId: 0, result: o.args[0] in canned ? canned[o.args[0]] : structuredClone(FOUND) }]; } } };</script>";
+        Path panel = dir.resolve("panel-test.html");
+        Files.writeString(panel, Files.readString(dir.resolve("panel.html")).replace("<script src=\"settings.js\">", standIn + "<script src=\"settings.js\">"));
+        d.get(panel.toUri().toString());
+        d.findElement(By.id("capture")).click();
+        waitFor("elements added");
+        js("loaded(7, { status: 'complete' })");   // the same page again: the message stays
+        Assert.assertTrue((boolean) ((JavascriptExecutor) d).executeAsyncScript(
+                "const done = arguments[0]; work.then(() => done(document.getElementById('status').textContent.includes('elements added')));"));
+        // another page loads while the first is still being captured: its late answer doesn't bring the first one back
+        js("window.home = FOUND.url; let open; gate = new Promise(r => { open = r; }); document.getElementById('capture').click();"
+                + "setTimeout(() => { FOUND.url = home + '/other'; loaded(7, { status: 'complete' }); open(); }, 300);");
+        waitFor("Pick elements, or capture");
+        Assert.assertFalse(d.findElement(By.id("content")).isDisplayed());
+        js("FOUND.url = home; loaded(7, { status: 'complete' });");   // back again, with its list
+        new org.openqa.selenium.support.ui.WebDriverWait(d, java.time.Duration.ofSeconds(5)).until(x -> x.findElement(By.id("content")).isDisplayed());
+        int all = cards().size();
+        d.findElement(By.id("capture")).click();
+        waitFor("Nothing new");
+
+        // chosen another first locator: still the same element
+        useSecond("Password");
+        d.findElement(By.id("capture")).click();
+        waitFor("Nothing new");
+
+        WebElement name = d.findElement(By.xpath("//input[@aria-label='Name of element 1']"));
+        String old = name.getDomProperty("value");
+        name.sendKeys(Keys.chord(Keys.CONTROL, "a"), "password", Keys.TAB);   // taken, whatever the case
+        Assert.assertEquals(name.getDomProperty("value"), "password 2");
+        String second = useSecond("User Name");
+        List<String> matches = d.findElements(By.cssSelector(".locators .badge")).stream().map(WebElement::getText)
+                .filter(t -> t.contains("match") || t.contains("page")).toList();
+        Assert.assertEquals(matches, List.of("1 match", "2 matches", "Not on the page now"), "what each locator finds now");
+        // a click right after typing a name isn't lost
+        d.findElement(By.xpath("//input[@aria-label='Name of element 1']")).sendKeys("x");
+        d.findElement(By.cssSelector("button[aria-label='Locators of Login button']")).click();
+        Assert.assertEquals(d.findElement(By.cssSelector("[aria-expanded=true]")).getDomAttribute("aria-label"), "Locators of Login button");
+        d.findElement(By.cssSelector("button[aria-label='Remove Clear button']")).click();
+        Assert.assertEquals(cards().size(), all - 1);
+
+        // the filter shows what a strength has; the counts add up
+        List<WebElement> filters = d.findElements(By.cssSelector("#filters button"));
+        Assert.assertEquals(filters.get(0).getText(), "All " + (all - 1));
+        String last = filters.get(filters.size() - 1).getText();
+        filters.get(filters.size() - 1).click();
+        Assert.assertEquals(cards().size(), Integer.parseInt(last.replaceAll("\\D", "")));
+
+        d.findElement(By.id("as-yaml")).click();
+        String yaml = d.findElement(By.id("output")).getText();
+        Assert.assertTrue(yaml.contains("password 2x:") && !yaml.contains(old) && !yaml.contains("Clear button"), yaml);
+        Assert.assertTrue(yaml.matches("(?s).*User Name:\\s+- " + java.util.regex.Pattern.quote(second) + ".*"), yaml);
+        d.findElement(By.id("as-java")).click();
+        Assert.assertTrue(d.findElement(By.id("output")).getText().contains("public class JspLoginPage"));
+        everyKeptPageIsListedOpenedAndDownloaded(all - 1);
+        d.findElement(By.id("clear")).click();
+        waitFor("is deleted");
+        Assert.assertFalse(d.findElement(By.id("content")).isDisplayed());
+
+        // the test box
+        for (var t : Map.of("{ found: 1, seen: 1 }", "1 match.", "{ found: 3, seen: 2 }", "3 matches, 1 hidden: not unique.",
+                "{ found: 0, seen: 0 }", "No match on this page.", "{ error: true }", "This isn't a CSS or XPath the browser can read.").entrySet()) {
+            js("window.tested = " + t.getKey());
+            d.findElement(By.id("locator")).sendKeys("x", Keys.ENTER);
+            new org.openqa.selenium.support.ui.WebDriverWait(d, java.time.Duration.ofSeconds(5))
+                    .until(x -> x.findElement(By.id("matches")).getText().equals(t.getValue()));
+        }
+
+        // Pick in 3 s: a second click calls it off, else picking starts
+        d.findElement(By.id("later")).click();
+        Assert.assertEquals(d.findElement(By.id("later")).getText(), "Cancel (3)");
+        d.findElement(By.id("later")).click();
+        Assert.assertEquals(d.findElement(By.id("later")).getText(), "Pick in 3 s");
+        d.findElement(By.id("later")).click();
+        waitFor("each one is added here");
+        d.findElement(By.id("pick")).click();   // the stand-in says it is still on
+        js("heard({ type: 'acc-picking', on: false }, { tab: { id: 7 } })");
+
+        // picks: added as they come, the page hears of changes to them
+        d.findElement(By.id("pick")).click();
+        waitFor("each one is added here");
+        Assert.assertEquals(d.findElement(By.id("pick")).getText(), "Stop picking");
+        Assert.assertEquals(pickInPanel("p1", "User Name"), Map.of("name", "User Name"));
+        Assert.assertEquals(pickInPanel("p2", "User Name"), Map.of("name", "", "why", "Already in the list"));
+        waitFor("already in the list");
+        pickInPanel("p3", "Password");
+        Assert.assertEquals(cards().size(), 2);
+        Assert.assertEquals(d.findElements(By.cssSelector("#elements > li.new")).size(), 1, "only the newest is lit up");
+        Assert.assertEquals(d.findElement(By.cssSelector("[aria-expanded=true]")).getDomAttribute("aria-label"), "Locators of Password", "and open");
+        d.findElement(By.xpath("//input[@aria-label='Name of element 1']")).sendKeys(Keys.chord(Keys.CONTROL, "a"), "Agent", Keys.TAB);
+        d.findElement(By.cssSelector("button[aria-label='Remove Password']")).click();
+        Assert.assertEquals(js("return JSON.stringify(asked.filter(a => a[0] === 'pickChanged').slice(-2))"),
+                "[[\"pickChanged\",[\"p1\",\"Agent\"]],[\"pickChanged\",[\"p3\",null]]]");
+        js("heard({ type: 'acc-unpicked', pick: 'p1' }, { tab: { id: 7 } })");
+        waitFor("'Agent' removed");
+        js("heard({ type: 'acc-picking', on: false }, { tab: { id: 7 } })");
+        Assert.assertEquals(d.findElement(By.id("pick")).getText(), "Pick");
+    }
+
+    /** The page in the tab has {@code n} elements; two others are kept, one with its name. */
+    private void everyKeptPageIsListedOpenedAndDownloaded(int n) throws Exception {
+        js("const copy = (path, name, at) => { const p = structuredClone(page); p.url = 'https://shop.example' + path; p.name = name; p.at = at;"
+                + " store['page:' + p.url] = p; }; copy('/orders', 'Orders', 2); copy('/jsp/login', page.name, 1);"
+                + "window.saved = []; URL.createObjectURL = b => { saved.push(b); return '#'; }; work = work.then(readKept);");
+        var wait = new org.openqa.selenium.support.ui.WebDriverWait(d, java.time.Duration.ofSeconds(5));
+        wait.until(x -> x.findElement(By.id("as-pages")).getText().equals("All pages 3"));
+        d.findElement(By.id("as-pages")).click();
+        By name = By.cssSelector("#pages button.name");
+        Assert.assertEquals(d.findElements(name).stream().map(WebElement::getText).toList(), List.of("Jsp Login", "Orders", "Jsp Login"), "the newest first");
+        Assert.assertTrue(d.findElement(By.cssSelector("#pages li")).getText().contains("In the tab"));
+        Assert.assertTrue(d.findElement(By.cssSelector("#pages li")).getText().contains(n + " elements"));
+
+        // one zip, which Java reads; the older of two pages with one name keeps it
+        d.findElement(By.id("download-all")).click();
+        waitFor("Downloaded accelerator-pages-");
+        Assert.assertTrue(d.findElement(By.id("notes")).getText().contains("'Jsp Login 2'"));
+        String zip = (String) ((JavascriptExecutor) d).executeAsyncScript("const done = arguments[0], r = new FileReader();"
+                + "r.onload = () => done(r.result.split(',')[1]); r.readAsDataURL(saved[0]);");
+        Map<String, String> files = new java.util.TreeMap<>();
+        Path file = Files.write(Files.createTempDirectory("zip").resolve("pages.zip"), java.util.Base64.getDecoder().decode(zip));
+        try (var z = new java.util.zip.ZipFile(file.toFile())) {   // checks the sizes and checksums
+            for (var e : java.util.Collections.list(z.entries())) {
+                files.put(e.getName(), new String(z.getInputStream(e).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        Assert.assertEquals(files.keySet(), java.util.Set.of("pages/jsp-login.yaml", "pages/jsp-login-2.yaml", "pages/orders.yaml",
+                "java/JspLoginPage.java", "java/JspLogin2Page.java", "java/OrdersPage.java"));
+        Assert.assertEquals(com.accelerator.model.PageFileReader.read("Orders", files.get("pages/orders.yaml"), "orders").elementNames().size(), n);
+        Assert.assertTrue(files.get("java/JspLogin2Page.java").contains("class JspLogin2Page"));
+
+        // another page than the one in the tab is shown; picking goes back to the one in the tab
+        d.findElements(name).get(1).click();
+        waitFor("'Orders' isn't the page in the tab");
+        Assert.assertEquals(cards().size(), n);
+        js("loaded(7, { status: 'complete' })");
+        d.findElement(By.id("as-yaml")).click();
+        Assert.assertTrue(d.findElement(By.id("output")).getText().contains("https://shop.example/orders"), "a reload of the tab doesn't change it");
+        d.findElement(By.id("pick")).click();
+        waitFor("each one is added here");
+        Assert.assertEquals(d.findElement(By.id("page-name")).getDomProperty("value"), "Jsp Login");
+        js("heard({ type: 'acc-picking', on: false }, { tab: { id: 7 } })");
+
+        // deleted, one or all, and put back
+        d.findElement(By.id("as-pages")).click();
+        d.findElement(By.cssSelector("#pages button[aria-label='Delete Orders']")).click();
+        waitFor("The list of 'Orders' is deleted.");
+        Assert.assertEquals(d.findElements(name).size(), 2);
+        d.findElement(By.id("clear-all")).click();
+        waitFor("2 pages deleted.");
+        Assert.assertEquals(js("return Object.keys(store).length"), 0L);
+        Assert.assertFalse(d.findElement(By.id("views")).isDisplayed());
+        d.findElement(By.cssSelector("#status button")).click();
+        waitFor("Put back.");
+        Assert.assertEquals(d.findElement(By.id("as-pages")).getText(), "All pages 2");
+        d.findElement(By.id("as-list")).click();
+        Assert.assertEquals(cards().size(), n, "the page in the tab has its elements again");
+    }
+
+    private List<WebElement> cards() {
+        return d.findElements(By.cssSelector("#elements > li"));
+    }
+
+    /** Opens the element's card and makes its second locator the first; returns that locator. */
+    private String useSecond(String element) {
+        WebElement toggle = d.findElement(By.cssSelector("button[aria-label='Locators of " + element + "']"));
+        if (!"true".equals(toggle.getDomAttribute("aria-expanded"))) {
+            toggle.click();
+        }
+        String second = d.findElements(By.cssSelector(".locators code")).get(1).getText();
+        d.findElement(By.cssSelector(".locators button[aria-label^='Use first']")).click();
+        Assert.assertEquals(d.findElement(By.cssSelector(".locators code")).getText(), second);
+        return second;
+    }
+
+    /** The page's message for a picked element, from the tab the panel looks at; returns the panel's answer. */
+    private Object pickInPanel(String id, String name) {
+        return ((JavascriptExecutor) d).executeAsyncScript("const [id, name, done] = arguments;"
+                + "heard({ type: 'acc-picked', pick: id, result: { url: FOUND.url, notes: [],"
+                + " elements: FOUND.elements.filter(e => e.name === name) } }, { tab: { id: 7 } }, done);", id, name);
+    }
+
+    private void waitFor(String text) {
+        new org.openqa.selenium.support.ui.WebDriverWait(d, java.time.Duration.ofSeconds(5))
+                .until(x -> x.findElement(By.id("status")).getText().contains(text));
+    }
+
+    private void open(String url) {
+        d.switchTo().defaultContent();
+        d.get(ConfigManager.baseUrl() + url);
+        Waits.pageReady();
+        Scanner.waitUntilStable(d);
+    }
+
+    /** What the panel would hold after Capture: the page's elements, then those of its frames. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> captured(String name) throws Exception {
+        JavascriptExecutor js = (JavascriptExecutor) d;
+        String scripts = script("resolve.js", "page.js");
+        List<WebElement> iframes = d.findElements(By.tagName("iframe"));
+        for (WebElement f : iframes) {
+            d.switchTo().frame(f);
+            js.executeScript(scripts);
+            d.switchTo().defaultContent();
+        }
+        Map<String, Object> top = (Map<String, Object>) js.executeScript(scripts + "return globalThis.__accPage.capture();");
+        List<Object> inside = new ArrayList<>();
+        for (WebElement f : iframes) {
+            d.switchTo().frame(f);
+            inside.add(js.executeAsyncScript("const done = arguments[0]; globalThis.__accPage.captureFrame().then(done);"));
+            d.switchTo().defaultContent();
+        }
+        Map<String, Object> page = new HashMap<>(top);
+        page.put("inside", inside);
+        page.put("name", name);
+        return page;
+    }
+
+    private String export(String expression, Map<String, Object> found) throws Exception {
+        return (String) ((JavascriptExecutor) d).executeScript(
+                script("settings.js", "resolve.js", "model.js", "export-yaml.js", "export-java.js") + """
+                const found = arguments[0];
+                const page = { url: found.url, name: found.name, elements: [], frames: {} };
+                accAdd(page.elements, found.elements, null);
+                for (const f of found.frames) {
+                  const inside = found.inside.find(a => a && a.no === f.no);
+                  if (inside && inside.elements.length) { page.frames[f.name] = f.locator; accAdd(page.elements, inside.elements, f.name); }
+                }
+                return""" + " " + expression + ";", found);
+    }
+
+    private String script(String... files) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        for (String f : files) {
+            sb.append(Files.readString(dir.resolve(f))).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static Class<?> compile(String java, String name) throws Exception {
+        Path out = Files.createTempDirectory("page-object");
+        Path source = Files.writeString(out.resolve(name + ".java"), java);
+        var errors = new java.io.ByteArrayOutputStream();
+        int exit = ToolProvider.getSystemJavaCompiler().run(null, null, errors, "-encoding", "UTF-8", "-cp",
+                System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
+                "-d", out.toString(), source.toString());
+        Assert.assertEquals(exit, 0, errors + "\n" + java);
+        return new URLClassLoader(new URL[]{out.toUri().toURL()}, ExtensionBrowserTest.class.getClassLoader()).loadClass(name);
+    }
+}

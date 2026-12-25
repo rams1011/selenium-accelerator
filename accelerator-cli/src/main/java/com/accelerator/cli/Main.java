@@ -2,6 +2,7 @@ package com.accelerator.cli;
 
 import com.accelerator.generator.Coverage;
 import com.accelerator.generator.Stability;
+import com.accelerator.generator.ExtensionWriter;
 import com.accelerator.generator.Flows;
 import com.accelerator.generator.PageGenerator;
 import com.accelerator.data.FormData;
@@ -39,6 +40,7 @@ public final class Main {
         COMMANDS.put("crawl", "Follow links from --url and write a page file for each page (--max-pages, --urls, --sitemap)");
         COMMANDS.put("explore", "Crawl and also click menus, tabs and dialogs (risky actions are never clicked)");
         COMMANDS.put("watch", "You use the app in a browser; every page you open gets a page file");
+        COMMANDS.put("pick", "You click elements in a browser; only those are added to the page's file: pick [page address]");
         COMMANDS.put("diff", "Compare pages with their page files: missing, fallback-only and new elements (--url, --crawl); exit 1 if missing");
         COMMANDS.put("common", "Move the elements most page files share (menu, header) to common.yaml: common [dir] (--dry-run, --min 80%)");
         COMMANDS.put("tidy-rows", "Replace page file entries written once per row with one element per control: tidy-rows <file|dir> (--dry-run)");
@@ -51,6 +53,7 @@ public final class Main {
         COMMANDS.put("stability", "How likely each element's primary locator is to break, 0-100, weakest first (target/locator-stability.md)");
         COMMANDS.put("heal", "Apply target/healing-report.json to the page files (--pr: on a branch, with a pull request)");
         COMMANDS.put("codegen", "Page objects (and --feature files) from page files: codegen <dir> --package com.acme.pages");
+        COMMANDS.put("extension", "Write Pick and Capture as a Chrome and Edge extension to load unpacked (--out, default target/extension)");
         COMMANDS.put("version", "Print the accelerator version");
         COMMANDS.put("help", "This text; '<command> --help' for a command's options");
     }
@@ -77,6 +80,7 @@ public final class Main {
                 case "crawl" -> PageGenerator.execute(with("--crawl", rest));
                 case "explore" -> PageGenerator.execute(with("--explore", rest));
                 case "watch" -> PageGenerator.execute(with("--watch", rest));
+                case "pick" -> PageGenerator.execute(with("--pick", rest));
                 case "record" -> PageGenerator.execute(with("--record", rest));
                 case "diff" -> PageGenerator.execute(with("--diff", rest));
                 case "tidy-rows" -> PageGenerator.execute(with("--tidy-rows", rest));
@@ -89,6 +93,7 @@ public final class Main {
                 case "codegen" -> PageGenerator.execute(with("--code", rest));
                 case "migrate" -> migrate(rest, out);
                 case "data" -> data(rest, out, err);
+                case "extension" -> ExtensionWriter.run(rest, version(), out);
                 case "version" -> {
                     out.println("accelerator " + version());
                     yield 0;

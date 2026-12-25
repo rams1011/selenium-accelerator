@@ -25,10 +25,16 @@ final class WatchConsole {
         Set<String> errorsShown = new HashSet<>();
         AtomicBoolean quit = new AtomicBoolean();
         System.out.println();
-        System.out.println(">>> Watching. Use the application in the browser: each page you open is added to " + o.outDir);
-        System.out.println(">>> A dialog, tab or panel: click Capture (bottom right), press Alt+Shift+C, or type c and Enter here.");
-        System.out.println(">>> Only some elements: click Pick, press Alt+Shift+P, or type p and Enter here; then click them and press Enter.");
-        System.out.println(">>> Finish: type q and Enter here, or close the browser.");
+        if (o.pick) {
+            System.out.println(">>> Go to a page, click Pick (bottom right), click the elements you want, then Add. Only those are added to "
+                    + o.outDir);
+            System.out.println(">>> Shift+click takes everything in a form or section. Finish: close the browser, or type q and Enter here.");
+        } else {
+            System.out.println(">>> Watching. Use the application in the browser: each page you open is added to " + o.outDir);
+            System.out.println(">>> A dialog, tab or panel: click Capture (bottom right), press Alt+Shift+C, or type c and Enter here.");
+            System.out.println(">>> Only some elements: click Pick, press Alt+Shift+P, or type p and Enter here; then click them and press Enter.");
+            System.out.println(">>> Finish: type q and Enter here, or close the browser.");
+        }
         Thread input = new Thread(() -> {
             try {
                 BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
@@ -43,7 +49,7 @@ final class WatchConsole {
                     } else if (c.equals("p") || c.equals("pick")) {
                         w.pick();
                     } else {
-                        System.out.println("  c + Enter: capture what is on screen; p + Enter: pick elements; q + Enter: finish");
+                        System.out.println("  " + (o.pick ? "" : "c + Enter: capture what is on screen; ") + "p + Enter: pick elements; q + Enter: finish");
                     }
                 }
             } catch (IOException ignored) {

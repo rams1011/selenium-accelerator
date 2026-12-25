@@ -5,6 +5,7 @@ import com.accelerator.healing.HealingReport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
+import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 import java.io.IOException;
@@ -18,9 +19,25 @@ import java.util.concurrent.TimeUnit;
 /** Locator stability, the healing history and heal --pr, without a browser. */
 public class Phase7Test {
 
+    /** Where the suite keeps fingerprints (LocalSiteSetup): put back, or later tests write into the source tree. */
+    private static String suiteStore;
+
+    @BeforeClass
+    public void rememberStore() {
+        suiteStore = System.getProperty("healing.store");   // not at class load: that is before the suite sets it
+    }
+
+    private static void restoreStore() {
+        if (suiteStore == null) {
+            System.clearProperty("healing.store");
+        } else {
+            System.setProperty("healing.store", suiteStore);
+        }
+    }
+
     @AfterMethod(alwaysRun = true)
     public void clear() {
-        System.clearProperty("healing.store");
+        restoreStore();
         System.clearProperty("healing.learn");
     }
 

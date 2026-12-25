@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Accelerator Picker",
+  "description": "Pick or capture the elements of a page as a page file or a Selenium page object. Reads a page only when you click its icon; nothing leaves your computer.",
+  "version": "0.0.0",
+  "minimum_chrome_version": "116",
+  "action": { "default_title": "Pick or capture this page's elements" },
+  "background": { "service_worker": "worker.js" },
+  "side_panel": { "default_path": "panel.html" },
+  "permissions": ["activeTab", "scripting", "sidePanel", "storage"],
+  "optional_host_permissions": ["*://*/*"]
+}

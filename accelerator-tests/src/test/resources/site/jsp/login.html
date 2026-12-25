@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Claims - Login</title></head>
+<body>
+<!-- A servlet/JSP page: tables only for layout, no labels, no ids; the inner table holds the form -->
+<table width="100%">
+  <tr><td><a href="/home.html">Claims home</a></td><td align="right"><a href="/forms.html">Help desk</a></td></tr>
+  <tr><td colspan="2">
+    <form name="loginForm" action="#" method="post" onsubmit="document.getElementById('body').innerHTML='<h1>Welcome</h1><button type=button>New claim</button>';return false">
+      <table id="body">
+        <tr><td colspan="2"><h2>Sign in to Claims</h2></td></tr>
+        <tr><td>User Name:</td><td><input type="text" name="userName"></td></tr>
+        <tr><td>Password:</td><td><input type="password" name="password"></td></tr>
+        <tr><td></td><td><input type="submit" value="Login"> <input type="reset" value="Clear"></td></tr>
+      </table>
+    </form>
+  </td></tr>
+</table>
+</body>
+</html>

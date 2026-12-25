@@ -39,7 +39,7 @@ public class RowsTest {
                 "/rows/cards.html", "/rows/list.html", "/rows/kanban.html", "/rows/hover.html", "/rows/same-names.html",
                 "/rows/no-text.html", "/rows/one-row.html", "/rows/empty.html", "/rows/landing.html", "/rows/permissions.html",
                 "/rows/dashboard.html", "/rows/settings-form.html", "/rows/employees.html",
-                "/rows/wrapped-cards.html", "/rows/unaligned.html"));
+                "/rows/wrapped-cards.html", "/rows/unaligned.html", "/rows/requests.html", "/rows/approvals.html"));
         var args = new java.util.ArrayList<>(List.of("--urls", urls.toString(), "--out", out.toString(), "--no-shots",
                 "-Dhealing.store.update=false"));
         if (merge) {
@@ -73,6 +73,17 @@ public class RowsTest {
         has("same-names", "name", "Edit row button");
         has("same-names", "department", "Edit row button");
         has("no-text", "index", "Take row button");
+    }
+
+    @Test
+    public void rowsWithDetailRowsBetweenThemAndNoTextOfTheirOwn() throws Exception {
+        has("requests", "id", "View request row link");
+        Assert.assertEquals(page("requests").locators("View request row link").get(0), "xpath=//*[@id='requests']//tr"
+                + "[.//a[@href='/requests/view?id=${id}']]//a[normalize-space()='View request']");
+        Assert.assertEquals(page("requests").elementNames().stream().filter(n -> n.contains("View request")).count(), 1L);
+        has("approvals", "index", "Approve row button");
+        Assert.assertTrue(page("approvals").locators("Approve row button").get(0).contains("[count(td|th)=3])[${index}]"),
+                "the detail rows aren't counted: " + page("approvals").locators("Approve row button"));
     }
 
     @Test
