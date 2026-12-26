@@ -7,6 +7,9 @@ Each release lists what test projects must change under "Upgrade notes".
 ## [Unreleased]
 
 ### Fixed
+- **The extension's icon** opened the panel but didn't close it, and did nothing while another extension's panel was open
+  for the tab. A click now closes an open panel, and replaces the other extension's. On a page the panel can't read yet,
+  the first click still gives it access and leaves it open.
 - **Picking a table's cell in the panel** (`pick --panel` and the extension) looked as if nothing was picked, and a second
   cell took the table out of the list again. The panel now says that the list has the whole table, and shows a plain
   XPath for the cell, to copy into any tool: its row by a text in it (the person or number, not the role), its column by

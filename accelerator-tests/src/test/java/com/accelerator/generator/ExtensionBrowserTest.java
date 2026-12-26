@@ -244,6 +244,51 @@ public class ExtensionBrowserTest {
         return ((JavascriptExecutor) d).executeScript(script);
     }
 
+    /** The worker and the panel with stand-ins: what a click on the icon does, by what the panel shows. */
+    @Test
+    public void theIconOpensAndClosesThePanel() throws Exception {
+        String standIn = """
+                <script>const none = { addListener() {} }, on = {}, said = [], opens = [];
+                const event = name => ({ addListener(f) { (on[name] = on[name] || []).push(f); } });
+                let readable = true, closed = 0;
+                window.close = () => { closed++; };
+                window.chrome = { action: { onClicked: event('icon') },
+                  runtime: { onMessage: event('message'), sendMessage: async m => { on.message.forEach(f => f(m, {})); } },
+                  sidePanel: { open: async o => { opens.push(JSON.stringify(o)); }, onOpened: event('opened'), onClosed: event('closed') },
+                  tabs: { query: async () => [{ id: 7, windowId: 3 }], onActivated: event('tab'), onUpdated: none }, permissions: {},
+                  storage: { local: { get: async () => ({}), set: async () => {}, remove: async () => {} } },
+                  scripting: { executeScript: async o => { if (!readable) throw new Error('Cannot access contents of the page');
+                    said.push(...(o.args || []).slice(0, 1)); return [{ result: o.args && o.args[0] === 'pick' ? o.args[1][0] : { url: 'http://localhost/a', title: 'A', picking: false } }]; } } };
+                const pause = () => new Promise(r => setTimeout(r, 20));
+                const click = async windowId => { await pause(); on.icon[0]({ id: 7, windowId }); await work; const n = closed; closed = 0; return n; };
+                </script><script src="worker.js"></script>""";
+        Path panel = dir.resolve("panel-icon.html");
+        Files.writeString(panel, Files.readString(dir.resolve("panel.html")).replace("<script src=\"settings.js\">", standIn + "<script src=\"settings.js\">"));
+        d.get(panel.toUri().toString());
+        Object got = ((JavascriptExecutor) d).executeAsyncScript("""
+                const done = arguments[0], r = [];
+                (async () => {
+                  await work;
+                  r.push('open: ' + await click(3), 'in another window: ' + await click(4));
+                  on.closed.forEach(f => f({ windowId: 3 }));
+                  r.push('behind another panel: ' + await click(3), 'in front again: ' + await click(3));
+                  on.closed.forEach(f => f({ windowId: 3 })); await pause();
+                  on.icon[0]({ id: 7, windowId: 3 }); on.opened.forEach(f => f({ windowId: 3 })); await work;
+                  r.push('opened by this click: ' + closed);
+                  readable = false; on.tab.forEach(f => f()); await work; readable = true;
+                  r.push('gives access: ' + await click(3), 'has access: ' + await click(3));
+                  readable = false; on.tab.forEach(f => f()); await work;
+                  r.push('never readable: ' + await click(3)); readable = true; on.tab.forEach(f => f()); await work;
+                  document.getElementById('pick').click(); await pause(); await work; said.length = 0;
+                  r.push('picking: ' + await click(3) + ' ' + said.join());
+                  r.push([...new Set(opens)].join());
+                  done(r);
+                })().catch(e => done([String(e)]));""");
+        Assert.assertEquals(got, List.of("open: 1", "in another window: 0", "behind another panel: 0", "in front again: 1",
+                "opened by this click: 0", "gives access: 0", "has access: 1", "never readable: 1", "picking: 1 pick",
+                "{\"tabId\":7}"));
+    }
+
     @Test
     public void thePanelKeepsRenamesReordersAndExportsTheList() throws Exception {
         open("/jsp/login.html");
