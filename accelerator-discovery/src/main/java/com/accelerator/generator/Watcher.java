@@ -82,6 +82,8 @@ public final class Watcher {
     private final WatchRetries retries = new WatchRetries();
     /** Pages given up on: not scanned again in this run. */
     private final Set<String> failed = new HashSet<>();
+    /** Page files this watch wrote itself, not merged into. */
+    private final Set<Path> ownFiles = new HashSet<>();
     /** The sign-in form shown in place of a page: written to login.yaml once. */
     private final WatchSignIn signIn;
     /** A second record of a page: text that differs is data. */
@@ -190,6 +192,9 @@ public final class Watcher {
                 return form;
             }
             String key = Urls.key(url);
+            if (!signIn.setup().beforePage(!pages.containsKey(key))) {
+                return null;   // the sign-in form is back
+            }
             if (lastUrl != null && !Urls.key(lastUrl).equals(key)) {
                 WatchPage.Click way = clickThatLed(lastUrl);
                 if (way != null) {
@@ -211,6 +216,10 @@ public final class Watcher {
                         browser.status("Page generator: not saved, --max-pages " + o.maxPages + " reached", "warn");
                     }
                 }
+            }
+            if (picked == null && pages.containsKey(key)) {
+                Page page = pages.get(key);
+                signIn.setup().afterPage(page.name(), page.file(), ownFiles.contains(page.file()));
             }
             if (picked != null) {
                 done = addPicks(picked, pages.get(key));
@@ -240,8 +249,9 @@ public final class Watcher {
         if (!finished.compareAndSet(false, true)) {
             return null;
         }
-        Path file = report.write(o, List.of());
         System.out.println();
+        signIn.setup().finish();
+        Path file = report.write(o, List.of());
         System.out.printf("Watched %d page(s); %d capture(s) and pick(s) added %d element(s)%n", pages.size(), captures, elementsAdded);
         System.out.println("Crawl report: " + file.toAbsolutePath()
                 + (o.saveUrls == null ? "" : "; pages saved to " + o.saveUrls.toAbsolutePath()));
@@ -323,6 +333,9 @@ public final class Watcher {
                 report.rows(result.rowHint());
             }
             report.dataFrom(file, written);
+            if (!result.merged() && !o.print) {
+                ownFiles.add(file);
+            }
             int count = written.size();
             boolean merged = existed && !o.force;
             outcome = o.print ? "printed, " + count + " element(s)"

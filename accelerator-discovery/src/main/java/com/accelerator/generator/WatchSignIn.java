@@ -22,6 +22,8 @@ final class WatchSignIn {
     private final WatchPage browser;
     private final CrawlReport report;
     private final WatchRetries retries;
+    /** Writes the project's auth.* settings from this sign-in. */
+    private final SignInSetup setup;
     /** The form has been written (or given up on) in this run. */
     private boolean done;
 
@@ -32,6 +34,7 @@ final class WatchSignIn {
         this.browser = browser;
         this.report = report;
         this.retries = retries;
+        this.setup = new SignInSetup(driver, o, browser, report);
     }
 
     /** The page file of the sign-in form: what the person picks or captures while it is shown goes there. */
@@ -39,11 +42,22 @@ final class WatchSignIn {
         return o.outDir.resolve("login.yaml");
     }
 
+    SignInSetup setup() {
+        return setup;
+    }
+
+    /** One look at the form while it is shown: {@link #write}, and what the auth.* settings need to know of it. */
+    String capture() throws IOException {
+        String line = write();
+        setup.formShown(file());
+        return line;
+    }
+
     /**
      * Writes the sign-in form to login.yaml the first time it shows; null after that and while it is still shown.
      * With {@code --watch-first-scan none} only says that it is there: the person picks or captures what they want.
      */
-    String capture() throws IOException {
+    private String write() throws IOException {
         if (done) {
             return null;
         }
@@ -92,8 +106,7 @@ final class WatchSignIn {
         String line = "  sign-in form at " + Urls.relativeTo(now, origin) + " -> " + file.getFileName() + ": " + outcome
                 + "; the page behind it is scanned once you have signed in";
         System.out.println(line);
-        System.out.println("    tests sign in with Auth.signInAs(\"<user>\"): set auth.page=Login and auth.username,"
-                + " auth.password, auth.submit to the names in login.yaml");
+        System.out.println("    " + setup.hint());
         browser.status("Page generator: sign-in form saved in " + file.getFileName() + "; sign in to go on", "done");
         return line;
     }

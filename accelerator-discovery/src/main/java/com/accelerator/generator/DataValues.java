@@ -35,7 +35,7 @@ public final class DataValues {
         for (String v : inline.split("[;,]")) {
             add(out, v);
         }
-        Path file = Path.of(ConfigManager.get("generator.data.file", DEFAULT_FILE));
+        Path file = file();
         if (Files.isRegularFile(file)) {
             try {
                 for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
@@ -51,6 +51,25 @@ public final class DataValues {
             out.addAll(LEARNED);
         }
         return out;
+    }
+
+    /** The file with one value per line ({@code generator.data.file}). */
+    static Path file() {
+        return Path.of(ConfigManager.get("generator.data.file", DEFAULT_FILE));
+    }
+
+    /** Learns the value and adds it to the file for later runs. False when it was known already. */
+    static boolean remember(String value) throws IOException {
+        String v = value.replaceAll("\\s+", " ").trim();
+        if (v.length() < 3 || all().contains(v)) {
+            return false;
+        }
+        learn(v);
+        Path file = file().toAbsolutePath();
+        String old = Files.exists(file) ? Files.readString(file, StandardCharsets.UTF_8) : "";
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, old + (old.isEmpty() || old.endsWith("\n") ? "" : "\n") + v + "\n", StandardCharsets.UTF_8);
+        return true;
     }
 
     /** Text seen to change between two records of a page: data from now on in this run. */
