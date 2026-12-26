@@ -64,14 +64,17 @@ public final class ObjectRepository {
 
     /**
      * Looks the element up on the page, the pages it extends, then common.yaml. "Other Page > Element" looks on
-     * another page (and what that page extends). Empty if it isn't defined.
+     * another page (and what that page extends), then in common.yaml, where a shared element may have moved.
+     * Empty if it isn't defined.
      */
     public static Optional<Entry> find(PageModel page, String reference) {
         String ref = reference.trim();
         int sep = ref.indexOf(" > ");
         if (sep > 0) {
             PageModel other = page(ref.substring(0, sep));
-            return findIn(other, ref.substring(sep + 3).trim(), other.name() + " > ");
+            String name = ref.substring(sep + 3).trim();
+            return findIn(other, name, other.name() + " > ")
+                    .or(() -> common().element(name).map(e -> entry(name, e, COMMON)));
         }
         if (page != null) {
             Optional<Entry> found = findIn(page, ref, "");

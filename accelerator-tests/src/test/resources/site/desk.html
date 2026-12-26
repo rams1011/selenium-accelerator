@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Desk</title>
+<style>[hidden]{display:none}</style></head>
+<body>
+<!-- An app behind a sign-in form at the same address (SignInSettingsTest): the header has the user's name, and its
+     Sign out button has the same class as the form's Sign in button. ?code asks for a one-time code, ?plain has no header -->
+<div id="app"></div>
+<script>
+  const app = document.getElementById('app');
+  const has = p => location.search.includes(p);
+  function form(error) {
+    app.innerHTML = '<main><h1>Sign in</h1><form id="f"><label for="who">Email</label><input id="who" type="email" autocomplete="username">'
+      + '<label for="pw">Password</label><input id="pw" type="password"><button type="button" class="link">Show password</button>'
+      + '<button class="btn">Sign in with SSO</button><button class="btn">Sign in</button>'
+      + (error ? '<p role="alert">Wrong email or password</p>' : '') + '</form></main>';
+    document.getElementById('f').addEventListener('submit', e => {
+      e.preventDefault();
+      // as React does: what is typed is in the value attribute too
+      document.querySelectorAll('input').forEach(i => i.setAttribute('value', i.value));
+      const ok = document.getElementById('pw').value === 'desk-test-only';
+      app.innerHTML = '<p>One moment</p>';
+      setTimeout(() => ok ? (has('code') ? code() : enter()) : form(true), 300);
+    });
+  }
+  function code() {
+    app.innerHTML = '<main><h1>Check your phone</h1><label for="c">Code</label><input id="c" autocomplete="one-time-code"><button id="go">Verify</button></main>';
+    document.getElementById('go').addEventListener('click', enter);
+  }
+  function enter() { localStorage.setItem('desk', 'in'); home(); }
+  function home() {
+    app.innerHTML = (has('plain') ? '' : '<header><a href="/desk.html">Desk</a><nav><a href="/desk.html#trips">Trips</a></nav>'
+      + '<button type="button" class="user-menu"><span class="user-name">Dana Reed</span></button>'
+      + '<button type="button" class="btn" id="out">Sign out</button></header>')
+      + '<main><h1>Trips</h1><button type="button">New trip</button><button type="button">Message Dana Reed</button></main>';
+    const out = document.getElementById('out');
+    if (out) out.addEventListener('click', () => { localStorage.removeItem('desk'); form(); });
+  }
+  localStorage.getItem('desk') ? home() : form();
+</script>
+</body>
+</html>

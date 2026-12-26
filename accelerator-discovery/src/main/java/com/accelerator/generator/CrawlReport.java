@@ -41,6 +41,7 @@ final class CrawlReport {
     private final List<String> states = new ArrayList<>();
     private final List<String> data = new ArrayList<>();
     private final List<String> rowHints = new ArrayList<>();
+    private final List<String> signIn = new ArrayList<>();
     private final Map<String, String> found = new LinkedHashMap<>();
     /** From one url to another (or to a page state, by name), by link, click or visit. */
     private record Edge(String fromUrl, String toUrl, String toName, String label, String how, List<String> locators,
@@ -147,6 +148,11 @@ final class CrawlReport {
         if (hint != null) {
             rowHints.add(hint);
         }
+    }
+
+    /** What the watch wrote to sign in with ({@link SignInSetup}). */
+    synchronized void signIn(String line) {
+        signIn.add(line);
     }
 
     /** Elements that became one element per row (${...}). */
@@ -277,6 +283,10 @@ final class CrawlReport {
         if (!rowHints.isEmpty()) {
             sb.append("\n## Entries written once per row\n\n");
             rowHints.forEach(h -> sb.append("- ").append(h).append('\n'));
+        }
+        if (!signIn.isEmpty()) {
+            sb.append("\n## Sign-in\n\n");
+            signIn.forEach(s -> sb.append("- ").append(s).append('\n'));
         }
         if (!notVisited.isEmpty()) {
             sb.append("\n## Found but not visited (--max-pages)\n\n");

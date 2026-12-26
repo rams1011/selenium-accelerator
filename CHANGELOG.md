@@ -41,6 +41,13 @@ Each release lists what test projects must change under "Upgrade notes".
 - Cards and list items line up a control with no name even when one item wraps it in an extra `div` or `span`.
 
 ### Added
+- **`watch` writes the sign-in settings**: sign in while it runs, and the `auth.*` settings and the test user's name are
+  added to `config/default.properties` (`generator.auth.file`; empty turns it off), unless it has `auth.*` settings
+  already. `auth.signed.in` is the Sign out button, else the user's menu, else a menu link, added to the page file when
+  the scan left it out; a locator that would also find something on the sign-in form is not used. The password is
+  never read: set `UI_USERS_USER_PASSWORD`. The signed-in user's name goes to `generator/data-values.txt`, so it is in
+  no element name or locator. What a sign-in needs beyond that (a one-time code, another field) is said in the console.
+- `Page > Element` also finds an element that has moved from that page to `common.yaml`.
 - **`watch` and `pick` offer to move shared elements** to `common.yaml` when they end: they list them and ask first.
 - **`pick --panel`** (a trial): the browser extension's panel at the side of the browser's window; **Save to project** adds
   the picked elements to the page files. Closing the panel keeps the list and shows an **Open panel** button on the page.

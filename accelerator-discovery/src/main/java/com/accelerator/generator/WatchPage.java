@@ -53,6 +53,8 @@ final class WatchPage {
                 if (c != null) {
                     lastClick.set(c);
                 }
+            } else if (m instanceof String text && text.startsWith("user:")) {
+                typedUser.set(text.substring("user:".length()));
             }
         });
     }
@@ -189,6 +191,20 @@ final class WatchPage {
             // loading, or an alert is open: the click stays in sessionStorage for the next look
         }
         return viaChannel != null ? viaChannel : stored;   // the same click both ways: the channel's came first
+    }
+
+    /** The user name typed in a sign-in form, from the BiDi channel, until {@link #takeUser()} takes it. */
+    private final java.util.concurrent.atomic.AtomicReference<String> typedUser = new java.util.concurrent.atomic.AtomicReference<>();
+
+    /** The user name typed in the sign-in form when it was sent, since the last call; null for none. */
+    String takeUser() {
+        String viaChannel = typedUser.getAndSet(null);
+        try {
+            Object kept = js("return window.__accWatchUser ? window.__accWatchUser() : null;");
+            return viaChannel != null ? viaChannel : kept == null ? null : String.valueOf(kept);
+        } catch (WebDriverException e) {
+            return viaChannel;   // loading: it stays in sessionStorage for the next look
+        }
     }
 
     /** Waits up to {@code ms} between steps; a capture or pick request ends the wait at once. */

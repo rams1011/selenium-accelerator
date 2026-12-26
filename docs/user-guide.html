@@ -390,7 +390,7 @@ base.url=https://qa.acme.example
   <ol class="steps">
     <li><div><b>A browser opens</b> at <code>base.url</code>. If the application shows its sign-in form, the console says so and it is saved as <code>login.yaml</code>:
 <pre><code>  sign-in form at / -&gt; login.yaml: written: 4 element(s); the page behind it is scanned once you have signed in</code></pre></div></li>
-    <li><div><b>Sign in</b> in that window, as a test user. Your typing isn't recorded; only the form's elements are.</div></li>
+    <li><div><b>Sign in</b> in that window, as a test user. The generator keeps the form's elements and the user name you type, for the tests' sign-in settings (step 8). It never reads the password.</div></li>
     <li><div><b>Open the pages your tests need</b>: the menu, a list, a form. Each new address becomes a file, named from its path:
 <pre><code>[1] /trips -&gt; Trips: written: 23 element(s)
 [2] /trips/new -&gt; Trips New: written: 31 element(s)</code></pre>
@@ -427,7 +427,17 @@ base.url=https://qa.acme.example
   </ol>
 
   <h3 id="start-8">Step 8 &#xB7; Tell the tests how to sign in</h3>
-  <p>Every test gets a new browser, so tests that need a signed-in user sign in first. Test classes that extend <code>SignedInTest</code> do it before each test, through <code>login.yaml</code>, and sign in only once per user per run; later browsers get a copy of the session. Name the user and the form's elements in <code>default.properties</code>:</p>
+  <p>Every test gets a new browser, so tests that need a signed-in user sign in first. Test classes that extend <code>SignedInTest</code> do it before each test, through <code>login.yaml</code>, and sign in only once per user per run; later browsers get a copy of the session.</p>
+  <p>If you signed in while <code>--watch</code> ran, the settings are written already, and the console showed them:</p>
+<pre><code>  sign-in settings -&gt; src\test\resources\config\default.properties
+    users.user.username=qa.user@acme.example
+    auth.page=Login
+    auth.username=Email
+    auth.password=Password
+    auth.submit=Sign in button
+    auth.signed.in=Trips &gt; Sign out button
+  set the environment variable UI_USERS_USER_PASSWORD to the password: tests that extend SignedInTest, or call Auth.signInAs("user"), then sign in</code></pre>
+  <p>Only the password is left to set, as below. The generator writes them once: a file with an <code>auth.*</code> setting is never changed. A line it could not fill in is a comment (<code># auth.signed.in=</code>), with a <code>to do</code> in the console. It writes nothing when you sign in on another site (an identity provider), in two steps (the user name first, the password on the next screen), or with <code>pick</code>. Then, or for another user, name the user and the form's elements in <code>default.properties</code> yourself:</p>
 <pre><code><span class="c"># the test user SignedInTest signs in as</span>
 auth.default.user=admin
 
@@ -438,7 +448,7 @@ auth.password=Password
 auth.submit=Sign in button
 auth.signed.in=Trips &gt; My trips link</code></pre>
   <p>The values are element names: use the ones in your <code>login.yaml</code>. <code>auth.signed.in</code> names an element of a page you reach once signed in (<code>Page &gt; Element</code>) that is <b>never on the sign-in page</b>, not even through a fallback locator. A menu link is a good choice. The accelerator stops the sign-in with a clear message if any of its locators matches the sign-in form, and also requires the password field to be gone, so a rejected password fails at the sign-in, not on a later page. It is also how a copied session is checked: without <code>auth.signed.in</code>, sessions aren't shared, and every browser signs in through the form (a warning says so once per run).</p>
-  <p>The user name and password come from environment variables, never from a file. The name is the key in capitals with dots as underscores, prefixed <code>UI_</code>:</p>
+  <p>The password comes from an environment variable, never from a file; the user name can too, and then wins over the one in the file. The variable's name is the key in capitals with dots as underscores, prefixed <code>UI_</code>:</p>
 <pre><code>$env:UI_USERS_ADMIN_USERNAME = "qa.admin@acme.example"
 $env:UI_USERS_ADMIN_PASSWORD = "&lt;password&gt;"</code></pre>
   <p>Without them, signed-in tests are skipped with a line naming the variables. In CI, set <code>auth.missing.user=fail</code> so a missing secret fails the run instead.</p>
@@ -595,7 +605,7 @@ public class TripsTest extends SignedInTest {
       <tr><td class="wrap">Save something, for example "Save profile"</td><td class="wrap">A status, alert or toast message that appears afterwards ("Profile saved.") is added by itself once it is still there half a second later: <code>message on /admin/people/...: 1 element(s) added</code>. Messages are told apart by their role and class, not their text, so a second save adds nothing.</td></tr>
       <tr><td class="wrap">Something without new fields (an expanded section, a panel of text): click <b>Capture</b> (bottom right of the page), press <b>Alt+Shift+C</b>, or type <code>c</code> and Enter in the console</td><td class="wrap">Adds what is new on screen to the current page's file. The Capture button itself is never part of a page file.</td></tr>
       <tr><td class="wrap">Only some elements: click <b>Pick</b> (next to Capture), press <b>Alt+Shift+P</b>, or type <code>p</code> and Enter in the console. Then click each element you want; <b>Shift+click</b> a container for everything inside it; <b>arrow Up</b>/<b>Down</b> outline the parent or go back; rename them in the list if you like; <b>Enter</b> adds them, <b>Esc</b> cancels.</td><td class="wrap">Adds just those elements, with the scanner's names and locators, merged like a capture: <code>pick on /claims: added 'Save claim button'</code>, or <code>'Save claim button' is already in the file as 'Save button'</code>. The outline's label shows the name before you click, and <i>weak locator</i> when only the element's place finds it (one row's button in a table): pick something with an id, label or text around it if you can. Picked elements are kept even where a scan leaves them out: inside a table, a repeated card, or plain text (a <code>message</code> found by the part of its text that stays, e.g. <code>Total message</code>). The page gets none of your clicks while you pick, so links and buttons don't act. For a menu that opens on hover, open it, press Alt+Shift+P, then move through it with Tab and select with <b>Space</b>. <b>Dropdowns:</b> pick the closed box, not its options (<code>When I select "Admin" from "User Role dropdown"</code> finds the option by its text). Custom dropdowns without a <code>&lt;select&gt;</code> (OrangeHRM's "-- Select --") are recognised: a click on the text or arrow picks the whole box, named after the label above it and found from that label. A name you type that ends with a kind (<code>Account status dropdown</code>) is kept as typed and sets the kind. Not inside iframes. To write only what you pick, start with <code>--watch-first-scan none --no-auto-capture</code>: pages are then not scanned when they open.</td></tr>
-      <tr><td class="wrap">The app shows its sign-in form in place of the page you opened (same address)</td><td class="wrap">Saves the form in <code>login.yaml</code> once (<code>sign-in form at /trips -&gt; login.yaml</code>) and scans nothing else while it is shown. Once you have signed in, the page behind it is scanned as usual. Set <code>auth.page=Login</code> and the <code>auth.*</code> names so tests can sign in with <code>Auth.signInAs</code>.</td></tr>
+      <tr><td class="wrap">The app shows its sign-in form in place of the page you opened (same address)</td><td class="wrap">Saves the form in <code>login.yaml</code> once (<code>sign-in form at /trips -&gt; login.yaml</code>) and scans nothing else while it is shown. Once you have signed in, the page behind it is scanned as usual, and the <code>auth.*</code> settings are written to <code>config/default.properties</code>, so tests sign in with <code>Auth.signInAs</code> once the password is set (<a href="#start-8">step 8</a>).</td></tr>
       <tr><td class="wrap">Sign in on another site (an identity provider), or open a sign-out or download address</td><td class="wrap">Not scanned; the console says so once.</td></tr>
       <tr><td class="wrap">Open a link in a new tab</td><td class="wrap">Follows the new tab; when you close it, goes back to the one left.</td></tr>
       <tr><td class="wrap">Open a page that already has a file</td><td class="wrap">Merges: only new elements are added and your edits are kept. <code>--force</code> rewrites the files instead.</td></tr>
@@ -1986,6 +1996,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr class="grp"><td colspan="3">Page generator</td></tr>
       <tr><td><code>generator.data.values</code></td><td>empty</td><td>Known data values (people, customers), separated by <code>;</code> or <code>,</code>.</td></tr>
       <tr><td><code>generator.data.file</code></td><td><code>src/test/resources/generator/data-values.txt</code></td><td>The same, one per line.</td></tr>
+      <tr><td><code>generator.auth.file</code></td><td><code>src/test/resources/config/default.properties</code></td><td>Where <code>--watch</code> writes the <code>auth.*</code> settings of the sign-in it saw, unless the file has some; empty: nowhere.</td></tr>
       <tr><td><code>generator.rows</code></td><td><code>true</code></td><td>Write the controls of rows, cards and list items once, found by the row's text (<a href="#rows">how</a>).</td></tr>
       <tr><td><code>generator.panel</code></td><td><code>side</code></td><td>Where <code>pick --panel</code> opens its panel: <code>side</code>, in the browser's window (Chrome and Edge), or <code>window</code>, in a window of its own.</td></tr>
       <tr><td><code>generator.common.skip</code></td><td><code>true</code></td><td>Scans, crawls, watch and diff leave out the elements <code>pages/common.yaml</code> has.</td></tr>

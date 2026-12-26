@@ -37,7 +37,7 @@
   };
 
   // The element you click, named as the page files name it, so a click that opens another page becomes a step of a
-  // navigation test ('flows'). Only clicks: nothing typed and no field value is read. With BiDi it goes straight to the
+  // navigation test ('flows'). Only clicks: nothing typed is read here. With BiDi it goes straight to the
   // generator; it is also kept in sessionStorage, so the click that loads the next page survives that load.
   function describe(target) {
     const s = S();
@@ -65,6 +65,41 @@
     const click = JSON.stringify({ name: d.name, kind: d.kind, locators: d.locators, values: d.values || {}, url: location.href, time: Date.now() });
     try { sessionStorage.setItem(CLICK_KEY, click); } catch (x) { }
     if (typeof __accSend === 'function') __accSend('click:' + click);
+  }, true);
+
+  // The sign-in form shown now: its user name field, password field and button, and whether it has another field.
+  const shown = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+  const signIn = window.__accWatchSignIn = () => {
+    const passwords = [...document.querySelectorAll('input[type=password]')].filter(shown);
+    if (passwords.length !== 1) return null;
+    const password = passwords[0], box = password.form || document;
+    const texts = [...box.querySelectorAll('input')].filter(e => /^(text|email|tel|number|search|url)$/.test(e.type) && shown(e));
+    if (texts.length > 2) return null;
+    const user = texts.find(e => /\busername\b/.test(e.autocomplete))
+      || texts.filter(e => e.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING).pop() || null;
+    const says = e => (e.innerText || e.value || e.getAttribute('aria-label') || '').trim();
+    const sends = [...box.querySelectorAll('button, input[type=submit], input[type=image], [role=button]')].filter(shown);
+    const real = sends.filter(e => password.form && e.type === 'submit' || e.type === 'image');
+    const named = e => /\b(sign|log)[\s-]?(in|on)\b|\blogin\b/i.test(says(e)) && !/\b(with|using|via|sso)\b/i.test(says(e));
+    return { user, password, submit: real.find(named) || sends.find(named) || real[0] || null, more: texts.length > 1 };
+  };
+  // The user name typed there, when the form is sent, for the project's sign-in settings. The password is never read.
+  const USER_KEY = '__acc_watch_user';
+  window.__accWatchUser = () => {
+    try { const v = sessionStorage.getItem(USER_KEY); sessionStorage.removeItem(USER_KEY); return v; } catch (x) { return null; }
+  };
+  const noteUser = () => {
+    if (blocked || picker.on()) return;
+    const form = signIn();
+    const user = form && form.user ? form.user.value.trim() : '';
+    if (!user) return;
+    try { sessionStorage.setItem(USER_KEY, user); } catch (x) { }
+    if (typeof __accSend === 'function') __accSend('user:' + user);
+  };
+  document.addEventListener('submit', noteUser, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Enter') noteUser(); }, true);
+  document.addEventListener('click', e => {
+    if (e.target instanceof Element && e.target.closest('button, input[type=submit], input[type=image], [role=button]')) noteUser();
   }, true);
 
   const host = document.createElement('acc-watch');
