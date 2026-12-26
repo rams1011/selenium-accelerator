@@ -3,6 +3,8 @@
 const $ = id => document.getElementById(id);
 const host = window.accHost;   // set in `pick --panel` (panel-host.js): saves into the project
 let tabId = null;
+let windowId = null;
+let shownAt = Date.now();   // since when the panel is in view; null while it is closed or behind another panel
 let page = null;       // the one shown: { url, name, elements, frames, at: when it was last saved }
 let front = null;      // the address of the page in the tab, when it can be read
 let kept = [];         // every page with elements, the newest first
@@ -186,6 +188,7 @@ async function look() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab || tab.id !== tabId) waitNoMore();
   tabId = tab ? tab.id : null;
+  if (tab) windowId = tab.windowId;
   try {
     const [r] = await inPage('about');
     pickingIs(r.result.picking);
@@ -300,8 +303,27 @@ function removePick(id) {
   say(gone.length === 1 ? "'" + gone[0].name + "' removed" : gone.length + ' elements removed');
 }
 
+function inView(yes) {
+  if (!yes) shownAt = null;
+  else if (shownAt === null) shownAt = Date.now();
+}
+
+/** The icon was clicked: closes a panel that was in view, unless the click let it read a page it couldn't read before. */
+async function iconClicked(wasOpen) {
+  inView(true);
+  if (!wasOpen || !front) {
+    await look();
+    if (!wasOpen || front) return;
+  }
+  if (picking) await inPage('pick', [false]).catch(() => {});
+  window.close();
+}
+
 chrome.runtime.onMessage.addListener((m, sender, answer) => {
-  if (m.type === 'acc-access') next(look);
+  if (m.type === 'acc-access') {
+    const wasOpen = shownAt !== null && shownAt < m.at;
+    next(() => m.windowId === windowId && iconClicked(wasOpen));   // known once the panel has looked at its tab
+  }
   if (!sender.tab || sender.tab.id !== tabId) return;
   if (m.type === 'acc-picking') {
     pickingIs(m.on);
@@ -641,6 +663,11 @@ if (host) {
 }
 $('clear-all').addEventListener('click', () => next(() => forget(kept)));
 chrome.tabs.onActivated.addListener(() => next(look));
+// both are needed: only the second tells that another tab's panel is in front, only the first is there at once
+const panels = chrome.sidePanel || {};   // onOpened: Chrome 141, onClosed: 142
+if (panels.onOpened) panels.onOpened.addListener(i => { if (i.windowId === windowId) inView(true); });
+if (panels.onClosed) panels.onClosed.addListener(i => { if (i.windowId === windowId) inView(false); });
+document.addEventListener('visibilitychange', () => inView(document.visibilityState === 'visible'));
 chrome.tabs.onUpdated.addListener((id, change) => { if (id === tabId && change.status === 'complete') next(look); });
 next(readKept);
 next(look);
