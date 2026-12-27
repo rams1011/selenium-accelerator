@@ -437,7 +437,7 @@ base.url=https://qa.acme.example
     auth.submit=Sign in button
     auth.signed.in=Trips &gt; Sign out button
   set the environment variable UI_USERS_USER_PASSWORD to the password: tests that extend SignedInTest, or call Auth.signInAs("user"), then sign in</code></pre>
-  <p>Only the password is left to set, as below. The generator writes them once: a file with an <code>auth.*</code> setting is never changed. A line it could not fill in is a comment (<code># auth.signed.in=</code>), with a <code>to do</code> in the console. It writes nothing when you sign in on another site (an identity provider), in two steps (the user name first, the password on the next screen), or with <code>pick</code>. Then, or for another user, name the user and the form's elements in <code>default.properties</code> yourself:</p>
+  <p>Without a Sign out button in view, <code>auth.signed.in</code> is the user's menu in the header, called <code>User menu</code> when it shows nothing but the person's name. Only the password is left to set, as below. The generator writes them once: a file with an <code>auth.*</code> setting is never changed. A line it could not fill in is a comment (<code># auth.signed.in=</code>), with a <code>to do</code> in the console. It writes nothing when you sign in on another site (an identity provider), in two steps (the user name first, the password on the next screen), or with <code>pick</code>. Then, or for another user, name the user and the form's elements in <code>default.properties</code> yourself:</p>
 <pre><code><span class="c"># the test user SignedInTest signs in as</span>
 auth.default.user=admin
 

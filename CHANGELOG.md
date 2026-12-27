@@ -22,6 +22,8 @@ Each release lists what test projects must change under "Upgrade notes".
   board. A text that a page builds from several pieces, as React does, is read as a whole.
 - `watch` could stop reading the signed-in user, or saving from the panel fail, with "request is null" when the page file
   had elements found by their place only.
+- `watch` named the user's menu, and `auth.signed.in` with it, after the person signed in when the header showed the name
+  in small letters or only a first name. It is now `User menu`, and a name in small letters is kept out of names too.
 - A link with only a logo is named after the site it goes to (`LinkedIn link`) instead of `Link`.
 - `codegen` with a missing folder or option value says what is missing instead of failing with an index error.
 - **Picking a control of a row** (`--watch` and the extension) wrote an entry per row (`View Request link 2`, `link 3` ...).

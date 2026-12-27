@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,8 +71,9 @@ final class SignInSetup {
 
     /**
      * What tells that somebody is signed in, best first: sign-out controls, the user's menu in the header, the first
-     * menu link. With arguments[0] they are marked with data-acc-pick (their number). Returns the names the user's
-     * menu shows.
+     * menu link. Returns the names the user's menu shows, however they are capitalised. With arguments[0] they are
+     * marked with data-acc-pick (their number) instead, and it returns those that have no label but who is signed in:
+     * [number, text, text ...].
      */
     private static final String SIGNED_IN = """
             const vis = e => { const r = e.getBoundingClientRect();
@@ -82,7 +84,8 @@ final class SignInSetup {
             const CONTROL = 'a, button, summary, input[type=submit], input[type=button], [role=button], [role=link], [role=menuitem]';
             const TOP = 'header, nav, aside, [role=banner], [role=navigation], [class*=header i], [class*=topbar i],'
               + ' [class*=navbar i], [class*=sidebar i]';
-            const out = [], names = [];
+            const LABEL = /\\b(user|account|profile|avatar|settings?|menu|my|sign|log|out|in|help|home|preferences|notifications?|open|toggle|change|edit|view|admin|administrator|manager)\\b/i;
+            const out = [], names = [], menus = [];
             const add = e => { if (e && !out.includes(e)) out.push(e); };
             const controls = [...document.querySelectorAll(CONTROL)].filter(vis);
             controls.filter(e => said(e).some(s => s.length <= 30 && /\\b(sign|log)[\\s-]?(out|off)\\b/i.test(s))
@@ -93,11 +96,15 @@ final class SignInSetup {
             for (const top of document.querySelectorAll(TOP)) {
               for (const e of top.querySelectorAll('*')) {
                 if (!vis(e) || !words(e).some(ofUser) || e.querySelectorAll('*').length > 40) continue;
-                add(e.closest(CONTROL) || [...e.querySelectorAll(CONTROL)].find(vis) || e);
+                const menu = e.closest(CONTROL) || [...e.querySelectorAll(CONTROL)].find(vis) || e;
+                add(menu);
+                if (menu === e || menu.contains(e) || words(menu).some(ofUser)) menus.push(menu);
+                // "dana reed": only where the class says that it is a name, as a menu's entries can be in small letters too
+                const name = words(e).some(w => /^(user|full|display)?name$/.test(w))
+                  ? /^\\p{L}[\\p{L}\\p{M}'’.-]*( \\p{L}[\\p{L}\\p{M}'’.-]*){1,3}$/u : /^\\p{Lu}[\\p{L}'’.-]*( \\p{Lu}[\\p{L}'’.-]*){1,3}$/u;
                 for (const s of said(e)) {
                   const n = s.replace(/^(welcome|hello|hi)\\b[\\s,]*/i, '').replace(/[!.,]+$/, '');
-                  if (/^\\p{Lu}[\\p{L}'’.-]*( \\p{Lu}[\\p{L}'’.-]*){1,3}$/u.test(n) && !names.includes(n)
-                    && !/\\b(user|account|profile|avatar|settings?|menu|my|sign|log|out|in|help|home|preferences|notifications?|open|toggle|change|edit|view|admin|administrator|manager)\\b/i.test(n)) names.push(n);
+                  if (name.test(n) && !names.includes(n) && !LABEL.test(n)) names.push(n);
                 }
               }
             }
@@ -105,7 +112,8 @@ final class SignInSetup {
             if (!arguments[0]) return names;
             document.querySelectorAll('[data-acc-pick]').forEach(e => e.removeAttribute('data-acc-pick'));
             out.slice(0, 6).forEach((e, i) => e.setAttribute('data-acc-pick', String(i + 1)));
-            return names;
+            const person = e => said(e).some(s => names.some(n => s.includes(n))) || !said(e).some(s => LABEL.test(s));
+            return out.slice(0, 6).flatMap((e, i) => menus.includes(e) && person(e) ? [[String(i + 1), ...said(e)]] : []);
             """;
 
     private final WebDriver driver;
@@ -275,8 +283,12 @@ final class SignInSetup {
     /** The name, in the page's file or common.yaml, of an element only shown when signed in; null when there is none. */
     private String marker(String pageName, Path pageFile, boolean writtenNow) throws IOException {
         List<ScannedElement> found;
+        Map<String, List<String>> people = new HashMap<>();
         try {
-            browser.js(SIGNED_IN, true);
+            for (Object menu : browser.js(SIGNED_IN, true) instanceof List<?> menus ? menus : List.of()) {
+                List<String> texts = ((List<?>) menu).stream().map(String::valueOf).toList();
+                people.put(texts.get(0), texts.subList(1, texts.size()));
+            }
             found = new ArrayList<>(Scanner.scan(driver, ScanRequest.of(o).picked("[data-acc-pick]")).elements());
         } finally {
             browser.clearPickMarks();
@@ -305,12 +317,18 @@ final class SignInSetup {
             if (e == null || "none".equals(o.watchFirstScan)) {
                 continue;
             }
-            List<String> good = notOnForm(e.locators);
+            List<String> who = people.get(e.pick);   // not null: all there is to name it after is the person
+            List<String> good = new ArrayList<>(notOnForm(e.locators));
+            if (who != null) {
+                good.removeIf(l -> who.stream().anyMatch(s -> s.length() >= 3 && l.contains(s)));
+            }
             if (good.isEmpty()) {
                 continue;
             }
+            String name = who == null ? e.name
+                    : "User menu" + (List.of("button", "link").contains(e.kind) ? " " + e.kind : "");
             // outside --scope, or left out by the scan: added as if it had been picked
-            ScannedElement own = new ScannedElement(e.name, e.kind, good, e.quality);
+            ScannedElement own = new ScannedElement(name, e.kind, good, e.quality);
             Capture.Found added = Capture.addFound(driver, driver.getCurrentUrl(), pageName, pageFile,
                     new ArrayList<>(List.of(own)), Map.of(), WritePolicy.of(o));
             if (added.added() == 1) {
