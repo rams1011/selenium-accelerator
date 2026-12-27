@@ -1,4 +1,4 @@
-// Lets the browser extension's panel (extension/panel.js) run in `pick --panel`: stands in for the extension
+// Lets the browser extension's panel (extension/panel.js) run in watch and pick: stands in for the extension
 // functions it uses, by asking the running command (PickPanel), which works in the application's page.
 (() => {
   const BASE = window.accBase || '';   // where the command listens (connect.js), when it didn't serve this page itself
@@ -31,8 +31,8 @@
   };
   Object.defineProperty(window, 'chrome', { configurable: true, value: stand });
 
-  /** What the panel does differently here: page files go into the project. */
-  window.accHost = { save: pages => call('save', { pages }) };
+  /** What the panel does differently here: page files go into the project. wrote: set by the panel, takes what watch wrote; early: what came before. */
+  window.accHost = { save: pages => call('save', { pages }), drop: (page, element) => call('drop', { page, element }), wrote: null, early: [] };
 
   // What happens in the application's window: another page, or a message of page.js
   (async () => {
@@ -40,7 +40,8 @@
       let events;
       try { events = await (await fetch(BASE + 'events')).json(); } catch (e) { document.getElementById('status').textContent = GONE; return; }
       for (const e of events) {
-        if (e.type === 'page') listeners.updated.forEach(f => f(1, { status: 'complete' }));
+        if (e.type === 'wrote') { if (accHost.wrote) accHost.wrote(e.page); else accHost.early.push(e.page); }
+        else if (e.type === 'page') listeners.updated.forEach(f => f(1, { status: 'complete' }));
         else listeners.message.forEach(f => f(e.message, { tab: { id: 1 } }, value => { call('answer', { id: e.id, value }).catch(() => {}); }));
       }
     }

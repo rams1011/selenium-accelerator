@@ -1,11 +1,11 @@
 // The side panel: puts the scripts in the page when asked to, keeps the list of elements for each page (in
 // the browser's storage, until it is deleted) and exports it. Page text is only ever shown as text.
 const $ = id => document.getElementById(id);
-const host = window.accHost;   // set in `pick --panel` (panel-host.js): saves into the project
+const host = window.accHost;   // set in watch and pick (panel-host.js): saves into the project
 let tabId = null;
 let windowId = null;
 let shownAt = Date.now();   // since when the panel is in view; null while it is closed or behind another panel
-let page = null;       // the one shown: { url, name, elements, frames, at: when it was last saved }
+let page = null;       // the one shown: { url, name, elements, frames, at: when it was last saved, watched: the name watch writes it under }
 let front = null;      // the address of the page in the tab, when it can be read
 let kept = [];         // every page with elements, the newest first
 let view = 'list';     // or 'yaml', 'java', 'pages'
@@ -109,13 +109,13 @@ async function open(url) {
 
 const isFront = p => !!front && keyOf(p.url) === keyOf(front);
 
-/** Keeps the page shown; a page without elements isn't kept. */
+/** Keeps the page shown; a page without elements isn't kept, unless watch gave it its name. */
 async function save() {
   const key = keyOf(page.url);
   page.at = Date.now();
   showCell();   // the table may be renamed or removed
   try {
-    await (page.elements.length ? chrome.storage.local.set({ [key]: page }) : chrome.storage.local.remove(key));
+    await (page.elements.length || page.watched ? chrome.storage.local.set({ [key]: page }) : chrome.storage.local.remove(key));
   } catch (e) {
     say('There is no room to keep this page: download pages in All pages, then delete them there.', true);
   }
@@ -138,6 +138,10 @@ async function forget(pages) {
   await chrome.storage.local.remove(Object.keys(items));
   if (mine) {
     page = newPage(mine.url);
+    if (mine.watched) {
+      page.name = page.watched = mine.watched;
+      await chrome.storage.local.set({ [keyOf(page.url)]: page });
+    }
     if (isFront(mine)) tellPage(null, null);
   }
   await readKept();
@@ -152,6 +156,47 @@ async function forget(pages) {
     say('Put back.');
   }));
   $('status').append(undo);
+}
+
+const unsaved = e => e.file !== e.name || !!e.changed;
+
+/**
+ * Lists what watch wrote to the page file of p.url, or only takes over the page's name. Another page at the same address
+ * (the sign-in form before the page behind it) starts a list of its own.
+ */
+async function addWritten(p) {
+  const key = keyOf(p.url);
+  const mine = !!page && keyOf(page.url) === key;
+  const at = mine ? page : (await chrome.storage.local.get(key))[key] || newPage(p.url);
+  if (at.watched && at.watched !== p.name) {
+    if (at.elements.some(unsaved)) await host.save([at]);
+    at.elements = [];
+    at.frames = {};
+  }
+  at.name = at.watched = p.name;
+  const before = at.elements.length;
+  for (const f of new Set(p.elements.map(e => e.frame || null))) {
+    const raw = p.elements.filter(e => (e.frame || null) === f);
+    let name = null;
+    if (f) {
+      name = Object.keys(at.frames).find(k => at.frames[k] === p.frames[f]) || accUniqueName(f, new Set(Object.keys(at.frames).map(k => k.toLowerCase())));
+      at.frames[name] = p.frames[f];
+    }
+    accAdd(at.elements, raw, name);
+    raw.forEach(e => { const o = accSame(at.elements, e, name); if (o && !o.file) o.file = e.file; });   // picked before it was written
+  }
+  if (mine) {
+    show();
+    await save();
+    if (at.elements.length > before) {
+      light(at.elements.slice(before));
+      say(p.text);
+    }
+  } else {
+    at.at = Date.now();
+    await chrome.storage.local.set({ [key]: at });
+    await readKept();
+  }
 }
 
 /** Shows a kept page, also when another one is in the tab. */
@@ -325,6 +370,7 @@ chrome.runtime.onMessage.addListener((m, sender, answer) => {
     next(() => m.windowId === windowId && iconClicked(wasOpen));   // known once the panel has looked at its tab
   }
   if (!sender.tab || sender.tab.id !== tabId) return;
+  if (m.type === 'acc-command') $(m.command).click();   // Alt+Shift+P or C on the page, or p or c in the console
   if (m.type === 'acc-picking') {
     pickingIs(m.on);
     if (!m.on) say('Stopped picking.');
@@ -455,6 +501,7 @@ function row(e, i) {
       b.title = b.title.slice(0, -old.length) + e.name;
       b.setAttribute('aria-label', b.title);
     });
+    li.querySelectorAll('.unsaved').forEach(b => { b.hidden = !unsaved(e); });
     save();
     if (e.pick) tellPage(e.pick, e.name);
   });
@@ -471,6 +518,7 @@ function row(e, i) {
       show();
       save();
       if (e.pick && !page.elements.some(o => o.pick === e.pick)) tellPage(e.pick, null);
+      if (host && e.file) offerDrop(page.name, e);
     }), toggle);
   const about = make('div', 'about');
   about.append(make('span', '', e.kind));
@@ -480,9 +528,21 @@ function row(e, i) {
   if (Object.keys(e.params).length) about.append(make('span', 'badge quiet', 'One for every row'));
   if (strength === 'weak') about.append(make('span', '', 'Found by its position: breaks when the page changes'));
   if (e.review) about.append(make('span', '', 'Review: ' + e.review));
+  if (host) {
+    const badge = make('span', 'badge quiet unsaved', 'Not saved');
+    badge.hidden = !unsaved(e);
+    about.append(badge);
+  }
   li.append(top, about);
   if (opened === e) li.append(locatorsOf(e));
   return li;
+}
+
+/** An element that is in the project's page file was taken off the list: offers to take it out of the file too. */
+function offerDrop(pageName, e) {
+  const file = accFileName(pageName) + '.yaml';
+  say("'" + e.name + "' is off the list; " + file + ' still has it.');
+  $('status').append(button('Remove there too', 'Remove ' + e.file + ' from ' + file, () => next(async () => say(await host.drop(pageName, e.file)))));
 }
 
 /** Every locator of an element: how it was found, how many elements it finds now, and which one is used first. */
@@ -497,6 +557,7 @@ function locatorsOf(e) {
     if (n) {
       kind.append(button('Use first', 'Use first: ' + accFoundBy(e, n) + ' of ' + e.name, () => {
         accPrefer(e, n);
+        if (e.file) e.changed = true;
         show();
         save();
       }));
@@ -543,10 +604,20 @@ function download(file, content, type) {
   say('Downloaded ' + file);
 }
 
-/** With `pick --panel`: adds these pages to the project's page files, and says what each file got. */
+/** In watch and pick: adds these pages to the project's page files, and says what each file got. */
 async function saveToProject(pages) {
   say('Saving…');
-  const done = await host.save(pages);
+  const mine = pages.map(p => (page && keyOf(p.url) === keyOf(page.url) ? page : p));
+  const sent = mine.map(p => [...p.elements]);
+  const done = await host.save(mine);
+  done.forEach((d, i) => sent[i].forEach((e, n) => {   // the names they have in the file
+    if (e.pick && e.name !== d.names[n] && mine[i] === page) tellPage(e.pick, d.names[n]);
+    e.name = e.file = d.names[n];
+    delete e.changed;
+  }));
+  await chrome.storage.local.set(Object.fromEntries(mine.map(p => [keyOf(p.url), p])));
+  await readKept();
+  show();
   const n = done.reduce((sum, d) => sum + d.added, 0);
   say(done.length === 1 ? done[0].file + ': ' + done[0].text : n + (n === 1 ? ' element' : ' elements') + ' added to ' + done.length + ' page files');
   notes([...(done.length > 1 ? done.map(d => d.file + ': ' + d.text) : []), ...done.flatMap(d => d.notes)]);
@@ -618,6 +689,8 @@ function show() {
     return;
   }
   $('page-name').value = page.name;
+  $('page-name').readOnly = !!page.watched;
+  $('page-name').title = page.watched ? 'The page file ' + accFileName(page.name) + '.yaml, which watch writes' : 'Page name';
   $('list').hidden = view !== 'list';
   $('output').hidden = view === 'list';
   $('copy').textContent = view === 'java' ? 'Copy Java' : 'Copy page file';
@@ -656,6 +729,8 @@ $('download').addEventListener('click', () => {
 });
 $('download-all').addEventListener('click', () => next(host ? () => saveToProject(kept) : downloadAll));
 if (host) {
+  host.wrote = p => next(() => addWritten(p));
+  host.early.forEach(host.wrote);
   $('download').textContent = 'Save to project';
   $('download-all').textContent = 'Save all to project';
   $('download-all').title = 'Add the elements of every page to the page files of the project';

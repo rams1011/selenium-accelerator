@@ -52,7 +52,7 @@ public final class Main {
         COMMANDS.put("coverage", "Which page files and elements no feature or page object uses (target/coverage.md)");
         COMMANDS.put("stability", "How likely each element's primary locator is to break, 0-100, weakest first (target/locator-stability.md)");
         COMMANDS.put("heal", "Apply target/healing-report.json to the page files (--pr: on a branch, with a pull request)");
-        COMMANDS.put("codegen", "Page objects (and --feature files) from page files: codegen <dir> --package com.acme.pages");
+        COMMANDS.put("codegen", "Page objects (and --feature files) from page files: codegen [dir] --package com.acme.pages");
         COMMANDS.put("extension", "Write Pick and Capture as a Chrome and Edge extension to load unpacked (--out, default target/extension)");
         COMMANDS.put("version", "Print the accelerator version");
         COMMANDS.put("help", "This text; '<command> --help' for a command's options");

@@ -1,5 +1,5 @@
 // Runs in the page (apart from the page's own scripts) when the person picks or captures. The scanner, the frame and
-// dialog scripts and pick mode are put in by ExtensionWriter from the ones --watch uses. Results go to the panel.
+// dialog scripts and pick mode are put in by ExtensionWriter. Results go to the panel.
 (() => {
   if (globalThis.__accPage) return;
   const SETTINGS = /*SETTINGS*/;
@@ -99,7 +99,7 @@
     return frameNo < 0 ? null : Object.assign({ no: frameNo }, scan({ shadow: true }));
   }
 
-  /** What the person picked (marked by pick mode), scanned as Capture.addPicked does; takes the marks off. */
+  /** What the person picked (marked by pick mode): scans it and takes the marks off. */
   function picked(items) {
     const notes = [];
     try {
@@ -240,7 +240,7 @@
       root.append(marks, status);
       document.documentElement.appendChild(host);
       picker = pickMode({
-        host, marks, helpers: S, hold: true,
+        host, marks, helpers: S,
         blocked: () => false,
         status: text => { status.hidden = false; status.textContent = text; },
         hideStatus: () => { status.hidden = true; },

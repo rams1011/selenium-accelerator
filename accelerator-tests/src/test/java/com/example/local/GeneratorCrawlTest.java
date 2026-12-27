@@ -2,9 +2,7 @@ package com.example.local;
 
 import com.accelerator.generator.Watcher;
 import org.openqa.selenium.By;
-import org.openqa.selenium.Keys;
 import org.openqa.selenium.WebDriver;
-import org.openqa.selenium.interactions.Actions;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -242,11 +240,11 @@ public class GeneratorCrawlTest {
                     "order 18 is the same page as order 17, checked once for data: " + compared);
             Assert.assertNull(w.step(), "compared once");
 
-            // A dialog: captured with the keyboard shortcut, only the dialog is scanned
+            // A dialog: captured, only the dialog is scanned
             d.findElement(By.id("nav-home")).click();
             Assert.assertNull(w.step());
             d.findElement(By.id("open-help")).click();
-            new Actions(d).keyDown(Keys.ALT).keyDown(Keys.SHIFT).sendKeys("c").keyUp(Keys.SHIFT).keyUp(Keys.ALT).perform();
+            w.capture();
             String dialog = String.valueOf(w.step());
             Assert.assertTrue(dialog.contains("a dialog") && dialog.contains("added to app-home.yaml"), dialog);
             Assert.assertTrue(String.valueOf(w.lastStatus()).matches(
@@ -267,7 +265,7 @@ public class GeneratorCrawlTest {
             Assert.assertNull(w.step(), "captured once");
             home = Files.readString(out.resolve("app-home.yaml"));
             Assert.assertTrue(home.contains("Time zone"), home);
-            Assert.assertFalse(home.contains("Capture"), "the Capture button is never scanned: " + home);
+            Assert.assertFalse(home.contains("Page generator"), "the status on the page is never scanned: " + home);
 
             String report = Files.readString(w.finish());
             Assert.assertTrue(report.contains("`--watch`"), report);

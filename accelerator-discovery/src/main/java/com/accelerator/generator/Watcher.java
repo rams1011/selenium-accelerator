@@ -27,12 +27,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   <li>A page is scanned once it has finished loading, the first time you open it. Pages that differ only by an id
  *       ({@code /trips/17}, {@code /trips/18}) are one page, as in --crawl. Existing page files are merged (your
  *       edits are kept) unless {@code --force}.</li>
- *   <li>A dialog, tab or panel that doesn't change the address: click <b>Capture</b> (bottom right of the page), press
- *       Alt+Shift+C, or type {@code c} and Enter in the console. What is on screen is merged into the page's file
- *       (only the dialog, if one is open).</li>
- *   <li>Only some elements: click <b>Pick</b>, press Alt+Shift+P, or type {@code p} and Enter; click each element
- *       (Shift+click a container for everything in it) and press Enter. Just those are merged into the page's file,
- *       even inside a table or plain text. {@code --watch-first-scan none}: pages aren't scanned when they open.</li>
+ *   <li>A form, dialog or tab opened on the same page is added once its fields have settled. Anything else is added with
+ *       Pick or Capture in the panel ({@link PickPanel}), which lists what was written too. {@code --watch-first-scan
+ *       none}: pages aren't scanned when they open, only what you pick or capture there is added.</li>
  *   <li>Finish with {@code q} and Enter, or by closing the browser. The crawl report and url list are written as for
  *       --crawl (target/crawl-report.md, target/crawl-urls.txt, --save-urls).</li>
  * </ul>
@@ -57,7 +54,7 @@ public final class Watcher {
     private final WebDriver driver;
     private final Options o;
     private final String origin;
-    /** The browser side: windows, dialogs, fields, the Capture button and its status. */
+    /** The browser side: windows, dialogs, fields, and the status shown on the page. */
     private final WatchPage browser;
     private final CrawlReport report = new CrawlReport();
     /** Page key ({@link Crawler#key}) -> its page file. */
@@ -73,10 +70,8 @@ public final class Watcher {
     private Set<String> pendingFields = Set.of();
     private final AtomicBoolean finished = new AtomicBoolean();
     private volatile boolean captureAsked;
-    private volatile boolean pickAsked;
     /** The text of the browser dialog the console last said it is waiting for; null when none is open. */
     private String dialogShown;
-    private int captures;
     private int elementsAdded;
     /** Scans that failed in a row: a page that keeps failing is given up so the watch goes on. */
     private final WatchRetries retries = new WatchRetries();
@@ -88,6 +83,10 @@ public final class Watcher {
     private final WatchSignIn signIn;
     /** A second record of a page: text that differs is data. */
     private final WatchComparison comparison;
+    /** Lists what is written, and has Pick and Capture; null without one. */
+    private PickPanel panel;
+    /** The page and name the panel was last told of. */
+    private String told;
 
     private Watcher(WebDriver driver, Options o, String origin) throws IOException {
         this.driver = driver;
@@ -117,26 +116,39 @@ public final class Watcher {
         return new Watcher(driver, o, Urls.origin(Urls.absolute(o.url)));
     }
 
-    /** Asks for the next {@link #step()} to capture what is on screen (as the Capture button does). */
+    /** Shows what is written in {@code to}, which is open already, and counts what is saved from there. */
+    void with(PickPanel to) {
+        panel = to;
+        browser.leaveOut(to.panelWindow());
+        to.onSaved((url, text, added) -> {
+            elementsAdded += added;
+            report.state(url, "Panel", text);
+        });
+    }
+
+    /** Tells the panel the page's name, and what was written to its file now ({@code result}, null for nothing). */
+    private void tell(String url, Page page, Capture.Result result, String text) {
+        String now = url + " " + page.name();
+        boolean wrote = result != null && !result.printed() && !result.elements().isEmpty();
+        if (panel != null && (wrote || !now.equals(told))) {
+            told = now;
+            panel.wrote(url, page.name(), wrote ? result.elements() : List.of(), wrote ? result.frames() : Map.of(), text);
+        }
+    }
+
+    /** Asks for the next {@link #step()} to add what is on screen (an open dialog, tab or panel) to the page's file. */
     public void capture() {
         captureAsked = true;
         browser.wake();
     }
 
-    /** Asks for the next {@link #step()} to start pick mode in the page (as the Pick button does). */
-    public void pick() {
-        pickAsked = true;
-        browser.wake();
-    }
-
-    /** Waits up to {@code ms} before the next {@link #step()}; a capture request (button, shortcut, c) ends it early. */
+    /** Waits up to {@code ms} before the next {@link #step()}; {@link #capture()} ends it early. */
     public void pause(long ms) throws InterruptedException {
         browser.pause(ms);
     }
 
     /**
-     * One look at the browser: scans the page if it is new, and captures it if asked to (button, shortcut or
-     * {@link #capture()}). Returns what was done, or null.
+     * One look at the browser: scans the page if it is new, and captures it if asked to ({@link #capture()}). Returns what was done, or null.
      */
     public synchronized String step() throws IOException {
         browser.startStep();
@@ -160,17 +172,9 @@ public final class Watcher {
         }
         dialogShown = null;
         String url = browser.currentUrl();
-        boolean capture = browser.takeCaptureRequests() | captureAsked;
-        browser.blocked(capture);   // the Capture button showed "capture requested…" and blocked the page
+        browser.ready();
+        boolean capture = captureAsked;
         captureAsked = false;
-        // only the last pick counts: sending one takes the marks of any earlier one off the page
-        List<WatchPage.Pick> sent = browser.takePicks();
-        WatchPage.Pick picked = sent.isEmpty() ? null : sent.get(sent.size() - 1);
-        browser.blocked(picked != null);   // "adding n picked element(s)…" blocked the page
-        if (pickAsked) {
-            pickAsked = false;
-            browser.startPicking();
-        }
         String done = null;
         WatchPage.Click click = browser.takeClick();
         if (click != null) {
@@ -183,9 +187,8 @@ public final class Watcher {
                 pendingClick = null;
                 String form = signIn.capture();
                 Page login = new Page("Login", signIn.file(), Urls.clean(url));
-                if (picked != null) {
-                    form = addPicks(picked, login);
-                }
+                Capture.Result written = signIn.takeWritten();
+                tell(url, login, written, written == null ? null : savedIn(written.elements().size(), login.file()));
                 if (capture) {
                     form = capture(login.url(), "Capture", login);
                 }
@@ -217,29 +220,24 @@ public final class Watcher {
                     }
                 }
             }
-            if (picked == null && pages.containsKey(key)) {
+            if (pages.containsKey(key)) {
                 Page page = pages.get(key);
+                tell(url, page, null, null);
                 signIn.setup().afterPage(page.name(), page.file(), ownFiles.contains(page.file()));
-            }
-            if (picked != null) {
-                done = addPicks(picked, pages.get(key));
             }
             if (capture) {
                 String now = Urls.clean(driver.getCurrentUrl());
                 done = capture(now, "Capture", pages.get(Urls.key(now)));
-            } else if (pages.containsKey(key) && done == null && picked == null) {
+            } else if (pages.containsKey(key) && done == null) {
                 Page page = pages.get(key);
-                if (!o.print && !o.pick && !url.equals(page.url()) && comparison.firstFor(key)) {
+                if (!o.print && !url.equals(page.url()) && comparison.firstFor(key)) {
                     done = comparison.compare(url, page.file(), page.url());
                 } else {
                     done = captureNewFields(key);
                 }
             }
-        } else if (capture || picked != null) {
-            System.out.println("  " + (capture ? "capture" : "pick") + ": this page isn't on " + origin + " (or is a sign-out or download page)");
-            if (picked != null) {
-                browser.clearPickMarks();
-            }
+        } else if (capture) {
+            System.out.println("  capture: this page isn't on " + origin + " (or is a sign-out or download page)");
         }
         return done;
     }
@@ -252,7 +250,7 @@ public final class Watcher {
         System.out.println();
         signIn.setup().finish();
         Path file = report.write(o, List.of());
-        System.out.printf("Watched %d page(s); %d capture(s) and pick(s) added %d element(s)%n", pages.size(), captures, elementsAdded);
+        System.out.printf("Watched %d page(s); %d element(s) added to them later%n", pages.size(), elementsAdded);
         System.out.println("Crawl report: " + file.toAbsolutePath()
                 + (o.saveUrls == null ? "" : "; pages saved to " + o.saveUrls.toAbsolutePath()));
         long clicks = report.graph().links().stream().filter(l -> "click".equals(l.how())).count();
@@ -309,6 +307,7 @@ public final class Watcher {
         String outcome;
         String onPage;
         String kind = "done";
+        Capture.Result result;
         String fileName = file.getFileName().toString();
         if ("none".equals(o.watchFirstScan)) {
             // --watch-first-scan=none: the page is known, and only what you pick or capture goes into its file
@@ -316,16 +315,16 @@ public final class Watcher {
             pages.put(Urls.key(now), new Page(name, file, now));
             seenFields.put(Urls.key(now), new HashSet<>(browser.fields()));
             pendingFields = Set.of();
-            String state = existed ? "not scanned, " + fileName + " kept as it is" : o.notScanned();
+            String state = existed ? "not scanned, " + fileName + " kept as it is" : Options.NOT_SCANNED;
             report.page(now, name, file, state);
             String line = String.format("[%d] %s -> %s: %s", pages.size(), Urls.relativeTo(now, origin), name, state);
             System.out.println(line);
-            browser.status(o.howToAdd() + "page to " + fileName, "info");
+            browser.status(Options.HOW_TO_ADD + "page to " + fileName, "info");
             return line;
         }
         try {
             // a page you visit again later only adds what is new
-            Capture.Result result = Capture.capture(driver, name, file, ScanRequest.of(o),
+            result = Capture.capture(driver, name, file, ScanRequest.of(o),
                     WritePolicy.of(o).merging(!o.force));
             List<ScannedElement> written = result.elements();
             if (result.rowHint() != null) {
@@ -344,7 +343,7 @@ public final class Watcher {
             onPage = o.print ? "Printed " + count + " element(s) in the console"
                     : merged && count == 0 ? "Already in " + fileName + ": nothing new on this page"
                     : merged ? "Added " + count + " new element(s) to " + fileName
-                    : "Saved " + count + " element(s) in " + fileName;
+                    : savedIn(count, file);
             if (merged && count == 0) {
                 kind = "info";
             }
@@ -352,6 +351,7 @@ public final class Watcher {
             if (!String.valueOf(e.getMessage()).startsWith("Scope element not found")) {
                 throw e;
             }
+            result = null;
             outcome = "skipped: no " + o.scope + " (--scope) on the page";
             onPage = "Not saved: this page has no " + o.scope + " (--scope)";
             kind = "warn";
@@ -378,6 +378,7 @@ public final class Watcher {
         String line = String.format("[%d] %s -> %s: %s", pages.size(), Urls.relativeTo(now, origin), name, outcome);
         System.out.println(line);
         browser.status("Page generator: " + onPage, kind);
+        tell(now, pages.get(Urls.key(now)), result, onPage);
         return line;
     }
 
@@ -408,48 +409,8 @@ public final class Watcher {
         return capture(url, onlyMessages ? "Message" : "New fields", pages.get(Urls.key(url)));
     }
 
-    /** Adds the elements the person picked on the page in front (marked by watch.js), then takes the marks off. */
-    private String addPicks(WatchPage.Pick picked, Page page) throws IOException {
-        String url = Urls.clean(driver.getCurrentUrl());
-        try {
-            if (!picked.url().isEmpty() && !Urls.key(picked.url()).equals(Urls.key(url))) {
-                System.out.println("  pick: the page changed before the picks were added; pick again on " + Urls.relativeTo(url, origin));
-                browser.status("Page generator: the page changed, pick again", "warn");
-                return null;
-            }
-            if (page == null) {
-                boolean gaveUp = failed.contains(Urls.key(url));
-                System.out.println("  pick: " + Urls.relativeTo(url, origin) + (gaveUp ? " could not be scanned, so nothing is added to it"
-                        : " isn't scanned yet; pick again when it has loaded"));
-                browser.status(gaveUp ? "Page generator: this page could not be scanned, see the console"
-                        : "Page generator: this page isn't scanned yet; pick again when it has loaded", "warn");
-                return null;
-            }
-            browser.status("Page generator: adding " + picked.items().size() + " picked element(s)…", "busy");
-            Capture.PickOutcome out;
-            try {
-                out = Capture.addPicked(driver, page.name(), page.file(), ScanRequest.of(o), picked.items(), WritePolicy.of(o));
-            } catch (WebDriverException | IllegalArgumentException e) {
-                String reason = Cli.brief(e);
-                report.state(url, "Pick", "failed: " + reason);
-                String line = "  pick on " + Urls.relativeTo(url, origin) + ": not added (" + reason + ")";
-                System.out.println(line);
-                browser.status("Page generator: could not add the picked elements, see the console", "warn");
-                return line;
-            }
-            captures++;
-            elementsAdded += out.added();
-            String where = Urls.relativeTo(url, origin);
-            out.notes().forEach(n -> System.out.println("  pick on " + where + ": " + n));
-            String fileName = page.file().getFileName().toString();
-            String what = o.print ? "printed in the console"
-                    : out.added() + " added to " + fileName + (out.already() > 0 ? ", " + out.already() + " already there" : "");
-            report.state(url, "Pick", what);
-            browser.status("Page generator: " + what, out.added() > 0 ? "done" : "info");
-            return "  pick on " + where + ": " + what;
-        } finally {
-            browser.clearPickMarks();
-        }
+    private static String savedIn(int count, Path file) {
+        return "Saved " + count + " element(s) in " + file.getFileName();
     }
 
     private String capture(String url, String why, Page page) throws IOException {
@@ -467,10 +428,11 @@ public final class Watcher {
         seenFields.computeIfAbsent(Urls.key(url), k -> new HashSet<>()).addAll(browser.fields());
         Scanner.waitUntilStable(driver);
         boolean dialog = Scanner.markDialog(driver);
-        int added;
+        Capture.Result result;
         try {
             try {
-                added = o.print ? 0 : Capture.addNew(driver, page.name(), page.file(), ScanRequest.of(o).within(dialog ? Scanner.DIALOG_SCOPE : o.scope), WritePolicy.of(o));
+                result = o.print ? null : Capture.addNew(driver, page.name(), page.file(),
+                        ScanRequest.of(o).within(dialog ? Scanner.DIALOG_SCOPE : o.scope), WritePolicy.of(o));
             } finally {
                 browser.js("document.querySelectorAll('[data-acc-explore]').forEach(e => e.removeAttribute('data-acc-explore'));");
             }
@@ -484,7 +446,7 @@ public final class Watcher {
             browser.status("Page generator: could not add what is on screen, see the console", "warn");
             return line;
         }
-        captures++;
+        int added = result == null ? 0 : result.elements().size();
         elementsAdded += added;
         String what = (dialog ? "a dialog" : "the page as it is now")
                 + (added == 0 ? ", nothing new" : ", " + added + " element(s) added to " + page.file().getFileName());
@@ -497,10 +459,11 @@ public final class Watcher {
                 : added == 0 ? "Page generator: nothing new in " + source + ", " + page.file().getFileName() + " has it all"
                 : "Page generator: added " + added + " element(s) from " + source + " to " + page.file().getFileName(),
                 added == 0 ? "info" : "done");
+        tell(url, page, result, "Added " + added + " element(s) from " + source + " to " + page.file().getFileName());
         return line;
     }
 
-    /** The last message shown on the page next to the Capture button. */
+    /** The last message shown on the page. */
     public String lastStatus() {
         return browser.lastStatus();
     }

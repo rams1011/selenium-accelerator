@@ -44,7 +44,7 @@ final class SignInSetup {
               return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
             all.forEach((e, i) => {
               const c = same[i];
-              if (e.matches('script, style, link, iframe, input[type=hidden], acc-watch')
+              if (e.matches('script, style, link, iframe, input[type=hidden], acc-watch, acc-side, acc-picker, acc-pointer')
                   || !shown(e) && !all.some(d => d !== e && e.contains(d) && shown(d))) { c.remove(); return; }
               if (e.matches('input:not([type=submit]):not([type=button]), textarea')) { c.removeAttribute('value'); c.textContent = ''; }
             });
@@ -112,7 +112,7 @@ final class SignInSetup {
     private final Options o;
     private final WatchPage browser;
     private final CrawlReport report;
-    /** The settings file; null: nothing is written (turned off, --print, pick, or it has auth.* settings already). */
+    /** The settings file; null: nothing is written (turned off, --print, or it has auth.* settings already). */
     private final Path file;
     /** What the console says of the sign-in form when nothing is written for the person. */
     private final String whyNot;
@@ -139,7 +139,7 @@ final class SignInSetup {
         Path to = SignInSettings.file();
         boolean there = to != null && SignInSettings.present(to);
         boolean project = to != null && to.toAbsolutePath().getParent() != null && Files.isDirectory(to.toAbsolutePath().getParent());
-        this.file = o.print || o.pick || there || !project ? null : to;
+        this.file = o.print || there || !project ? null : to;
         this.whyNot = there ? "tests sign in with the auth.* settings in " + to
                 : "tests sign in with Auth.signInAs(\"<user>\"): set auth.page=Login and auth.username,"
                 + " auth.password, auth.submit to the names in login.yaml";

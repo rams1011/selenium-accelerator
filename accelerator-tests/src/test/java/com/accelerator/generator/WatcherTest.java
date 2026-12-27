@@ -30,28 +30,16 @@ public class WatcherTest {
     }
 
     @Test
-    public void aPickMessageIsRead() {
-        WatchPage.Pick p = WatchPage.Pick.parse("{\"url\":\"http://127.0.0.1:8080/claims#top\",\"items\":["
-                + "{\"n\":\"1\",\"all\":false,\"label\":\"Save claim button\"},{\"n\":\"2\",\"all\":true,\"label\":\"Filters\"},"
-                + "{\"all\":false,\"label\":\"no number\"}]}");
-        Assert.assertNotNull(p);
-        Assert.assertEquals(p.items(), java.util.List.of(new Capture.PickItem("1", false, "Save claim button"),
-                new Capture.PickItem("2", true, "Filters")), "an item without its number is left out");
-        Assert.assertNull(WatchPage.Pick.parse("{\"url\":\"x\",\"items\":[]}"), "nothing picked");
-        Assert.assertNull(WatchPage.Pick.parse("not json"));
-    }
-
-    @Test
-    public void pickIsAWatchThatAddsNothingByItself() {
+    public void pickTakesAnAddress() {
         Options o = Options.parse(new String[]{"--pick"});
-        Assert.assertTrue(o.watch && o.noAutoCapture);
-        Assert.assertEquals(o.watchFirstScan, "none");
+        Assert.assertTrue(o.watch && o.pick);
         Assert.assertEquals(o.url, "/", "the application's own address");
         Assert.assertEquals(Options.parse(new String[]{"--pick", "/employees"}).url, "/employees");
         Assert.assertEquals(Options.parse(new String[]{"--pick", "-Denv=qa", "--out", "x", "employees"}).url, "/employees");
         Assert.assertEquals(Options.parse(new String[]{"--pick", "https://qa.acme.example/a"}).url, "https://qa.acme.example/a");
         Assert.assertEquals(Options.parse(new String[]{"--pick", "--url", "/b"}).url, "/b");
-        for (String[] wrong : new String[][]{{"--pick", "/a", "/b"}, {"--pick", "--crawl"}, {"--watch", "/a"}, {"--pick", "--nope"}}) {
+        for (String[] wrong : new String[][]{{"--pick", "/a", "/b"}, {"--pick", "--crawl"}, {"--watch", "/a"}, {"--pick", "--nope"},
+                {"--pick", "--panel"}, {"--pick", "--print"}, {"--pick", "--scope", "main"}}) {
             Assert.assertThrows(IllegalArgumentException.class, () -> Options.parse(wrong));
         }
     }

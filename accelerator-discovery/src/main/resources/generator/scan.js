@@ -5,7 +5,7 @@
  *
  * Every locator is checked to match exactly this element (or a node inside it) before it is returned,
  * and locators are ranked from most to least stable:
- *   test ids > stable id > name > label-linked > aria-label > visible text > placeholder
+ *   test ids > stable id > name > label-linked > aria-label > visible text > placeholder > title
  *   > scoped attribute css > text-anchored xpath > positional css path (flagged "weak").
  */
 // The script runs in the application's page, with the page's globals: some libraries replace Array.from (MooTools on
@@ -378,6 +378,20 @@ function recordText(el) {
   return { stable: clean(cut < 0 ? text : text.slice(0, cut)).replace(/[·•|,:;–-]+$/, '').trim() };
 }
 
+// How sites that pages link to with only a logo write their names
+const SITES = { linkedin: 'LinkedIn', youtube: 'YouTube', github: 'GitHub', gitlab: 'GitLab', tiktok: 'TikTok', whatsapp: 'WhatsApp',
+  wa: 'WhatsApp', t: 'Telegram', fb: 'Facebook', youtu: 'YouTube' };
+
+/** The site a link without a text goes to ("LinkedIn"), '' for one on this site. */
+function siteOf(el) {
+  if (el.tagName !== 'A' || !/^https?:$/.test(el.protocol) || el.hostname === location.hostname) return '';
+  const parts = el.hostname.split('.');
+  if (parts.length < 2 || /^[\d.]+$/.test(el.hostname)) return '';
+  const cut = parts.length > 2 && parts[parts.length - 1].length === 2 && /^(com?|org|net|gov|ac|edu)$/.test(parts[parts.length - 2]) ? 3 : 2;
+  const site = parts[parts.length - cut];
+  return SITES[site] || cap(site.replace(/-/g, ' '));
+}
+
 function baseName(el, kind) {
   const attr = a => clean(el.getAttribute(a));
   const fromIdOrName = () => humanize(attr('name')) || (goodId(el) ? humanize(el.id) : '');
@@ -396,7 +410,7 @@ function baseName(el, kind) {
       const text = textNoIcon(el) || attr('value');
       const says = [labelText(el), text, attr('title'), img ? clean(img.alt) : ''].filter(Boolean);
       name = says.find(s => !symbolOnly(s)) || says.map(symbolWord).find(Boolean) || fromIdOrName()
-        || (iconOf(el) || { name: '' }).name || clean(el.innerText);
+        || (iconOf(el) || { name: '' }).name || clean(el.innerText) || siteOf(el);
       break;
     }
     case 'table': {
@@ -423,7 +437,7 @@ function baseName(el, kind) {
   if (!name) name = kind === 'field' ? (el.getAttribute('type') || el.tagName.toLowerCase()) : '';
   name = cap(shorten(readable(name), 40));
   const suffix = kind === 'field' ? '' : kind;
-  if (suffix && !name.toLowerCase().includes(suffix.split(' ')[0])) {
+  if (suffix && !new RegExp('\\b' + suffix.split(' ')[0] + '(e?s)?\\b', 'i').test(name)) {
     name = name ? name + ' ' + suffix : cap(suffix);
   }
   return name || cap(kind);
@@ -599,6 +613,11 @@ function candidates(el, kind) {
   }
   const ph = el.getAttribute('placeholder');
   if (ph && uniqueCss(attrCss(tag, 'placeholder', ph), el)) add('placeholder', 'css=' + attrCss(tag, 'placeholder', ph), 'good');
+  // a tooltip names an icon button; one with a record or a person in it says which row, not which control
+  const title = el.getAttribute('title');
+  if (title && title.trim() && title.length <= 60 && !isData && !paramIn(title) && uniqueCss(attrCss(tag, 'title', title), el)) {
+    add('title', 'css=' + attrCss(tag, 'title', title), 'good');
+  }
 
   // scoped attribute css, e.g. #login button[type='submit'] or a[href='/logout']
   if (tag === 'a') {
@@ -670,9 +689,9 @@ function pick(cands) {
   return chosen;
 }
 
-// ------------------------------------------------------------------ picked elements (--watch pick mode)
+// ------------------------------------------------------------------ picked elements (pick.js)
 // The person pointed at these, so they are kept even where a scan leaves elements out (inside a table, a repeated
-// card, plain text). Also used by watch.js to show what a picked element will be called.
+// card, plain text). Also used by pick.js to show what a picked element will be called.
 
 /**
  * A dropdown that isn't a <select>: role combobox or listbox, aria-haspopup=listbox, or a class word select,
@@ -992,6 +1011,8 @@ function cssIn(scope, el) {
   if (aria) tries.push([attrCss(tag, 'aria-label', aria), 'good']);
   const ph = el.getAttribute('placeholder');
   if (ph) tries.push([attrCss(tag, 'placeholder', ph), 'good']);
+  const title = el.getAttribute('title');
+  if (title && title.trim() && title.length <= 60 && !paramIn(title)) tries.push([attrCss(tag, 'title', title), 'good']);
   tries.push([tag, 'good']);
   const type = el.getAttribute('type');
   if (type) tries.push([attrCss(tag, 'type', type), 'ok']);

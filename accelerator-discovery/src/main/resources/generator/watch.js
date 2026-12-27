@@ -1,19 +1,12 @@
-// --watch: a "Capture" button (bottom right) and Alt+Shift+C, so the person navigating can ask for what is on screen
-// now (an open dialog, tab or panel) to be added to the page file, and a "Pick" button (Alt+Shift+P) to choose the
-// elements to add one by one. The buttons live in a closed shadow root: the page scanner never sees them. With
-// WebDriver BiDi a request goes straight to the generator over a channel (__accSend); without it requests are kept
-// here and collected by the generator (window.__accWatchTake, window.__accWatchTakePicks).
+// --watch: tells the generator what the person did (the click that opened a page, the user name typed in a sign-in form)
+// and shows on the page what the generator is doing. Picking and capturing are the panel's (PickPanel). With WebDriver
+// BiDi a message goes straight to the generator over a channel (__accSend); clicks and the user name are kept in
+// sessionStorage too, for the generator to collect. What it shows is in a closed shadow root: the scanner never sees it.
 (() => {
   if (window.__accWatch || window !== window.top) return;   // the top page only, not its frames
   window.__accWatch = true;
-  let requests = 0;
-  let flash = () => {};
-  window.__accWatchTake = () => { const n = requests; requests = 0; return n; };
-  window.__accWatchCapture = () => {
-    if (typeof __accSend === 'function') __accSend('capture'); else requests++;
-    flash();
-  };
-
+  // the panel's own page, in the side of the window or in a window of its own, is none of the application's
+  if (location.protocol === 'chrome-extension:' || /^\/[0-9a-f]{32}\/(panel|start)\.html$/.test(location.pathname)) return;
   // While the generator scans or captures, the page takes no clicks or typing: a change in the middle of a scan
   // would mix two states in one page file. Set by __accWatchStatus (busy); lifted after 30 s whatever happens.
   let blocked = false;
@@ -21,7 +14,11 @@
   const swallow = e => { if (blocked) { e.preventDefault(); e.stopImmediatePropagation(); } };
   ['keydown', 'keypress', 'keyup', 'beforeinput', 'paste', 'drop'].forEach(t => window.addEventListener(t, swallow, true));
 
-  /*PICK*/
+  /** The person is picking elements (page.js): those clicks aren't the application's. */
+  const picking = () => {
+    const picker = globalThis.__accPage && globalThis.__accPage.picker();
+    return !!picker && picker.on();
+  };
 
   // The page scanner's naming and locator helpers, made once on first use (the page has a body by then)
   let helpers;
@@ -29,8 +26,7 @@
     if (!helpers || !helpers.kindOf) {
       helpers = (() => {
         /*SCAN*/
-        return { kindOf, candidates, pick, baseName, kindOfPicked, pickedName, pickedCandidates, dropdownBox,
-          findRows, slotElement, paramOf, pickedRow };
+        return { kindOf, candidates, pick, baseName, findRows, slotElement, paramOf };
       })();
     }
     return helpers;
@@ -55,7 +51,7 @@
     try { const v = sessionStorage.getItem(CLICK_KEY); sessionStorage.removeItem(CLICK_KEY); return v; } catch (x) { return null; }
   };
   document.addEventListener('click', e => {
-    if (blocked || picker.on() || !(e.target instanceof Element)) return;
+    if (blocked || picking() || !(e.target instanceof Element)) return;
     const el = e.target.closest('a, button, summary, [role=button], [role=link], [role=tab], [role=menuitem], '
       + '[role=option], [role=treeitem]');
     if (!el) return;
@@ -89,7 +85,7 @@
     try { const v = sessionStorage.getItem(USER_KEY); sessionStorage.removeItem(USER_KEY); return v; } catch (x) { return null; }
   };
   const noteUser = () => {
-    if (blocked || picker.on()) return;
+    if (blocked || picking()) return;
     const form = signIn();
     const user = form && form.user ? form.user.value.trim() : '';
     if (!user) return;
@@ -103,12 +99,11 @@
   }, true);
 
   const host = document.createElement('acc-watch');
-  host.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;display:block;';
+  host.style.cssText = 'position:fixed;right:12px;bottom:44px;z-index:2147483647;display:block;pointer-events:none;';
   const root = host.attachShadow({ mode: 'closed' });
   root.innerHTML = '<style>'
     + ':host{all:initial}'
-    + '.bar{display:flex;align-items:center;gap:8px;font:13px/1.3 system-ui,sans-serif}'
-    + '.status{max-width:340px;padding:7px 12px;border-radius:6px;background:#1f2328;color:#fff;'
+    + '.status{max-width:340px;font:13px/1.3 system-ui,sans-serif;padding:7px 12px;border-radius:6px;background:#1f2328;color:#fff;'
     + 'box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:0;transform:translateY(4px);transition:opacity .2s,transform .2s}'
     + '.status.show{opacity:1;transform:none}'
     + '.status.busy::before{content:"";display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:50%;'
@@ -116,27 +111,13 @@
     + '.status.done{background:#1a7f37}.status.info{background:#1f2328}.status.warn{background:#9a6700}'
     + '@keyframes spin{to{transform:rotate(360deg)}}'
     + '@media (prefers-reduced-motion:reduce){.status{transition:none}.status.busy::before{animation:none}}'
-    + 'button{font:600 13px system-ui,sans-serif;padding:8px 14px;border-radius:6px;border:1px solid #1a7f37;'
-    + 'background:#fff;color:#1a7f37;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer}'
-    + 'button.on{background:#1a7f37;color:#fff}'
-    + 'button:focus-visible{outline:2px solid #0969da;outline-offset:2px}'
-    + '.shield{display:none;position:fixed;inset:0;cursor:progress;background:rgba(255,255,255,.08)}'
+    + '.shield{display:none;position:fixed;inset:0;pointer-events:auto;cursor:progress;background:rgba(255,255,255,.08)}'
     + '.shield.on{display:block}'
-    + PICK_CSS + '</style>'
+    + '</style>'
     + '<div class="shield" aria-hidden="true"></div>'
-    + '<div class="marks" aria-hidden="true"></div>'
-    + '<div class="list" role="dialog" aria-label="Picked elements"></div>'
-    + '<div class="bar"><div class="status" role="status" aria-live="polite"></div>'
-    + '<button type="button" class="pick" title="Choose the elements to add: click an element, Shift+click a container for'
-    + ' everything in it, Enter to add, Esc to cancel. Shortcut: Alt+Shift+P">Pick</button>'
-    + '<button type="button" class="capture" title="Page generator (--watch). New pages, forms and dialogs are added by themselves;'
-    + ' click to add anything else on screen now. Shortcut: Alt+Shift+C">Capture</button></div>';
-  const button = root.querySelector('button.capture');
-  const pickButton = root.querySelector('button.pick');
+    + '<div class="status" role="status" aria-live="polite"></div>';
   const status = root.querySelector('.status');
   const shield = root.querySelector('.shield');
-  const marks = root.querySelector('.marks');
-  const list = root.querySelector('.list');
   const block = on => {
     blocked = on;
     shield.classList.toggle('on', on);
@@ -156,45 +137,9 @@
     window.__accWatchLast = text;
     status.textContent = text;
     status.className = 'status show ' + (kind || 'info');
-    if (kind !== 'busy' && !picker.on()) hideTimer = setTimeout(() => status.classList.remove('show'), 4500);
+    if (kind !== 'busy') hideTimer = setTimeout(() => status.classList.remove('show'), 4500);
   };
-  // Keep the click to ourselves: a dialog that closes on "click outside" stays open while it is captured. Keys typed
-  // in the list of picks stay here too.
-  ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'keydown', 'keypress', 'keyup', 'input']
-    .forEach(t => host.addEventListener(t, e => e.stopPropagation()));
-  button.addEventListener('click', () => window.__accWatchCapture());
-  // The generator collects the request within half a second and then reports what it added
-  flash = () => window.__accWatchStatus('Page generator: capture requested…', 'busy');
-
-  // Pick mode (pick.js). Picks are sent as pick:{url, items: [{n, all, label}]}, or kept here for the generator
-  const PICK_QUEUE = [];
-  window.__accWatchTakePicks = () => PICK_QUEUE.splice(0, PICK_QUEUE.length);
-  const picker = pickMode({
-    host, marks, list, button: pickButton, helpers: S,
-    blocked: () => blocked,
-    status: text => window.__accWatchStatus(text, 'info'),
-    hideStatus: () => status.classList.remove('show'),
-    send: items => {
-      const message = JSON.stringify({ url: location.href, items });
-      if (typeof __accSend === 'function') __accSend('pick:' + message); else PICK_QUEUE.push(message);
-      window.__accWatchStatus('Page generator: adding ' + items.length + ' picked element(s)…', 'busy');
-    }
-  });
-  window.__accWatchPick = picker.start;
-  // For scripts and tests (the list is in a closed shadow root): what is picked so far, and renaming the n-th pick
-  window.__accWatchPicked = picker.picked;
-  window.__accWatchRename = picker.rename;
-
-  window.addEventListener('keydown', e => {
-    if (e.altKey && e.shiftKey && e.code === 'KeyC') {
-      e.preventDefault();
-      e.stopPropagation();
-      picker.stop();
-      window.__accWatchCapture();
-    }
-  }, true);
-
-  // Outside <body>, so apps that replace the body keep the button; put back if something removes it
+  // Outside <body>, so apps that replace the body keep it; put back if something removes it
   const place = () => {
     if (document.documentElement && !document.documentElement.contains(host)) {
       document.documentElement.appendChild(host);

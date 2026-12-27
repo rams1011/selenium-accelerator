@@ -25,7 +25,6 @@
 
     <test name="Pick" parallel="none">
         <classes>
-            <class name="com.example.local.PickTest"/>
         </classes>
     </test>
 

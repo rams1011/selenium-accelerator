@@ -1,4 +1,4 @@
-// pick --panel: the button on the page that opens the panel, there only while the panel is closed.
+// watch and pick: the button on the page that opens the panel, there only while the panel is closed.
 (() => {
   const host = document.createElement('acc-side');
   host.style.cssText = 'all:initial;position:fixed;right:0;top:40%;z-index:2147483647;display:none';

@@ -131,27 +131,23 @@ final class Cli {
                                    id count once; existing files are merged (your edits kept) unless --force.
                                    A form, dialog or tab that opens on the same page (e.g. "Add expense") is
                                    added by itself once its new fields have settled; --no-auto-capture turns that
-                                   off. Anything else (a message, a panel without fields): click Capture (bottom
-                                   right of the page), press Alt+Shift+C, or type c and Enter here: what is on
-                                   screen is merged into the page's file (only the open dialog, if there is one).
-                                   Only some elements: click Pick (Alt+Shift+P, or p and Enter here), click each
-                                   one (Shift+click: everything inside a container; arrow Up: its parent), rename them
-                                   if you like and press Enter: just those are added, even inside tables or plain
-                                   text. --watch-first-scan none: pages aren't scanned when they open, only what
-                                   you pick or capture is added (with --no-auto-capture). Finish with q and Enter, or
-                                   close the browser; target/crawl-report.md and crawl-urls.txt are written as for
-                                   --crawl. --name names the first page; --scope, --include, --select, --click,
-                                   --max-pages, --save-urls and --out work as usual. Other sites (e.g. the sign-in
-                                   provider) and sign-out or download pages are not scanned.
-              --pick [address]     The same browser, but only the elements you pick are added (the command 'pick'):
-                                   --watch --no-auto-capture --watch-first-scan none. Starts at base.url unless
-                                   you give a page, e.g. pick /employees.
+                                   off. The browser extension's panel at the side of the window lists what was
+                                   written. Anything else: click Pick in it (Alt+Shift+P, or p and Enter here), then
+                                   each element (Shift+click: everything inside a container), or Capture
+                                   (Alt+Shift+C, or c and Enter) for what is on screen, and Save to project.
+                                   Renaming an element there and saving renames it in the page file too. What isn't
+                                   saved is saved at the end. --watch-first-scan none: pages aren't scanned when they
+                                   open, only what you pick or capture is added (with --no-auto-capture). Finish with
+                                   q and Enter, or close the browser; target/crawl-report.md and crawl-urls.txt are
+                                   written as for --crawl. --name names the first page; --scope, --include, --select,
+                                   --click, --max-pages, --save-urls and --out work as usual. Other sites (e.g. the
+                                   sign-in provider) and sign-out or download pages are not scanned.
+              --pick [address]     The same browser and panel, but only the elements you pick or capture are added
+                                   (the command 'pick'). Starts at base.url unless you give a page, e.g.
+                                   pick /employees. The panel gets a window of its own where extensions aren't
+                                   allowed, or with -Dgenerator.panel=window.
                                    When a watch or a pick ends and most page files share elements (a menu, a header),
                                    it lists them and asks whether to move them to common.yaml.
-              --panel              With pick (a trial): the browser extension's panel opens at the side of the browser
-                                   window (in a window of its own where extensions aren't allowed, or with
-                                   -Dgenerator.panel=window). Each click adds the element to its list; Save to
-                                   project adds them to the page file.
 
             Code from page files (no browser):
               --code <file|dir>    Write a Java page object (and with --feature a feature skeleton) for a page
@@ -327,14 +323,14 @@ final class Cli {
                 }
                 return TidyRows.run(driver, o);
             }
-            if (!o.panel) {   // the panel opens first, then the page
+            if (!o.watch) {   // watch and pick open their panel first, then the page
                 StartPage.open(driver, o, listed.isEmpty() ? null : listed.get(0));
             }
 
             if (o.watch) {
                 long started = System.currentTimeMillis();
                 ConsoleInput console = ConsoleInput.start();
-                int code = o.panel ? PickPanel.run(driver, o, console) : WatchConsole.run(driver, o, console);
+                int code = o.pick ? PickPanel.run(driver, o, console) : WatchConsole.run(driver, o, console);
                 DriverManager.quit();   // before the question: nobody has to answer it for the browser to close
                 if (!o.print) {
                     CommonElements.offer(o.outDir, started, console);

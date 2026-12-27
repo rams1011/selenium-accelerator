@@ -201,7 +201,8 @@ final class Explorer {
         }
         if (changed && mayMerge && !o.print) {
             Scanner.waitUntilStable(driver);
-            int added = Capture.addNew(driver, name, file, ScanRequest.of(o).within(dialog ? Scanner.DIALOG_SCOPE : o.scope), WritePolicy.of(o));
+            Capture.Result result = Capture.addNew(driver, name, file, ScanRequest.of(o).within(dialog ? Scanner.DIALOG_SCOPE : o.scope), WritePolicy.of(o));
+            int added = result == null ? 0 : result.elements().size();
             elementsAdded += added;
             String what = (dialog ? "a dialog" : "new content on the page")
                     + (added == 0 ? ", nothing new" : ", " + added + " element(s) added to " + file.getFileName());
