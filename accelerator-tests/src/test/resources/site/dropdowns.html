@@ -25,6 +25,13 @@
     <div class="group"><span id="l-dept">Department</span><button type="button" id="btn-dept" aria-haspopup="listbox" aria-labelledby="l-dept btn-dept">Finance</button></div>
     <!-- neither focus nor role: only the class and the label -->
     <div class="group"><div><label>Shift</label></div><div class="ui dropdown"><div class="text dropdown-text">Night</div></div></div>
+    <!-- read-only: the same three layers as User Role and Status, without focus -->
+    <div class="group"><div class="label-wrapper"><label>Country</label></div>
+      <div><div class="oxd-select-wrapper"><div class="oxd-select-text oxd-select-text--disabled">
+        <div class="oxd-select-text-input" tabindex="-1">India</div><div class="oxd-select-text--after"><i class="caret"></i></div></div></div></div></div>
+    <div class="group"><div class="label-wrapper"><label>Currency</label></div>
+      <div><div class="oxd-select-wrapper"><div class="oxd-select-text oxd-select-text--disabled">
+        <div class="oxd-select-text-input">Rupee</div><div class="oxd-select-text--after"><i class="caret"></i></div></div></div></div></div>
     <!-- inside its label -->
     <div class="group"><label>Region <span class="my-select" tabindex="0" title="North">North</span></label></div>
     <!-- a search box with a list in a styled wrapper: the box is the element -->

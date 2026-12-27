@@ -300,8 +300,9 @@ function ownLabel(el, kind) {
   const before = x => !!(el.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_PRECEDING);
   for (let n = el.parentElement, i = 0; n && n !== document.body && i < 6; n = n.parentElement, i++) {
     if ([...n.querySelectorAll(CONTROLS), ...customDropdowns().filter(d => n.contains(d))].some(c => c !== el && !c.contains(el) && !el.contains(c) && isVisible(c))) return null;
-    const usable = x => !x.contains(el) && before(x) && isVisible(x) && clean(x.textContent) && clean(x.textContent).length <= 40
-      && !hasDataIn(clean(x.textContent));
+    const usable = x => !x.contains(el) && before(x) && isVisible(x) && clean(x.textContent)
+      // what a checkbox or switch is for is often a sentence; the name is shortened, the locator has all of it
+      && clean(x.textContent).length <= (kind === 'checkbox' ? 120 : 40) && !hasDataIn(clean(x.textContent));
     const labels = [...n.querySelectorAll('label, legend')].filter(x => usable(x) && !(x.control && x.control !== el));
     if (labels.length > 1) return null;
     if (labels.length) return { el: labels[0], text: clean(labels[0].textContent), raw: normText(labels[0]) };
@@ -353,7 +354,13 @@ function customDropdowns() {
     const strong = operated.filter(el => !operated.some(o => o !== el && el.contains(o)));
     const loose = found.filter(el => plain(el) && !strong.some(s => s.contains(el) || el.contains(s))
       && ![...el.querySelectorAll('button, a[href], [role=button], [role=link], [role=menu]')].some(isVisible));
-    const outer = loose.filter(el => !loose.some(o => o !== el && o.contains(el)));
+    // of a box in its wrappers, the layer a scan takes when it can be used: a read-only one (tabindex=-1, or none) must
+    // not get another locator than it has once the form can be edited
+    const layer = el => {
+      const inside = loose.filter(o => el.contains(o));
+      return inside.find(o => o.hasAttribute('tabindex')) || inside.filter(o => normText(o) && normText(o) === normText(el)).pop() || el;
+    };
+    const outer = loose.filter(el => !loose.some(o => o !== el && o.contains(el))).map(layer);
     boxes = [...strong, ...outer];
     const labelled = outer.filter(el => labelText(el) || ownLabel(el, 'dropdown'));
     boxes = [...strong, ...labelled];

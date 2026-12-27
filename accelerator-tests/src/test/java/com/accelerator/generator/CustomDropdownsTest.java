@@ -54,7 +54,7 @@ public class CustomDropdownsTest {
         PageModel page = scan();
         List<String> found = page.elementNames().stream().filter(n -> n.contains("ropdown")).toList();
         Assert.assertEquals(found, List.of("User Role dropdown", "Status dropdown", "Department dropdown", "Shift dropdown",
-                "Region dropdown", "Skill dropdown", "Grade dropdown", "Dropdown", "Dropdown 2"), page.elementNames().toString());
+                "Country dropdown", "Currency dropdown", "Region dropdown", "Skill dropdown", "Grade dropdown", "Dropdown", "Dropdown 2"), page.elementNames().toString());
         Assert.assertTrue(page.elementNames().contains("Number"), "a label shared with a dropdown isn't the field's: " + page.elementNames());
         Assert.assertTrue(page.elementNames().contains("My account button"), page.elementNames().toString());
         String box = "[contains(concat(\" \", normalize-space(@class), \" \"), \" %s \")])[1]";
@@ -62,6 +62,10 @@ public class CustomDropdownsTest {
                 "xpath=(//label[normalize-space()='User Role']/following::div" + box.formatted("oxd-select-text"));
         Assert.assertEquals(page.locators("Status dropdown").get(0),
                 "xpath=(//label[normalize-space()='Status']/following::div" + box.formatted("oxd-select-text-input"));
+        for (String readOnly : List.of("Country", "Currency")) {
+            Assert.assertEquals(page.locators(readOnly + " dropdown").get(0), "xpath=(//label[normalize-space()='" + readOnly
+                    + "']/following::div" + box.formatted("oxd-select-text-input"), "the locator it has once the form can be edited");
+        }
         Assert.assertEquals(page.locators("Skill dropdown").get(0), "id=skill");
     }
 
@@ -70,7 +74,7 @@ public class CustomDropdownsTest {
     public void theChosenOptionIsNotUsed() throws Exception {
         PageModel page = scan();
         for (String name : page.elementNames().stream().filter(n -> n.contains("ropdown")).toList()) {
-            for (String value : List.of("Admin", "Enabled", "Finance", "Night", "North", "+44", "Compact")) {
+            for (String value : List.of("Admin", "Enabled", "Finance", "Night", "North", "India", "Rupee", "+44", "Compact")) {
                 Assert.assertFalse(name.contains(value) || page.locators(name).toString().contains(value), name + ": " + page.locators(name));
             }
         }

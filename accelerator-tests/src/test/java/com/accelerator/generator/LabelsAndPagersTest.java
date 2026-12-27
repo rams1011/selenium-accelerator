@@ -58,6 +58,10 @@ public class LabelsAndPagersTest {
         Assert.assertEquals(page.locators("Grade dropdown").get(0), "xpath=(//label[normalize-space()='Grade']/following::select)[1]");
         Assert.assertEquals(page.locators("Include past staff checkbox").get(0),
                 "xpath=(//p[normalize-space()='Include past staff']/following::input[@type='checkbox'])[1]");
+        String sentence = names.stream().filter(n -> n.startsWith("Staff can change")).findFirst().orElseThrow(() -> new AssertionError(names));
+        Assert.assertTrue(sentence.endsWith(" checkbox") && sentence.length() <= 50, sentence);
+        Assert.assertEquals(page.locators(sentence).get(0), "xpath=(//p[normalize-space()='Staff can change the current time when "
+                + "starting or ending work']/following::input[@type='checkbox'])[1]");
         Assert.assertEquals(page.locators("City").get(0), "id=city");
     }
 
