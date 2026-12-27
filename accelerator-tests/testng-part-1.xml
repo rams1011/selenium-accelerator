@@ -26,8 +26,6 @@
     <test name="Rows" parallel="none">
         <classes>
             <class name="com.example.local.RowsTest"/>
-            <class name="com.example.local.CommonScanTest"/>
-            <class name="com.example.local.LayoutTableTest"/>
         </classes>
     </test>
 

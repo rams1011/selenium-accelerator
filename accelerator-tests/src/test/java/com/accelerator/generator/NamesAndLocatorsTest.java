@@ -1,14 +1,12 @@
 package com.accelerator.generator;
 
-import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import org.testng.Assert;
+import org.testng.annotations.AfterClass;
 import org.testng.annotations.AfterMethod;
-import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,26 +17,19 @@ import java.util.List;
 @Test(singleThreaded = true)
 public class NamesAndLocatorsTest {
 
-    private String savedUpdate;
-
-    @BeforeMethod(alwaysRun = true)
-    public void remember() {
-        savedUpdate = System.getProperty("healing.store.update");   // a scan with -D sets it for the whole JVM
-    }
-
     @AfterMethod(alwaysRun = true)
     public void restore() {
         System.clearProperty("generator.generic.classes");
-        if (savedUpdate == null) {
-            System.clearProperty("healing.store.update");
-        } else {
-            System.setProperty("healing.store.update", savedUpdate);
-        }
+    }
+
+    @AfterClass(alwaysRun = true)
+    public void closeBrowser() {
+        ScanBrowser.close();
     }
 
     @Test
     public void namesAreWords() throws Exception {
-        List<String> names = scan().elementNames().stream().toList();
+        List<String> names = page().elementNames().stream().toList();
         for (String name : List.of("Payment options heading", "Continue button", "Forgot password link", "Sign in button",
                 "Export API ID button", "Pay now button", "Add button", "Remove coupon button", "Hide notice button",
                 "More button", "Next button", "Print button", "Add row link", "Edit row button",
@@ -49,7 +40,7 @@ public class NamesAndLocatorsTest {
 
     @Test
     public void locatorsSayWhichElement() throws Exception {
-        PageModel page = scan();
+        PageModel page = page();
         Assert.assertEquals(page.locators("Continue button").get(0), "text=CONTINUE", "the page's own capitals");
         Assert.assertEquals(page.locators("Pay now button").get(0), "text=Pay now");
         List<String> all = new ArrayList<>();
@@ -67,16 +58,13 @@ public class NamesAndLocatorsTest {
     @Test
     public void aProjectAddsItsOwnGenericClasses() throws Exception {
         System.setProperty("generator.generic.classes", "tile, chip");
-        PageModel page = scan();
+        PageModel page = ScanBrowser.scan(Files.createTempDirectory("styles"), "/styles.html", "Styles");
         Assert.assertFalse(page.locators("Compare button").contains("css=button.tile"), page.locators("Compare button").toString());
         Assert.assertFalse(page.locators("Apply coupon button").contains("css=div.chip"));
     }
 
-    private static PageModel scan() throws Exception {
-        Path dir = Files.createTempDirectory("styles");
-        Assert.assertEquals(PageGenerator.run(new String[]{"--url", "/styles.html", "--name", "Styles", "--out", dir.toString(),
-                "--no-shots", "-Dhealing.store.update=false"}), 0);
-        Path file = dir.resolve("styles.yaml");
-        return PageFileReader.read("styles.yaml", Files.readString(file), file.toString());
+    /** The page as scanned, for the tests that only read it. */
+    private static PageModel page() throws Exception {
+        return ScanBrowser.page("/styles.html", "Styles");
     }
 }

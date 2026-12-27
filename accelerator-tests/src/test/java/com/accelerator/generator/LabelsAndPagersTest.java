@@ -1,11 +1,10 @@
 package com.accelerator.generator;
 
 import com.accelerator.driver.DriverManager;
-import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import org.openqa.selenium.JavascriptExecutor;
 import org.testng.Assert;
-import org.testng.annotations.AfterMethod;
+import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
@@ -18,37 +17,30 @@ import java.util.Map;
 @Test(singleThreaded = true)
 public class LabelsAndPagersTest {
 
-    private String savedUpdate;
     private Path dir;
 
     @BeforeMethod(alwaysRun = true)
-    public void remember() throws Exception {
-        savedUpdate = System.getProperty("healing.store.update");   // a scan with -D sets it for the whole JVM
+    public void folder() throws Exception {
         dir = Files.createTempDirectory("labels");
     }
 
-    @AfterMethod(alwaysRun = true)
-    public void restore() {
-        DriverManager.quit();
-        if (savedUpdate == null) {
-            System.clearProperty("healing.store.update");
-        } else {
-            System.setProperty("healing.store.update", savedUpdate);
-        }
+    @AfterClass(alwaysRun = true)
+    public void closeBrowser() {
+        ScanBrowser.close();
     }
 
-    private PageModel scan(String... more) throws Exception {
-        List<String> args = new java.util.ArrayList<>(List.of("--url", "/labels.html", "--name", "Labels", "--out", dir.toString(),
-                "--no-shots", "-Dhealing.store.update=false"));
-        args.addAll(List.of(more));
-        Assert.assertEquals(PageGenerator.run(args.toArray(new String[0])), 0);
-        Path file = dir.resolve("labels.yaml");
-        return PageFileReader.read("labels.yaml", Files.readString(file), file.toString());
+    /** The page as scanned, for the tests that only read it. */
+    private static PageModel page() throws Exception {
+        return ScanBrowser.page("/labels.html", "Labels");
+    }
+
+    private void scan(String... more) throws Exception {
+        ScanBrowser.scan(dir, "/labels.html", "Labels", more);
     }
 
     @Test
     public void aFieldIsNamedAfterTheLabelInItsBlock() throws Exception {
-        PageModel page = scan();
+        PageModel page = page();
         List<String> names = List.copyOf(page.elementNames());
         for (String name : List.of("Staff Name", "Staff Id", "Manager Name", "Joined", "Grade dropdown", "City", "Include past staff checkbox")) {
             Assert.assertTrue(names.contains(name), name + " in " + names);
@@ -67,7 +59,7 @@ public class LabelsAndPagersTest {
 
     @Test
     public void aLabelOfOtherFieldsIsNotUsed() throws Exception {
-        PageModel page = scan();
+        PageModel page = page();
         List<String> names = List.copyOf(page.elementNames());
         Assert.assertTrue(names.contains("First") && names.contains("Last"), "two fields under one label: " + names);
         Assert.assertTrue(names.stream().noneMatch(n -> n.startsWith("Full Name") || n.startsWith("City 2")), names.toString());
@@ -76,7 +68,7 @@ public class LabelsAndPagersTest {
 
     @Test
     public void pageNumbersAreOneElement() throws Exception {
-        PageModel page = scan();
+        PageModel page = page();
         List<String> names = List.copyOf(page.elementNames());
         Assert.assertEquals(page.locators("Page button"),
                 List.of("xpath=//nav[@aria-label='Pagination Navigation']//button[normalize-space()='${page}']"));
@@ -88,7 +80,7 @@ public class LabelsAndPagersTest {
 
     @Test
     public void aTableIsNotNamedAfterTheButtonAboveIt() throws Exception {
-        List<String> names = List.copyOf(scan().elementNames());
+        List<String> names = List.copyOf(page().elementNames());
         Assert.assertTrue(names.contains("Staff search table") && !names.contains("Add table"), names.toString());
     }
 
@@ -138,7 +130,7 @@ public class LabelsAndPagersTest {
     /** The extension names a page as the command line does. */
     @Test
     public void thePanelUsesTheSameNames() throws Exception {
-        DriverManager.start();
+        ScanBrowser.start();
         JavascriptExecutor js = (JavascriptExecutor) DriverManager.getDriver();
         String model = ExtensionWriter.resource("extension/model.js");
         for (String url : List.of("https://a.test/web/index.php/pim/addEmployee", "https://a.test/orders/17", "https://a.test/viewPDFList",
