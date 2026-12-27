@@ -58,6 +58,10 @@ Each release lists what test projects must change under "Upgrade notes".
   of its own, a switch with its text beside it): `Employee Id`, found by `(//label[.='Employee Id']/following::input)[1]`,
   instead of `Input` and its position. Only when the block has no other field. Scanning a file again with `--merge`
   doesn't add a field it has under its old name.
+- **Dropdowns that aren't a `<select>`** are found by the scan, once each and named after their label (`User Role
+  dropdown`): elements that open a list of options (`aria-haspopup="listbox"`), boxes with a select, combobox or
+  multiselect class that take keyboard focus, and ones with only a dropdown class when they have a label. Menus, open
+  lists and dropdowns in table rows are left out. `watch` notices a new one. `select(text)` works with them as before.
 - **Page numbers** under a list are one element, `Page button` with `${page}`, with `Next page button` and
   `Previous page button`, instead of `Button`, `Button 2` ...
 - A table isn't named after a button above it (`Add table`) any more, but after the heading.

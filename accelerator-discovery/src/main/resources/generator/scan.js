@@ -209,15 +209,24 @@ function labelText(el) {
   const aria = el.getAttribute('aria-label');
   if (clean(aria)) return clean(aria);
   const by = el.getAttribute('aria-labelledby');
+  const custom = isCustomDropdown(el);   // its own text is the option chosen now, not its name
   if (by) {
-    const t = by.split(/\s+/).map(id => document.getElementById(id)).filter(Boolean).map(e => e.textContent).join(' ');
+    const t = by.split(/\s+/).map(id => document.getElementById(id)).filter(e => e && !(custom && (e === el || el.contains(e))))
+      .map(e => e.textContent).join(' ');
     if (clean(t)) return clean(t);
   }
+  if (custom && el.closest('label')) return clean(textWithout(el.closest('label'), el));
   if (el.labels && el.labels.length) {
     const t = [...el.labels].map(l => l.textContent).join(' ');
     if (clean(t)) return clean(t);
   }
   return '';
+}
+
+/** The text of an element without that of a part of it. */
+function textWithout(el, part) {
+  if (el === part) return '';
+  return el.nodeType === 3 ? el.textContent : [...el.childNodes].map(n => textWithout(n, part)).join(' ');
 }
 
 // ------------------------------------------------------------------ tables used for layout
@@ -290,7 +299,7 @@ function ownLabel(el, kind) {
   if (listed && !(listed.closest('table') && isLayoutTable(listed.closest('table')))) return null;
   const before = x => !!(el.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_PRECEDING);
   for (let n = el.parentElement, i = 0; n && n !== document.body && i < 6; n = n.parentElement, i++) {
-    if ([...n.querySelectorAll(CONTROLS)].some(c => c !== el && !c.contains(el) && !el.contains(c) && isVisible(c))) return null;
+    if ([...n.querySelectorAll(CONTROLS), ...customDropdowns().filter(d => n.contains(d))].some(c => c !== el && !c.contains(el) && !el.contains(c) && isVisible(c))) return null;
     const usable = x => !x.contains(el) && before(x) && isVisible(x) && clean(x.textContent) && clean(x.textContent).length <= 40
       && !hasDataIn(clean(x.textContent));
     const labels = [...n.querySelectorAll('label, legend')].filter(x => usable(x) && !(x.control && x.control !== el));
@@ -312,9 +321,53 @@ function afterLabel(el, label) {
   const start = '(//' + label.el.tagName.toLowerCase() + '[normalize-space()=' + xlit(label.raw) + ']/following::' + tag;
   const cls = [...el.classList].find(stableClass);
   const type = (el.getAttribute('type') || '').toLowerCase();
+  const says = ['role', 'aria-haspopup'].find(a => ['combobox', 'listbox'].includes(el.getAttribute(a)));
   return [['input', 'select', 'textarea'].includes(tag) ? (type === 'checkbox' ? "[@type='checkbox']" : '') : null,
+    says ? '[@' + says + "='" + el.getAttribute(says) + "']" : null,
     cls ? '[contains(concat(" ", normalize-space(@class), " "), " ' + cls + ' ")]' : null]
     .filter(p => p !== null).map(p => start + p + ')[1]').find(xp => uniqueXpath(xp, el)) || '';
+}
+
+// ------------------------------------------------------------------ dropdowns that aren't a <select>
+// Component libraries build them from div and button elements. A class name alone is no proof (menus are "dropdowns"
+// too), so it needs keyboard focus or a label of its own; the wrappers around the box a person clicks are left out.
+let boxes = [];
+let boxesAt = -1e9;     // the helpers outlive one scan in the picker and the recorder: the page can have changed
+let findingBoxes = false;
+
+function customDropdowns() {
+  if (findingBoxes || performance.now() - boxesAt < 500) return boxes;
+  findingBoxes = true;
+  try {
+    const opensList = el => (el.getAttribute('aria-haspopup') || '').toLowerCase() === 'listbox';
+    const focusable = el => el.hasAttribute('tabindex') && el.tabIndex >= 0;
+    const words = el => [...el.classList].flatMap(c => c.toLowerCase().split(/[-_]+/));
+    const plain = el => !/^(button|t[dhr]|table|nav|ul|ol|form|h\d)$/i.test(el.tagName) && !el.getAttribute('role');
+    const found = [...document.querySelectorAll('[aria-haspopup=listbox i], [class*=select i], [class*=dropdown i], [class*=combobox i]')]
+      .filter(el => isCustomDropdown(el) && isVisible(el)
+        && !el.closest('[role=listbox], [role=menu], [role=menubar], [role=option], [role=menuitem]')
+        // around a field, which is the element itself (a <select> with a styled wrapper, a search box with a list)
+        && ![...el.querySelectorAll('input:not([type=hidden]), select, textarea, [role=combobox]')].some(isVisible));
+    const operated = found.filter(el => opensList(el) || plain(el) && focusable(el)
+      && words(el).some(w => ['select', 'combobox', 'multiselect'].includes(w)) && !words(el).includes('all'));
+    const strong = operated.filter(el => !operated.some(o => o !== el && el.contains(o)));
+    const loose = found.filter(el => plain(el) && !strong.some(s => s.contains(el) || el.contains(s))
+      && ![...el.querySelectorAll('button, a[href], [role=button], [role=link], [role=menu]')].some(isVisible));
+    const outer = loose.filter(el => !loose.some(o => o !== el && o.contains(el)));
+    boxes = [...strong, ...outer];
+    const labelled = outer.filter(el => labelText(el) || ownLabel(el, 'dropdown'));
+    boxes = [...strong, ...labelled];
+  } finally {
+    findingBoxes = false;
+    boxesAt = performance.now();
+  }
+  return boxes;
+}
+
+/** A dropdown in a row of a data table: the table steps and Pick are for those. */
+function inDataRow(el) {
+  const row = el.closest('tr, [role=row]');
+  return !!row && !(row.closest('table') && isLayoutTable(row.closest('table')));
 }
 
 // Text that repeats what a form field holds (the person's name as the heading of their profile) is data: it changes
@@ -517,7 +570,7 @@ function baseName(el, kind) {
       break;
     }
     default:
-      name = labelText(el) || (ownLabel(el, kind) || { text: '' }).text || attr('placeholder') || attr('title') || adjacentText(el) || cellLabel(el) || fromIdOrName();
+      name = labelText(el) || (ownLabel(el, kind) || { text: '' }).text || attr('placeholder') || (isCustomDropdown(el) && attr('title') === clean(normText(el)) ? '' : attr('title')) || adjacentText(el) || cellLabel(el) || fromIdOrName();
   }
   if (!name) name = kind === 'field' ? (el.getAttribute('type') || el.tagName.toLowerCase()) : '';
   name = cap(shorten(readable(name), 40));
@@ -652,7 +705,8 @@ function candidates(el, kind) {
   if (name && kind === 'radio' && el.value && uniqueCss(attrCss(tag, 'name', name) + attrCss('', 'value', el.value), el)) {
     add('name', 'css=' + attrCss(tag, 'name', name) + attrCss('', 'value', el.value), 'strong');
   }
-  if (el.labels && el.labels.length && el.labels[0].htmlFor) {
+  const shown = isCustomDropdown(el) ? normText(el) : '';   // the option chosen now: in no locator
+  if (el.labels && el.labels.length && el.labels[0].htmlFor && !(shown && el.labels[0].contains(el))) {
     const t = normText(el.labels[0]);
     const xp = '//*[@id=//label[normalize-space()=' + xlit(t) + ']/@for]';
     if (t && uniqueXpath(xp, el)) add('label', 'xpath=' + xp, 'good');
@@ -702,7 +756,7 @@ function candidates(el, kind) {
   if (ph && uniqueCss(attrCss(tag, 'placeholder', ph), el)) add('placeholder', 'css=' + attrCss(tag, 'placeholder', ph), 'good');
   // a tooltip names an icon button; one with a record or a person in it says which row, not which control
   const title = el.getAttribute('title');
-  if (title && title.trim() && title.length <= 60 && !isData && !paramIn(title) && uniqueCss(attrCss(tag, 'title', title), el)) {
+  if (title && title.trim() && title.length <= 60 && title.trim() !== shown && !isData && !paramIn(title) && uniqueCss(attrCss(tag, 'title', title), el)) {
     add('title', 'css=' + attrCss(tag, 'title', title), 'good');
   }
 
@@ -734,7 +788,7 @@ function candidates(el, kind) {
 
   // text-anchored xpath for fields without a usable label (wrapping label, or loose text next to it)
   const wrap = el.closest('label');
-  if (wrap) {
+  if (wrap && !shown) {
     const t = normText(wrap);
     const xp = '//label[normalize-space()=' + xlit(t) + ']//' + tag;
     if (t && uniqueXpath(xp, el)) add('label-text', 'xpath=' + xp, 'ok');
@@ -941,11 +995,15 @@ const picking = !!opts.picked;
 const all = picking ? [...document.querySelectorAll(opts.picked)]
   : [...root.querySelectorAll(selectors.join(','))].filter(e => isMessage(e) || interesting.some(s => e.matches(s)));
 if (!picking && opts.withRoot && opts.scope && (isMessage(root) || interesting.some(s => root.matches(s)))) all.unshift(root);
+// rows, cards and list items with the same controls: one element per control (see rows.js)
+const rows = findRows(picking ? document.body : root);
+const customs = new Set(picking || !include.has('fields') ? []
+  : customDropdowns().filter(e => (root.contains(e) && (e !== root || opts.withRoot)) && !inDataRow(e) && !rows.itemOf(e)));
+for (const e of customs) if (!all.includes(e)) all.push(e);
+all.sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING ? 1 : a === b ? 0 : -1);
 const tables = all.filter(e => e.matches('table, [role=grid]') && !isLayoutTable(e));
 const clickables = all.filter(e => ['button', 'link'].includes(kindOf(e)));
 const messages = all.filter(e => kindOf(e) === 'message');
-// rows, cards and list items with the same controls: one element per control (see rows.js)
-const rows = findRows(picking ? document.body : root);
 const pageNumbers = new Set();
 if (opts.rowItems) {
   // --hover: the first rows of each list, for the mouse to go over before the scan
@@ -957,7 +1015,7 @@ const notes = [];   // printed by the scanner: what couldn't be lined up in rows
 for (const el of all) {
   if (elements.length >= max) break;
   // a kind word at the end of a typed name says what it is ("Account status dropdown")
-  const kind = picking ? (typedKind(el) || kindOfPicked(el)) : kindOf(el);
+  const kind = picking ? (typedKind(el) || kindOfPicked(el)) : customs.has(el) ? 'dropdown' : kindOf(el);
   const paging = isVisible(el) ? pagerControl(el, kind) : null;
   if (paging && paging.value) {
     // 1 2 3 4 5: one element, whichever numbers are shown today
