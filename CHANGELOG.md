@@ -54,6 +54,15 @@ Each release lists what test projects must change under "Upgrade notes".
 - **Names are words**: `LOGIN` is `Login button`, `FORGOT PASSWORD` is `Forgot password link` (abbreviations such as ID
   and API stay); `+`, `-`, `×`, `…`, `›` are Add, Remove, Close, More and Next, unless a label or title says it, and an
   icon alone is named by the icon. Locators keep the page's text. Names already in page files don't change.
+- **Fields are named after the label above them** when the page doesn't tie the two (a `<label>` without `for=` in a block
+  of its own, a switch with its text beside it): `Employee Id`, found by `(//label[.='Employee Id']/following::input)[1]`,
+  instead of `Input` and its position. Only when the block has no other field. Scanning a file again with `--merge`
+  doesn't add a field it has under its old name.
+- **Page numbers** under a list are one element, `Page button` with `${page}`, with `Next page button` and
+  `Previous page button`, instead of `Button`, `Button 2` ...
+- A table isn't named after a button above it (`Add table`) any more, but after the heading.
+- **Page names are words**: `/web/index.php/pim/addEmployee` is `Pim Add Employee` (`pim-add-employee.yaml`), not
+  `Web Pim Addemployee`. `watch`, `crawl` and the panel go on using the page file that has the address already.
 - **`isLoaded()` of a generated page object** checks an element no other page file has, instead of a logo, a menu or a
   heading locator that other pages share; on the sign-in page, the user name field. Run `codegen` again to get it.
 

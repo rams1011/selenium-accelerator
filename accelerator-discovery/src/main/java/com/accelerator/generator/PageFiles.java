@@ -1,6 +1,8 @@
 package com.accelerator.generator;
 
 
+import com.accelerator.repository.ObjectRepository;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +44,56 @@ final class PageFiles {
         Map<String, List<String>> elements = new LinkedHashMap<>();
         page.elements().forEach((name, e) -> elements.put(name, e.locators()));
         return new Contents(page.url(), elements);
+    }
+
+    /**
+     * What the page at {@code url} is called in the project: after the page file in {@code dir} that has its address
+     * already, whatever that is called, else {@link Urls#pageName}. Several files can have one address (the states
+     * --explore finds): the shortest name is the page's. Not login.yaml, whose form can be shown at any address.
+     */
+    static String nameFor(Path dir, String url) {
+        String usual = Urls.pageName(url);
+        if (!Files.isDirectory(dir) || Files.exists(dir.resolve(ObjectRepository.fileName(usual) + ".yaml"))) {
+            return usual;
+        }
+        String address = address(Urls.pattern(url));
+        return byAddress(dir).entrySet().stream().filter(e -> address(e.getKey()).equals(address))
+                .map(Map.Entry::getValue).findFirst().orElse(usual);
+    }
+
+    /** The project's page files: url as written in the file -> the page's name. */
+    static Map<String, String> byAddress(Path dir) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (!Files.isDirectory(dir)) {
+            return out;
+        }
+        try (java.util.stream.Stream<Path> files = Files.list(dir)) {
+            for (Path f : files.filter(p -> p.toString().endsWith(".yaml"))
+                    .sorted(java.util.Comparator.comparingInt((Path p) -> p.getFileName().toString().length())
+                            .thenComparing(Path::toString)).toList()) {
+                String stem = f.getFileName().toString().replaceFirst("\\.yaml$", "");
+                if (stem.equals("login") || f.getFileName().toString().equals(CommonElements.FILE) || placeholder(f)) {
+                    continue;
+                }
+                java.util.regex.Matcher m = URL_LINE.matcher(Files.readString(f, StandardCharsets.UTF_8));
+                String name = java.util.Arrays.stream(stem.split("-")).filter(w -> !w.isEmpty())
+                        .map(w -> Character.toUpperCase(w.charAt(0)) + w.substring(1))
+                        .collect(java.util.stream.Collectors.joining(" "));
+                if (m.find() && !m.group(1).isEmpty() && ObjectRepository.fileName(name).equals(stem)) {
+                    out.putIfAbsent(m.group(1).replaceFirst("^https?://[^/]+", ""), name);
+                }
+            }
+        } catch (IOException | java.io.UncheckedIOException e) {
+            // a file that can't be read has no say in the name
+        }
+        return out;
+    }
+
+    private static final java.util.regex.Pattern URL_LINE =
+            java.util.regex.Pattern.compile("(?m)^url\\s*:\\s*[\"']?([^\"'\\s#]*(?:#/[^\"'\\s]*)?)");
+
+    private static String address(String path) {
+        return Urls.key("http://x" + (path.startsWith("/") ? path : "/" + path));
     }
 
     /** A sample file the first scan replaces instead of merging into: it has a {@value #PLACEHOLDER} line. */
@@ -192,6 +244,15 @@ final class PageFiles {
     }
 
     /**
+     * A field named after the label above it that the file has under the name it had before ("Input"): what the file
+     * finds it by is one of its fallbacks, and those find nothing else on the page now.
+     */
+    private static boolean hasOldName(ScannedElement e, Set<String> firstLocators) {
+        return !e.strategies.isEmpty() && "group-label".equals(e.strategies.get(0))
+                && e.locators.stream().anyMatch(l -> firstLocators.contains(l.trim()));
+    }
+
+    /**
      * An element is already in the file if its best locator is there, or if a fallback is there under the same name.
      * A fallback alone isn't enough: generic ones (button[type='submit'], input[type='checkbox']) are shared by
      * different elements, e.g. an "Add expense" and a "Save expense" button in the same form.
@@ -323,14 +384,16 @@ final class PageFiles {
     private static String mergeElements(Path file, String existing, List<ScannedElement> scanned) throws IOException {
         Set<String> knownLocators = new HashSet<>();
         Set<String> knownNames = new HashSet<>();
+        Set<String> firstLocators = new HashSet<>();
         read(existing).elements().forEach((name, locators) -> {
             knownNames.add(name.toLowerCase());
+            locators.stream().findFirst().ifPresent(l -> firstLocators.add(l.trim()));
             locators.forEach(l -> knownLocators.add(l.trim()));
         });
 
         List<ScannedElement> added = new ArrayList<>();
         for (ScannedElement e : scanned) {
-            if (!known(e, knownLocators, knownNames)) {
+            if (!known(e, knownLocators, knownNames) && !hasOldName(e, firstLocators)) {
                 e.name = Scanner.uniqueName(e.name, knownNames);
                 added.add(e);
             }

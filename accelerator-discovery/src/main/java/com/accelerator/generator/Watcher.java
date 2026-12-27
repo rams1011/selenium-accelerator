@@ -297,7 +297,7 @@ public final class Watcher {
         if (!Urls.key(now).equals(Urls.key(url))) {
             return null;   // moved on while the page was loading: the next step looks again
         }
-        String name = pages.isEmpty() && o.name != null ? o.name : Urls.pageName(now);
+        String name = pages.isEmpty() && o.name != null ? o.name : PageFiles.nameFor(o.outDir, now);
         Path file = o.outDir.resolve(ObjectRepository.fileName(name) + ".yaml");
         boolean existed = Files.exists(file) && !PageFiles.placeholder(file);
         report.found(now, pages.isEmpty() ? "start" : "you opened it");

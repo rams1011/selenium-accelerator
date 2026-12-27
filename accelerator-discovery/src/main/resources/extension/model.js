@@ -82,14 +82,18 @@ function accClean(url) {
   return i < 0 || /^!?\//.test(url.slice(i + 1)) ? url : url.slice(0, i);
 }
 
-/** "/orders/17" -> "Orders Details". */
+/** "/orders/17" -> "Orders Details"; the name of the project's page file for the address, where there is one (settings.pages). */
 function accPageName(url, settings) {
+  const has = (settings.pages || {})[accPagePattern(url, settings).replace(/\?.*$/, '')];
+  if (has) return has;
   const c = accClean(url);
   const hash = c.indexOf('#');
   const path = hash >= 0 ? c.slice(hash + 1).replace(/^!/, '').replace(/\?.*$/, '') : decodeURI(new URL(c).pathname);
-  const parts = path.split('/').filter(s => s.trim()).map(s => s.replace(/\.(html?|aspx?|php|jsp)$/, ''))
+  const all = path.split('/').filter(s => s.trim());
+  const front = all.map(s => s.toLowerCase()).lastIndexOf('index.php');   // /web/index.php/pim/addEmployee
+  const parts = all.slice(front < all.length - 1 ? front + 1 : 0).map(s => s.replace(/\.(html?|aspx?|php|jsp)$/, ''))
     .map(s => accId(settings).test(s) ? 'details' : s).filter(s => s.toLowerCase() !== 'index');
-  return parts.flatMap(p => p.split(/[-_\s]+/)).filter(Boolean)
+  return parts.flatMap(p => p.replace(/([a-z\d])([A-Z])|([A-Z])(?=[A-Z][a-z])/g, (m, a, b, c) => a ? a + ' ' + b : c + ' ').split(/[-_\s]+/)).filter(Boolean)
     .map(w => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ') || 'Home';
 }
 

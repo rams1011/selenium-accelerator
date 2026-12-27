@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Labels</title>
+<style>input { margin: 2px } i { display: inline-block; width: 12px; height: 12px } .group { margin: 8px } [role=row] { display: flex; gap: 20px }</style></head>
+<body>
+<!-- Labels beside their field without for=, as many component libraries write them; a pager; a table under an Add button -->
+<header><h6>Staff</h6></header>
+<main>
+  <div class="filter"><div class="filter-header"><h5>Staff search</h5></div>
+  <form>
+    <div class="group"><div class="label-wrapper"><label>Staff Name</label></div><div><div class="auto"><input placeholder="Type for hints..."></div></div></div>
+    <div class="group"><div class="label-wrapper"><label>Staff Id</label></div><div><input class="oxd-input"></div></div>
+    <div class="group"><div class="label-wrapper"><label>Manager Name *</label></div><div><div class="auto"><input placeholder="Type for hints..."></div></div></div>
+    <div class="group"><div class="label-wrapper"><label>Joined</label></div><div><input class="oxd-input" placeholder="yyyy-dd-mm"><i class="bi-calendar"></i></div></div>
+    <div class="group"><div class="label-wrapper"><label>Grade</label></div><div><select><option>A</option><option>B</option></select></div></div>
+    <!-- not one field's label: three fields share it -->
+    <div class="group"><div class="label-wrapper"><label>Full Name</label></div><div><input placeholder="First"><input placeholder="Last"></div></div>
+    <!-- tied to another field, with nothing for the second -->
+    <div class="group"><label for="city">City</label><input id="city"></div>
+    <div class="group"><input class="loose"></div>
+    <!-- a switch: its text is no label -->
+    <div class="group"><p>Include past staff</p><div><label><input type="checkbox"><span></span></label></div></div>
+    <button type="submit">Search</button>
+  </form></div>
+  <div class="paper"><div class="header-container"><button type="button">Add</button></div>
+    <div role="table" class="oxd-table">
+      <div role="rowgroup"><div role="row"><div role="columnheader">Id</div><div role="columnheader">Name</div></div></div>
+      <div role="rowgroup"><div role="row"><div role="cell">7</div><div role="cell">Asha Verma</div></div><div role="row"><div role="cell">8</div><div role="cell">Omar Haddad</div></div></div>
+    </div>
+    <nav role="navigation" aria-label="Pagination Navigation"><ul>
+      <li><button type="button" class="page-item selected">1</button></li><li><button type="button" class="page-item">2</button></li>
+      <li><button type="button" class="page-item">3</button></li><li><button type="button" class="page-item"><i class="bi-chevron-right"></i></button></li></ul></nav>
+  </div>
+  <!-- numbers that are no pager -->
+  <div class="rating"><button type="button" aria-label="1 star">1</button><button type="button" aria-label="2 stars">2</button></div>
+</main>
+</body>
+</html>

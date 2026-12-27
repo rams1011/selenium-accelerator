@@ -856,6 +856,8 @@ And I select "Pro" from "Plan dropdown"</code></pre>
       <tr><td>first page</td><td>the <code>--name</code> you gave</td><td>from the name</td></tr>
       <tr><td><code>/</code></td><td>Home</td><td><code>home.yaml</code></td></tr>
       <tr><td><code>/trips/new</code></td><td>Trips New</td><td><code>trips-new.yaml</code></td></tr>
+      <tr><td><code>/web/index.php/pim/addEmployee</code></td><td>Pim Add Employee</td><td><code>pim-add-employee.yaml</code></td></tr>
+      <tr><td class="wrap">An address one of your page files has already</td><td class="wrap">That file's name</td><td>that file</td></tr>
       <tr><td><code>/orders/17</code></td><td>Orders Details</td><td><code>orders-details.yaml</code>, with <code>url: /orders/{id}</code></td></tr>
       <tr><td><code>/my_profile.html</code></td><td>My Profile</td><td><code>my-profile.yaml</code></td></tr>
     </tbody>
@@ -2265,7 +2267,7 @@ Verify.contains("Message", page::message, "logged in");</code></pre>
     </tbody>
   </table></div>
   <ul>
-    <li><b>Names</b> come from, in order: the label, aria-label, placeholder, button or link text, then the id or name attribute. Two elements with the same name become <code>Save button</code> and <code>Save button 2</code>. Capitals are written as words (<code>FORGOT PASSWORD</code> is <code>Forgot password link</code>; <code>ID</code>, <code>API</code> stay). A symbol becomes one when no label or title says it: <code>+</code> Add, <code>-</code> Remove, <code>&#xD7;</code> Close, <code>&#x2026;</code> More, <code>&#x203A;</code> Next, <code>&#x2039;</code> Previous. An icon alone is named by the icon, and a link that has nothing else by the site it goes to (<code>LinkedIn link</code>). The locator keeps the page's own text.</li>
+    <li><b>Names</b> come from, in order: the label (also one the page doesn't tie to its field, when it is alone with it in a block), aria-label, placeholder, button or link text, then the id or name attribute. Two elements with the same name become <code>Save button</code> and <code>Save button 2</code>. Capitals are written as words (<code>FORGOT PASSWORD</code> is <code>Forgot password link</code>; <code>ID</code>, <code>API</code> stay). A symbol becomes one when no label or title says it: <code>+</code> Add, <code>-</code> Remove, <code>&#xD7;</code> Close, <code>&#x2026;</code> More, <code>&#x203A;</code> Next, <code>&#x2039;</code> Previous. An icon alone is named by the icon, and a link that has nothing else by the site it goes to (<code>LinkedIn link</code>). The locator keeps the page's own text.</li>
     <li><b>Hidden elements are skipped</b>, so content behind a closed tab, dialog or menu isn't captured until you open it with <code>--click</code>. Message areas are the exception: they are captured while still empty or hidden, because they fill in after an action.</li>
     <li><b>Record data becomes a parameter.</b> A row, card, link or checkbox whose text or label holds a record number (<code>TR-2026-50058</code>, a UUID), an e-mail address or a known value (below) is written once for the whole list, with the value as <code>${record}</code>, <code>${email}</code> or <code>${name}</code>:
 <pre><code>Record button: xpath=//div[@role='button'][contains(normalize-space(), '${record}')]   # ${record}: e.g. TR-2026-50058

@@ -139,7 +139,7 @@ public class RowsTest {
     @Test
     public void whatOnlyLooksRepeatedStaysSingle() throws Exception {
         Assert.assertTrue(page("landing").elementNames().containsAll(
-                List.of("First", "Last", "Phone", "Street", "Town", "News checkbox", "Offers checkbox", "Save button", "Undo button")));
+                List.of("First name", "Last name", "Phone", "Street", "Town", "News checkbox", "Offers checkbox", "Save button", "Undo button")));
         Assert.assertTrue(page("list").elementNames().containsAll(List.of("About link", "Contact link", "Jobs link")));
         // a different icon in every tile, and sections of one form: each control stays its own element
         Assert.assertTrue(page("dashboard").elementNames().containsAll(List.of("Assign Leave button", "Leave List button",

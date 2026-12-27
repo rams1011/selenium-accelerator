@@ -275,6 +275,48 @@ function cellLabel(el) {
   return t && isLayoutTable(t) ? cellText(el) : '';
 }
 
+// ------------------------------------------------------------------ labels that aren't tied to their field
+// <div><div><label>Employee Id</label></div><div><input></div></div>: no for=, no aria. The label counts only when the
+// smallest block with a label has no other control, so it can't be another field's.
+const CONTROLS = 'input:not([type=hidden]), select, textarea, [contenteditable=""], [contenteditable=true], [role=combobox],'
+  + ' [role=checkbox], [role=switch], [role=radio], [role=textbox]';
+const LISTED = 'li, tr, table, [role=row], [role=listitem], [role=table], [role=grid], [role=treegrid]';
+
+/** The label (or, for a checkbox or switch, the text) in the field's own block: { el, text, raw }, or null. */
+function ownLabel(el, kind) {
+  if (!['field', 'dropdown', 'checkbox', 'file input'].includes(kind) || labelText(el)) return null;
+  const listed = el.closest(LISTED);
+  // in a list or a data table the text beside a control is the row's data
+  if (listed && !(listed.closest('table') && isLayoutTable(listed.closest('table')))) return null;
+  const before = x => !!(el.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_PRECEDING);
+  for (let n = el.parentElement, i = 0; n && n !== document.body && i < 6; n = n.parentElement, i++) {
+    if ([...n.querySelectorAll(CONTROLS)].some(c => c !== el && !c.contains(el) && !el.contains(c) && isVisible(c))) return null;
+    const usable = x => !x.contains(el) && before(x) && isVisible(x) && clean(x.textContent) && clean(x.textContent).length <= 40
+      && !hasDataIn(clean(x.textContent));
+    const labels = [...n.querySelectorAll('label, legend')].filter(x => usable(x) && !(x.control && x.control !== el));
+    if (labels.length > 1) return null;
+    if (labels.length) return { el: labels[0], text: clean(labels[0].textContent), raw: normText(labels[0]) };
+    if (kind === 'checkbox') {
+      const texts = [...n.querySelectorAll('*')].filter(x => !x.children.length && normText(x) && !el.contains(x));
+      if (texts.length > 1) return null;
+      if (texts.length) return usable(texts[0]) ? { el: texts[0], text: clean(normText(texts[0])), raw: normText(texts[0]) } : null;
+    }
+  }
+  return null;
+}
+const hasDataIn = s => dataAt(s) >= 0 || !!paramIn(s);
+
+/** The first control after its label: (//label[.='Employee Id']/following::input)[1]; '' when that finds another one. */
+function afterLabel(el, label) {
+  const tag = el.tagName.toLowerCase();
+  const start = '(//' + label.el.tagName.toLowerCase() + '[normalize-space()=' + xlit(label.raw) + ']/following::' + tag;
+  const cls = [...el.classList].find(stableClass);
+  const type = (el.getAttribute('type') || '').toLowerCase();
+  return [['input', 'select', 'textarea'].includes(tag) ? (type === 'checkbox' ? "[@type='checkbox']" : '') : null,
+    cls ? '[contains(concat(" ", normalize-space(@class), " "), " ' + cls + ' ")]' : null]
+    .filter(p => p !== null).map(p => start + p + ')[1]').find(xp => uniqueXpath(xp, el)) || '';
+}
+
 // Text that repeats what a form field holds (the person's name as the heading of their profile) is data: it changes
 // with the record, so it is used neither for the element's name nor for its locator.
 let dataFields = null;
@@ -378,6 +420,47 @@ function recordText(el) {
   return { stable: clean(cut < 0 ? text : text.slice(0, cut)).replace(/[·•|,:;–-]+$/, '').trim() };
 }
 
+// ------------------------------------------------------------------ page numbers below a list
+const PAGER = '[class*=paginat i], [class*=pager i], [aria-label*=paginat i], nav[aria-label*=page i], [role=navigation][aria-label*=page i]';
+
+/**
+ * A page number, or a next / previous control without a word of its own, in a pager: { name, locator, value } with
+ * ${page} in the locator of the numbers (one element for all of them), or null.
+ */
+function pagerControl(el, kind) {
+  if (!['button', 'link'].includes(kind)) return null;
+  let box = null;
+  for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) if (n.matches(PAGER)) box = n;
+  if (!box) return null;
+  const isNumber = e => /^\d{1,5}$/.test(normText(e));
+  const controls = [...box.querySelectorAll('button, a, [role=button], [role=link]')].filter(isVisible);
+  const numbers = controls.filter(isNumber);
+  if (numbers.length < 2 || !controls.includes(el)) return null;
+  const tag = '//' + el.tagName.toLowerCase();
+  const label = box.getAttribute('aria-label');
+  const boxTag = '//' + box.tagName.toLowerCase();
+  const inBox = [label && boxTag + '[@aria-label=' + xlit(label) + ']',
+    ...[...box.classList].filter(stableClass).map(c => boxTag + '[contains(concat(" ", normalize-space(@class), " "), " ' + c + ' ")]')]
+    .filter(Boolean).find(xp => uniqueXpath(xp, box));
+  if (!inBox) return null;
+  if (isNumber(el)) {
+    const find = v => inBox + tag + '[normalize-space()=' + xlit(v) + ']';
+    const alike = numbers.filter(n => n.tagName === el.tagName);
+    // the page that is open is often no link: the others still are one element
+    if (!alike.every(n => uniqueXpath(find(normText(n)), n))) return null;
+    return { name: 'Page ' + kind, locator: 'xpath=' + find('${page}'), value: normText(alike.find(n => normText(n) !== '1') || el) };
+  }
+  if (/[\p{L}\p{N}]/u.test([normText(el), el.getAttribute('aria-label'), el.getAttribute('title')].join(''))) return null;
+  const after = controls.filter(c => numbers.every(n => n.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const first = controls.filter(c => numbers.every(n => n.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_PRECEDING)).reverse();
+  const word = ['Next', 'Last'][after.indexOf(el)] || ['Previous', 'First'][first.indexOf(el)];
+  if (!word) return null;
+  const icon = iconOf(el);
+  const text = normText(el);
+  const xp = text ? inBox + tag + '[normalize-space()=' + xlit(text) + ']' : icon ? inBox + tag + '[' + icon.cond + ']' : '';
+  return { name: word + ' page ' + kind, locator: xp && uniqueXpath(xp, el) ? 'xpath=' + xp : '' };
+}
+
 // How sites that pages link to with only a logo write their names
 const SITES = { linkedin: 'LinkedIn', youtube: 'YouTube', github: 'GitHub', gitlab: 'GitLab', tiktok: 'TikTok', whatsapp: 'WhatsApp',
   wa: 'WhatsApp', t: 'Telegram', fb: 'Facebook', youtu: 'YouTube' };
@@ -398,6 +481,8 @@ function baseName(el, kind) {
   let name = '';
   switch (kind) {
     case 'button': case 'link': case 'tab': {
+      const paging = pagerControl(el, kind);
+      if (paging) return paging.name;
       if (dataField(el)) {
         name = baseName(dataField(el), 'field');
         break;
@@ -432,7 +517,7 @@ function baseName(el, kind) {
       break;
     }
     default:
-      name = labelText(el) || attr('placeholder') || attr('title') || adjacentText(el) || cellLabel(el) || fromIdOrName();
+      name = labelText(el) || (ownLabel(el, kind) || { text: '' }).text || attr('placeholder') || attr('title') || adjacentText(el) || cellLabel(el) || fromIdOrName();
   }
   if (!name) name = kind === 'field' ? (el.getAttribute('type') || el.tagName.toLowerCase()) : '';
   name = cap(shorten(readable(name), 40));
@@ -577,6 +662,8 @@ function candidates(el, kind) {
     const xp = '//' + before.tagName.toLowerCase() + '[normalize-space()=' + xlit(normText(before)) + ']/following-sibling::*[1]//' + tag;
     if (uniqueXpath(xp, el)) add('cell-label', 'xpath=' + xp, 'good');
   }
+  const above = cellLabel(el) ? null : ownLabel(el, kind);
+  if (above && afterLabel(el, above)) add('group-label', 'xpath=' + afterLabel(el, above), 'good');
   const aria = el.getAttribute('aria-label');
   if (aria && uniqueCss(attrCss(tag, 'aria-label', aria), el)) add('aria', 'css=' + attrCss(tag, 'aria-label', aria), 'good');
 
@@ -859,6 +946,7 @@ const clickables = all.filter(e => ['button', 'link'].includes(kindOf(e)));
 const messages = all.filter(e => kindOf(e) === 'message');
 // rows, cards and list items with the same controls: one element per control (see rows.js)
 const rows = findRows(picking ? document.body : root);
+const pageNumbers = new Set();
 if (opts.rowItems) {
   // --hover: the first rows of each list, for the mouse to go over before the scan
   return { rowItems: rows.list.flatMap(c => c.items.slice(0, 3)) };
@@ -870,6 +958,16 @@ for (const el of all) {
   if (elements.length >= max) break;
   // a kind word at the end of a typed name says what it is ("Account status dropdown")
   const kind = picking ? (typedKind(el) || kindOfPicked(el)) : kindOf(el);
+  const paging = isVisible(el) ? pagerControl(el, kind) : null;
+  if (paging && paging.value) {
+    // 1 2 3 4 5: one element, whichever numbers are shown today
+    if (!picking && pageNumbers.has(paging.locator)) continue;
+    pageNumbers.add(paging.locator);
+    elements.push({ name: picking && typedName(el, kind) || paging.name, kind, locators: [paging.locator], strategies: ['text-param'],
+      quality: 'good', params: { page: paging.value }, rules: {}, pick: picking ? el.getAttribute('data-acc-pick') : undefined,
+      key: paging.name + '|' + paging.locator });
+    continue;
+  }
   if (!picking) {
     if (kind === 'message' && !include.has('messages')) continue;
     if (kind === 'table' && isLayoutTable(el)) continue;
@@ -906,13 +1004,14 @@ for (const el of all) {
   const param = paramOf(el, kind);
   // repeated cards / rows are data; one with a record number or known value becomes a ${...} element below,
   // the rest are left to a ${placeholder} locator written by hand
-  if (!picking && !param && ['button', 'link', 'heading', 'message'].includes(kind) && isRepeatedItem(el)) continue;
+  if (!picking && !param && !paging && ['button', 'link', 'heading', 'message'].includes(kind) && isRepeatedItem(el)) continue;
   const labelled = el.labels && el.labels.length && [...el.labels].some(isVisible);
   // message areas are kept even while hidden or empty: they fill in after an action
   if (kind !== 'message' && !isVisible(el) && !(['checkbox', 'radio', 'file input'].includes(kind) && labelled)) continue;
   // a control in the middle of an action ("Signing in…", "Saving...", aria-busy): it changes back in a moment
   if (isBusy(el, kind)) continue;
   let cands = picking ? pickedCandidates(el, kind) : candidates(el, kind);
+  if (paging && paging.locator) cands.unshift({ strategy: 'icon', locator: paging.locator, quality: 'good' });
   if (param) {
     // one element for every row: the value becomes ${record}, ${name} or ${email}
     const role = el.getAttribute('role');

@@ -24,6 +24,10 @@ public class UrlsTest {
         Assert.assertEquals(Urls.pageName("https://a.test/#/settings"), "Settings");
         Assert.assertEquals(Urls.pageName("https://a.test/admin/people.aspx"), "Admin People");
         Assert.assertEquals(Urls.pageName("https://a.test/my_leave-balance?tab=2"), "My Leave Balance");
+        Assert.assertEquals(Urls.pageName("https://a.test/web/index.php/pim/addEmployee"), "Pim Add Employee");
+        Assert.assertEquals(Urls.pageName("https://a.test/web/index.php/dashboard/index"), "Dashboard");
+        Assert.assertEquals(Urls.pageName("https://a.test/web/index.php"), "Web");
+        Assert.assertEquals(Urls.pageName("https://a.test/viewPDFList"), "View Pdf List");
     }
 
     @Test
