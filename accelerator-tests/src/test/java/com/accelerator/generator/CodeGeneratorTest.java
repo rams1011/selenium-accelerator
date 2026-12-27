@@ -244,6 +244,29 @@ public class CodeGeneratorTest {
     }
 
     @Test
+    public void isLoadedChecksWhatNoOtherPageHas() {
+        CodeGenerator.Element logo = element("Logo link", "css=a.logo");
+        CodeGenerator.Element title = element("Page heading", "css=main h1");
+        CodeGenerator.Page login = new CodeGenerator.Page("Login", "login", "/", List.of(logo, title,
+                element("Email", "id=email"), element("Password", "css=input[type='password']")));
+        CodeGenerator.Page orders = new CodeGenerator.Page("Orders", "orders", "/orders", List.of(logo, title,
+                element("Search", "id=q"), element("New order button", "text=New order")));
+        CodeGenerator.Page people = new CodeGenerator.Page("People", "people", "/people", List.of(logo, title,
+                element("Search people", "id=q"), element("People heading", "xpath=//h1[normalize-space()='People']")));
+        CodeGenerator.Page copy = new CodeGenerator.Page("Home", "home", "/home", List.of(logo, title));
+        List<CodeGenerator.Page> all = List.of(login, orders, people, copy);
+        CodeGenerator.SignIn signIn = CodeGenerator.SignIn.of(all);
+
+        Assert.assertEquals(CodeGenerator.anchor(orders).name(), "Page heading", "on its own: the h1");
+        Assert.assertEquals(CodeGenerator.anchor(orders, all, signIn).name(), "New order button", "not the heading, logo or search others have");
+        Assert.assertEquals(CodeGenerator.anchor(people, all, signIn).name(), "People heading");
+        Assert.assertEquals(CodeGenerator.anchor(copy, all, signIn).name(), "Page heading", "nothing of its own: as before");
+        Assert.assertEquals(CodeGenerator.anchor(login, all, signIn).name(), "Email", "the sign-in page: the user name field");
+        String code = CodeGenerator.javaClass(orders.loadedBy(all, signIn), "gen.pages", "OrdersPageBase", "OrdersPage");
+        Assert.assertTrue(code.contains("public boolean isLoaded() {\n        return newOrderButton.isVisible();"), code);
+    }
+
+    @Test
     public void opensChecksOnlyWhatThePageShowsWhenItOpens() throws Exception {
         Path pages = Files.createTempDirectory("pages");
         // as the generator writes them: the first scan, then elements captured later (a form step, a dialog)

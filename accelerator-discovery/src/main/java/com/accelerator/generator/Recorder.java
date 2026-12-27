@@ -459,7 +459,8 @@ public final class Recorder {
         }
         String helpers = scan.substring(start, end)
                 .replace("const opts = arguments[0] || {};", "const opts = { rows: "
-                        + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(RowSettings.options()) + " };");
+                        + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(RowSettings.options())
+                        + ", generic: " + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(Scanner.genericClasses()) + " };");
         return script.replace("/*SCAN*/", helpers);
     }
 

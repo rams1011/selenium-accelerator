@@ -1,5 +1,6 @@
 package com.accelerator.generator;
 
+import com.accelerator.config.ConfigManager;
 import com.accelerator.locator.LocatorParser;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
@@ -13,8 +14,10 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Reads the elements of the page that is open: runs {@code generator/scan.js}, then checks every locator from Java
@@ -199,6 +202,12 @@ final class Scanner {
         }
     }
 
+    /** generator.generic.classes: the project's class names that say what an element is, not which one. */
+    static List<String> genericClasses() {
+        return Stream.of(ConfigManager.get("generator.generic.classes", "").split("[,;\\s]+"))
+                .filter(w -> !w.isBlank()).map(w -> w.toLowerCase(Locale.ROOT)).toList();
+    }
+
     /** scan.js with the row detection (rows.js) put in. */
     static String script() throws IOException {
         return resource("generator/scan.js").replace("/*ROWS*/", resource("generator/rows.js"));
@@ -224,6 +233,7 @@ final class Scanner {
         options.put("picked", request.picked());
         options.put("withRoot", request.withRoot());
         options.put("rows", RowSettings.options());
+        options.put("generic", genericClasses());
         options.putAll(more);
 
         Object raw = ((JavascriptExecutor) driver).executeScript(script(), options);

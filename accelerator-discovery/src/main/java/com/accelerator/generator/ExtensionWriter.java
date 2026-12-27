@@ -101,6 +101,7 @@ public final class ExtensionWriter {
         out.put("max", defaults.max);
         out.put("dialogs", Modal.DIALOGS.toString().replaceFirst("^By\\.cssSelector: ", ""));
         out.put("rows", RowSettings.options());
+        out.put("generic", Scanner.genericClasses());
         return out;
     }
 

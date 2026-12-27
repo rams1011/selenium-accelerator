@@ -65,6 +65,32 @@ function stableId(id) {
     && !/\d{3,}|^[0-9a-f]{8}-|[:\s]|^(ember|ext-|ng-|react|mui-|rc_|j_id|gwt-|headlessui|radix|yui_)/i.test(id);
 }
 
+/**
+ * An id that only counts (item0, item1, item2 ...): two or more other ids on the page have its text with another
+ * number, so it belongs to a place in a list and finds another element when the list changes. Not for a field with a
+ * label of its own among them (address1 "Street", address2 "Town").
+ */
+function counterId(el) {
+  const m = (el.id || '').match(/^(.*?)(\d+)$/);
+  if (!m) return false;
+  const others = [...q(m[1] ? '[id^="' + m[1].replace(/["\\]/g, '\\$&') + '"]' : '[id]')]
+    .filter(e => e !== el && e.id !== el.id && e.id.startsWith(m[1]) && /^\d+$/.test(e.id.slice(m[1].length)));
+  if (others.length < 2) return false;
+  const label = el.labels ? labelText(el) : '';
+  return !label || others.some(e => labelText(e) === label);
+}
+
+/** The element's id can be used to find or name it. */
+const goodId = el => stableId(el.id) && !counterId(el);
+
+// Class names that say what an element is, not which one (button.button, a.link, div.card), and the project's own
+// (generator.generic.classes).
+const GENERIC_CLASSES = new Set(['button', 'btn', 'link', 'item', 'row', 'col', 'container', 'wrapper', 'content', 'box',
+  'card', 'text', 'label', 'icon', 'input', 'field', ...(opts.generic || [])]);
+const genericClass = (c, tag, kind) => [tag, ...kind.split(' ')].includes(c.toLowerCase()) || GENERIC_CLASSES.has(c.toLowerCase());
+/** Roles that only repeat the kind: div[role='button'] is a button, not a certain one. */
+const PLAIN_ROLES = ['button', 'link', 'tab', 'combobox', 'checkbox', 'switch', 'radio', 'textbox'];
+
 function q(css) {
   try { return document.querySelectorAll(css); } catch (e) { return []; }
 }
@@ -132,6 +158,40 @@ function stableClass(c) {
   return /^[a-z][a-z0-9_-]{2,30}$/i.test(c) && !/\d{3,}/.test(c)
     && !/^(css|sc|jss|emotion|styled|makeStyles|tw|ng-|is-|has-)/i.test(c)
     && !/^(active|selected|open|show|hidden|visible|disabled|focus|hover|fade|in|out)$/i.test(c);
+}
+
+// What a control says with a symbol instead of a word.
+const SYMBOLS = [['Add', '+＋➕'], ['Remove', '-−–—➖'], ['Close', '×✕✖✗✘⨯❌'], ['More', '…⋯⋮'], ['Next', '›>»→▶❯'],
+  ['Previous', '‹<«←◀❮']];
+const symbolOnly = s => !!s && !/[\p{L}\p{N}]/u.test(s);
+/** "+" -> "Add", "..." -> "More"; '' for text with letters or digits, and for a symbol that isn't known. */
+function symbolWord(s) {
+  if (!symbolOnly(s)) return '';
+  const chars = [...s.replace(/[\s\uFE0E\uFE0F]/g, '')];
+  if (chars.length > 1 && chars.every(c => '.•·'.includes(c))) return 'More';
+  const hit = SYMBOLS.find(([, all]) => chars.length && chars.every(c => all.includes(c)));
+  return hit ? hit[0] : '';
+}
+
+/** The text on screen, but as the page wrote it when CSS puts it in capitals (text-transform: uppercase). */
+function shownText(el) {
+  const shown = clean(el.innerText);
+  const written = clean(normText(el));
+  return shown.toLowerCase() === written.toLowerCase() ? written : shown;
+}
+
+// Short words that are words, not abbreviations, when a page writes them in capitals (SIGN IN, but not ID or PNR).
+const SHORT_WORDS = new Set(('add all and any are ask back book by call card cart copy date done down edit exit file find '
+  + 'for form from get go help hide home in item join last less list load log mail main make menu more my name new next no '
+  + 'not note now of off ok on open or our out page paid pay plan play post read role save see send show sign site skip '
+  + 'sort stop task team text the then this time to top try type undo up user view with work yes you your').split(' '));
+/** Words in capitals as in a sentence: "FORGOT PASSWORD" -> "Forgot password"; abbreviations (API, ID, FAQ) stay. */
+function readable(name) {
+  if (!/\p{Lu}{2}/u.test(name) || paramIn(name)) return name;
+  return name.replace(/(?<![\p{L}\p{N}_-])\p{Lu}{2,}(?![\p{L}\p{N}_-])/gu, (w, at) => {
+    const low = w.toLowerCase();
+    return w.length < 5 && !SHORT_WORDS.has(low) ? w : at === 0 ? w[0] + low.slice(1) : low;
+  });
 }
 
 /** Text right next to a field when there is no <label>, e.g. <input type=checkbox> checkbox 1 */
@@ -320,7 +380,7 @@ function recordText(el) {
 
 function baseName(el, kind) {
   const attr = a => clean(el.getAttribute(a));
-  const fromIdOrName = () => humanize(attr('name')) || (stableId(el.id) ? humanize(el.id) : '');
+  const fromIdOrName = () => humanize(attr('name')) || (goodId(el) ? humanize(el.id) : '');
   let name = '';
   switch (kind) {
     case 'button': case 'link': case 'tab': {
@@ -333,7 +393,10 @@ function baseName(el, kind) {
         break;
       }
       const img = el.querySelector('img[alt]');
-      name = labelText(el) || clean(el.innerText) || attr('value') || attr('title') || (img ? clean(img.alt) : '') || fromIdOrName();
+      const text = textNoIcon(el) || attr('value');
+      const says = [labelText(el), text, attr('title'), img ? clean(img.alt) : ''].filter(Boolean);
+      name = says.find(s => !symbolOnly(s)) || says.map(symbolWord).find(Boolean) || fromIdOrName()
+        || (iconOf(el) || { name: '' }).name || clean(el.innerText);
       break;
     }
     case 'table': {
@@ -346,19 +409,19 @@ function baseName(el, kind) {
       const field = dataField(el);
       const record = !field && recordText(el);
       name = el.tagName === 'H1' && (field || record) ? 'Page'
-        : field ? baseName(field, 'field') : record ? record.stable : clean(el.innerText);
+        : field ? baseName(field, 'field') : record ? record.stable : shownText(el);
       break;
     }
     case 'message': {
       const cls = [...el.classList].find(c => stableClass(c) && MESSAGE_WORDS.test(humanize(c)));
-      name = labelText(el) || (stableId(el.id) ? humanize(el.id) : '') || humanize(cls || '');
+      name = labelText(el) || (goodId(el) ? humanize(el.id) : '') || humanize(cls || '');
       break;
     }
     default:
       name = labelText(el) || attr('placeholder') || attr('title') || adjacentText(el) || cellLabel(el) || fromIdOrName();
   }
   if (!name) name = kind === 'field' ? (el.getAttribute('type') || el.tagName.toLowerCase()) : '';
-  name = cap(shorten(name, 40));
+  name = cap(shorten(readable(name), 40));
   const suffix = kind === 'field' ? '' : kind;
   if (suffix && !name.toLowerCase().includes(suffix.split(' ')[0])) {
     name = name ? name + ' ' + suffix : cap(suffix);
@@ -411,7 +474,7 @@ function cssPath(el) {
   while (n && n.nodeType === 1 && n !== document.body && n !== document.documentElement) {
     // SPA mount points (#root, #app, #__next) are on every page: anchor on something more specific when possible
     const mountPoint = /^(root|app|__next|__nuxt)$/.test(n.id);
-    if (n !== el && !mountPoint && stableId(n.id) && uniqueCss('#' + CSS.escape(n.id), n)) {
+    if (n !== el && !mountPoint && goodId(n) && uniqueCss('#' + CSS.escape(n.id), n)) {
       parts.unshift('#' + CSS.escape(n.id));
       anchored = true;
       break;
@@ -479,7 +542,7 @@ function candidates(el, kind) {
     const v = el.getAttribute(a);
     if (v && uniqueCss(attrCss('', a, v), el)) add('testid', 'css=' + attrCss('', a, v), 'strong');
   }
-  if (stableId(el.id) && uniqueCss('[id="' + el.id.replace(/"/g, '\\"') + '"]', el)) {
+  if (goodId(el) && uniqueCss('[id="' + el.id.replace(/"/g, '\\"') + '"]', el)) {
     add('id', 'id=' + el.id, 'strong');
   }
   const name = el.getAttribute('name');
@@ -555,7 +618,7 @@ function candidates(el, kind) {
   if (type) {
     let css = attrCss(tag, 'type', type);
     const form = el.closest('form');
-    const scope = form && stableId(form.id) ? '#' + CSS.escape(form.id) + ' '
+    const scope = form && goodId(form) ? '#' + CSS.escape(form.id) + ' '
       : form && form.getAttribute('name') ? attrCss('form', 'name', form.getAttribute('name')) + ' ' : '';
     if (uniqueCss(scope + css, el)) add('css', 'css=' + scope + css, 'ok');
     else if (el.value && ['submit', 'button', 'reset'].includes(type) && uniqueCss(scope + css + attrCss('', 'value', el.value), el)) {
@@ -576,7 +639,7 @@ function candidates(el, kind) {
     if (uniqueXpath(xp, el)) add('adjacent-text', 'xpath=' + xp, 'ok');
   }
 
-  for (const c of [...el.classList].filter(stableClass)) {
+  for (const c of [...el.classList].filter(c => stableClass(c) && !genericClass(c, tag, kind))) {
     const css = tag + '.' + CSS.escape(c);
     if (uniqueCss(css, el)) {
       add('class', 'css=' + css, 'ok');
@@ -584,7 +647,7 @@ function candidates(el, kind) {
     }
   }
   const role = el.getAttribute('role');
-  if (role && uniqueCss(attrCss(tag, 'role', role), el)) add('role', 'css=' + attrCss(tag, 'role', role), 'ok');
+  if (role && !PLAIN_ROLES.includes(role.toLowerCase()) && uniqueCss(attrCss(tag, 'role', role), el)) add('role', 'css=' + attrCss(tag, 'role', role), 'ok');
 
   const path = cssPath(el);
   if (uniqueCss(path, el)) add('position', 'css=' + path, 'weak');
@@ -885,6 +948,7 @@ for (const el of all) {
       const kept = bare.slice(0, Math.min(...cuts)).replace(/[\s·•|,:;–(-]+$/, '').trim();
       name = kept ? kept + (hasWord ? ' ' + word : '') : cap(kind);
     }
+    name = readable(name);
   }
   const key = name + '|' + chosen[0].locator;
   if (param && elements.some(e => e.key === key)) continue;   // another row of the same list
@@ -921,7 +985,7 @@ function cssIn(scope, el) {
     const v = el.getAttribute(a);
     if (v) tries.push([attrCss('', a, v), 'strong']);
   }
-  if (stableId(el.id)) tries.push(['#' + CSS.escape(el.id), 'strong']);
+  if (stableId(el.id) && !(scope === document && counterId(el))) tries.push(['#' + CSS.escape(el.id), 'strong']);
   const name = el.getAttribute('name');
   if (name) tries.push([attrCss(tag, 'name', name), 'strong']);
   const aria = el.getAttribute('aria-label');

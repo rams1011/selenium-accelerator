@@ -1,7 +1,10 @@
 # Generator: remove the hand edits generated page files need, for any web application
 
-Status: A (`common.yaml`), E (rows) and F (sign-in settings: `SignInSetup`, `SignInSettings`, `SignInSettingsTest`) are
-implemented; A and E as described in `common-elements.md` and `repeated-structures-in-scanner.md`. B, C and D are not.
+Status: all implemented. A (`common.yaml`) and E (rows) are described in `common-elements.md` and
+`repeated-structures-in-scanner.md`; F is `SignInSetup`, `SignInSettings` and `SignInSettingsTest`; B and C are in
+`scan.js` (`NamesAndLocatorsTest`), D in `CodeGenerator.anchor`.
+B differs from the plan: a counter id is kept for a field with a label of its own (address1 "Street"). C: short common
+words in capitals (SIGN IN) are changed too, and only the first word keeps its capital.
 F differs from the plan: the sign-out button comes before the user's menu as the signed-in element, since its name and
 text hold no personal data; a menu link is the last choice; every locator is checked against a copy of the sign-in form;
 `generator.user.widget.words` was left out until an application needs it.

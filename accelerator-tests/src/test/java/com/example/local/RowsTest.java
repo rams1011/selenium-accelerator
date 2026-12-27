@@ -199,7 +199,7 @@ public class RowsTest {
             System.clearProperty("generator.rows");
         }
         String old = Files.readString(file);
-        Assert.assertTrue(old.contains("Button 8:") && !old.contains("${"), "as before the rows: " + old);
+        Assert.assertTrue(old.contains("Edit button 4:") && !old.contains("${"), "as before the rows: " + old);
 
         // --url is where to sign in: the file's own page is opened after it
         String dry = cli("--tidy-rows", file.toString(), "--dry-run", "--url", "/rows/cards.html");
@@ -216,7 +216,7 @@ public class RowsTest {
         PageModel page = PageFileReader.read("Statuses", Files.readString(file), "statuses.yaml");
         Assert.assertTrue(page.elementNames().containsAll(List.of("Select row checkbox", "Delete row button", "Edit row button", "Add button")),
                 page.elementNames().toString());
-        Assert.assertTrue(page.elementNames().stream().noneMatch(n -> n.matches("(Button|Checkbox) \\d+")), page.elementNames().toString());
+        Assert.assertTrue(page.elementNames().stream().noneMatch(n -> n.matches("(Edit|Delete) button( \\d+)?|Checkbox \\d+")), page.elementNames().toString());
         Assert.assertTrue(page.elementNames().contains("Checkbox"), "the header's select-all stays: " + page.elementNames());
 
         Assert.assertTrue(cli("--tidy-rows", file.toString()).contains("nothing to tidy"));

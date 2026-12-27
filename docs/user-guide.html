@@ -1273,7 +1273,7 @@ public class AdminPeopleDetailsPage extends AdminPeopleDetailsPageBase {
   <ul>
     <li>Methods follow the element's kind: <code>fillX</code> / <code>xValue()</code> for fields, <code>selectX</code> / <code>xValue()</code> for dropdowns, <code>setX(boolean)</code> / <code>isX()</code> for checkboxes, <code>fillX(LocalDate)</code> for dates, <code>uploadX(Path)</code> for files, <code>clickX()</code>, <code>xText()</code> for headings and messages, <code>isXVisible()</code> for messages, and table helpers.</li>
     <li>A link to a page that has a page object returns it, already loaded. Elements with <code>${...}</code> become methods that take the value.</li>
-    <li><code>isLoaded()</code> / <code>waitUntilLoaded()</code> wait for the page's own <code>h1</code>, or else the first stable element that isn't on every page (not <code>body</code>, <code>main</code>, header or nav), so a sign-in screen or another page never counts as loaded; <code>open()</code> runs them. <code>common()</code> gives the header and menu from <code>common.yaml</code>.</li>
+    <li><code>isLoaded()</code> / <code>waitUntilLoaded()</code> wait for an element no other page file has (the page's own <code>h1</code>, or else the first stable one), so not a logo or menu; on the sign-in page, the user name field. When every element is shared, it is the <code>h1</code> or the first one that isn't <code>body</code>, <code>main</code>, header or nav. So a sign-in screen or another page doesn't count as loaded; <code>open()</code> runs them. <code>common()</code> gives the header and menu from <code>common.yaml</code>.</li>
     <li><code>--single-file</code> writes one class instead of two; <code>--test</code> also writes a TestNG test that opens the page, and <code>--feature</code> a Cucumber feature.</li>
   </ul>
 
@@ -1997,6 +1997,7 @@ docker compose -f docker/docker-compose.grid.yml down</code></pre>
       <tr><td><code>generator.data.values</code></td><td>empty</td><td>Known data values (people, customers), separated by <code>;</code> or <code>,</code>.</td></tr>
       <tr><td><code>generator.data.file</code></td><td><code>src/test/resources/generator/data-values.txt</code></td><td>The same, one per line.</td></tr>
       <tr><td><code>generator.auth.file</code></td><td><code>src/test/resources/config/default.properties</code></td><td>Where <code>--watch</code> writes the <code>auth.*</code> settings of the sign-in it saw, unless the file has some; empty: nowhere.</td></tr>
+      <tr><td><code>generator.generic.classes</code></td><td>empty</td><td>Your own class names that say what an element is, not which one (<code>tile, chip</code>): never a locator. <code>button</code>, <code>btn</code>, <code>link</code>, <code>card</code> and similar are built in.</td></tr>
       <tr><td><code>generator.rows</code></td><td><code>true</code></td><td>Write the controls of rows, cards and list items once, found by the row's text (<a href="#rows">how</a>).</td></tr>
       <tr><td><code>generator.panel</code></td><td><code>side</code></td><td>Where <code>pick --panel</code> opens its panel: <code>side</code>, in the browser's window (Chrome and Edge), or <code>window</code>, in a window of its own.</td></tr>
       <tr><td><code>generator.common.skip</code></td><td><code>true</code></td><td>Scans, crawls, watch and diff leave out the elements <code>pages/common.yaml</code> has.</td></tr>
@@ -2254,7 +2255,7 @@ Verify.contains("Message", page::message, "logged in");</code></pre>
     </tbody>
   </table></div>
   <ul>
-    <li><b>Names</b> come from, in order: the label, aria-label, placeholder, button or link text, then the id or name attribute. Two elements with the same name become <code>Save button</code> and <code>Save button 2</code>.</li>
+    <li><b>Names</b> come from, in order: the label, aria-label, placeholder, button or link text, then the id or name attribute. Two elements with the same name become <code>Save button</code> and <code>Save button 2</code>. Capitals are written as words (<code>FORGOT PASSWORD</code> is <code>Forgot password link</code>; <code>ID</code>, <code>API</code> stay). A symbol becomes one when no label or title says it: <code>+</code> Add, <code>-</code> Remove, <code>&#xD7;</code> Close, <code>&#x2026;</code> More, <code>&#x203A;</code> Next, <code>&#x2039;</code> Previous. An icon alone is named by the icon. The locator keeps the page's own text.</li>
     <li><b>Hidden elements are skipped</b>, so content behind a closed tab, dialog or menu isn't captured until you open it with <code>--click</code>. Message areas are the exception: they are captured while still empty or hidden, because they fill in after an action.</li>
     <li><b>Record data becomes a parameter.</b> A row, card, link or checkbox whose text or label holds a record number (<code>TR-2026-50058</code>, a UUID), an e-mail address or a known value (below) is written once for the whole list, with the value as <code>${record}</code>, <code>${email}</code> or <code>${name}</code>:
 <pre><code>Record button: xpath=//div[@role='button'][contains(normalize-space(), '${record}')]   # ${record}: e.g. TR-2026-50058
@@ -2302,11 +2303,12 @@ Delete row button:   # ${name}: e.g. Freelance
         <circle cx="590" cy="24" r="6" class="bx"/><text x="590" y="54" text-anchor="middle" class="t">XPath</text><text x="590" y="70" text-anchor="middle" class="s">text-anchored</text>
         <circle cx="710" cy="24" r="6" class="bx-w"/><text x="710" y="54" text-anchor="middle" class="t">position</text><text x="710" y="70" text-anchor="middle" class="wt"># REVIEW</text>
       </g>
-      <text x="20" y="104" class="lbl">Generated-looking ids (ember123, :r1:, UUIDs) are skipped. Duplicate text is qualified by tag, then by page region.</text>
+      <text x="20" y="104" class="lbl">Generated-looking ids (ember123, :r1:, UUIDs) and ids that only count (item0, item1, item2) are skipped. Duplicate text is qualified by tag, then by page region.</text>
     </svg>
     </div>
     <figcaption>Each element gets up to three locators, each from a different strategy, so one UI change rarely breaks all of them. A locator is kept only if it matches exactly one element, checked in the browser and again with the parser the steps use.</figcaption>
   </figure>
+  <p>A class or role that says what an element is, not which one, is never a locator: <code>button.button</code>, <code>a.link</code>, <code>div[role='button']</code>. It fits one element today and another one after the next change. Add your application's own such classes to <code>generator.generic.classes</code>. An id that counts is kept for a field with a label of its own (<code>address1</code> "Street", <code>address2</code> "Town").</p>
   <div class="callout">Ask your developers for <code>data-testid</code> attributes on the elements tests use. They become strong primary locators that survive text and layout changes.</div>
 </section>
 
