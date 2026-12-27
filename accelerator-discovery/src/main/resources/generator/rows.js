@@ -114,7 +114,7 @@ function iconLook(el) {
 
 /** The text of a control without a ligature icon's ("delete" in a Material icon font). */
 function textNoIcon(el) {
-  if (![...el.querySelectorAll('*')].some(isIcon)) return isIcon(el) ? '' : clean(el.innerText);
+  if (![...el.querySelectorAll('*')].some(isIcon)) return isIcon(el) ? '' : shownText(el);
   const copy = el.cloneNode(true);
   [...copy.querySelectorAll('*')].filter(isIcon).forEach(n => n.remove());
   return clean(copy.textContent);
@@ -127,8 +127,8 @@ function rowLabel(el, kind) {
   const img = el.querySelector('img[alt]');
   const text = textNoIcon(el);
   // "R" or "x" with a title: the title says it
-  if (text.length < 2 && !labelText(el) && attr('title')) return attr('title');
-  return labelText(el) || text || (el.tagName === 'INPUT' ? attr('value') : '') || attr('title')
+  if ((text.length < 2 || symbolOnly(text)) && !labelText(el) && attr('title')) return attr('title');
+  return labelText(el) || symbolWord(text) || text || (el.tagName === 'INPUT' ? attr('value') : '') || attr('title')
     || (img ? clean(img.alt) : '');
 }
 
@@ -324,7 +324,7 @@ function containerXpaths(container, items) {
       const v = n.getAttribute(a);
       if (v && !hasData(v) && q(attrCss('', a, v)).length === 1) return '//*[@' + a + '=' + xlit(v) + ']';
     }
-    return stableId(n.id) && !/^(root|app|__next|__nuxt)$/.test(n.id) && q('#' + CSS.escape(n.id)).length === 1
+    return goodId(n) && !/^(root|app|__next|__nuxt)$/.test(n.id) && q('#' + CSS.escape(n.id)).length === 1
       ? '//*[@id=' + xlit(n.id) + ']' : '';
   };
   if (idOf(container)) add(idOf(container));
@@ -669,7 +669,7 @@ function slotName(c, s, title) {
   const full = label => {
     let l = label;
     if (suffix && l.toLowerCase().endsWith(suffix)) l = l.slice(0, -suffix.length).trim();
-    l = cap(shorten(l, 40));
+    l = cap(shorten(readable(l), 40));
     return l + (title ? ' ' + title + ' row' : /\brow$/i.test(l) ? '' : ' row') + suffix;
   };
   if (!s.value) {

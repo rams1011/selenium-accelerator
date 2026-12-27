@@ -62,17 +62,18 @@ public final class CodeGenerator {
      * files' urls). {@code common}: whether pages/common.yaml exists, for a {@code common()} accessor.
      * {@code addedLater}: elements added to the file after its first scan ("# Added by PageGenerator" blocks: Capture,
      * --explore, --merge). They were seen after something was clicked (a dialog, a selected row, a form step), so a
-     * test that only opens the page doesn't expect them.
+     * test that only opens the page doesn't expect them. {@code loaded}: the element that shows the page has loaded,
+     * chosen knowing the other page files; null when they weren't read.
      */
     record Page(String pageName, String fileName, String url, List<Element> elements, Map<String, String> links,
-                boolean common, Set<String> addedLater) {
+                boolean common, Set<String> addedLater, Element loaded) {
         Page(String pageName, String fileName, String url, List<Element> elements) {
-            this(pageName, fileName, url, elements, Map.of(), false, Set.of());
+            this(pageName, fileName, url, elements, Map.of(), false, Set.of(), null);
         }
 
         Page(String pageName, String fileName, String url, List<Element> elements, Map<String, String> links,
              boolean common) {
-            this(pageName, fileName, url, elements, links, common, Set.of());
+            this(pageName, fileName, url, elements, links, common, Set.of(), null);
         }
 
         Page {
@@ -85,6 +86,11 @@ public final class CodeGenerator {
 
         boolean isCommon() {
             return fileName.equals("common");
+        }
+
+        /** This page with the element its isLoaded() checks, told apart from the other page files' elements. */
+        Page loadedBy(java.util.Collection<Page> pages, SignIn signIn) {
+            return new Page(pageName, fileName, url, elements, links, common, addedLater, anchor(this, pages, signIn));
         }
     }
 
@@ -190,7 +196,8 @@ public final class CodeGenerator {
         }
         SignIn signIn = SignIn.of(read.values());
         for (Path f : files) {
-            Page page = withLinks(read.containsKey(f) ? read.get(f) : read(f), read.values(), common, available::contains);
+            Page page = withLinks(read.containsKey(f) ? read.get(f) : read(f), read.values(), common, available::contains)
+                    .loadedBy(read.values(), signIn);
             Path dir = pkgDir;
             String cls = className(page);
             if (single) {
@@ -241,7 +248,7 @@ public final class CodeGenerator {
             }
         }
         return new Page(page.pageName(), page.fileName(), page.url(), page.elements(), links,
-                common && !page.isCommon() && available.test("CommonPage"), page.addedLater());
+                common && !page.isCommon() && available.test("CommonPage"), page.addedLater(), page.loaded());
     }
 
     /** /admin/people and /admin/people/ are one page; so are /orders/17 and /orders/18. */
@@ -296,7 +303,7 @@ public final class CodeGenerator {
             elements.add(new Element(e.getKey(), split[0], kind, List.copyOf(placeholders), locators, attrs));
         }
         return new Page(pageName, fileName, root == null ? null : (String) root.get("url"), elements, Map.of(), false,
-                addedLater(text, raw.keySet()));
+                addedLater(text, raw.keySet()), null);
     }
 
     private static final Pattern ADDED_BY = Pattern.compile("^\\s*#\\s*Added by PageGenerator\\b.*");
@@ -624,10 +631,57 @@ public final class CodeGenerator {
      * placeholders don't count.
      */
     static Element anchor(Page page) {
-        // shown when the page opens: not an element added later (a dialog's or a form step's), unless there is no other
+        return page.loaded() != null ? page.loaded() : first(stable(page));
+    }
+
+    /**
+     * As {@link #anchor(Page)}, but first among the elements no other page file finds the same way: a logo, a menu or
+     * {@code css=main h1} shows on other pages too, so it can't tell that this one opened. On the sign-in page, the
+     * user name field.
+     */
+    static Element anchor(Page page, java.util.Collection<Page> pages, SignIn signIn) {
+        List<Element> stable = stable(page);
+        if (signIn.isSignInPage(page)) {
+            Element user = userField(stable, signIn);
+            if (user != null) {
+                return user;
+            }
+        }
+        Set<String> elsewhere = new java.util.HashSet<>();
+        for (Page p : pages) {
+            if (!p.fileName().equals(page.fileName())) {
+                p.elements().stream().filter(e -> !e.locators().isEmpty()).forEach(e -> elsewhere.add(e.locators().get(0)));
+            }
+        }
+        List<Element> own = stable.stream().filter(e -> !pageWide(e) && !elsewhere.contains(e.locators().get(0))).toList();
+        return first(own.isEmpty() ? stable : own);
+    }
+
+    /** The user name field: named by auth.username, else the last field before the password. */
+    private static Element userField(List<Element> stable, SignIn signIn) {
+        Element before = null;
+        for (Element e : stable) {
+            if (e.kind() == Kind.FIELD && e.name().equalsIgnoreCase(signIn.username())) {
+                return e;
+            }
+        }
+        for (Element e : stable) {
+            if (isPassword(e)) {
+                return before;
+            }
+            before = e.kind() == Kind.FIELD ? e : before;
+        }
+        return null;
+    }
+
+    /** Shown when the page opens: not an element added later (a dialog's or a form step's), unless there is no other. */
+    private static List<Element> stable(Page page) {
         List<Element> all = page.elements().stream().filter(CodeGenerator::stableAnchor).toList();
         List<Element> onOpen = all.stream().filter(page::onOpen).toList();
-        List<Element> stable = onOpen.isEmpty() ? all : onOpen;
+        return onOpen.isEmpty() ? all : onOpen;
+    }
+
+    private static Element first(List<Element> stable) {
         // the page's own h1 first: header links, the menu and <body> are on every page, also on a sign-in screen
         return stable.stream().filter(CodeGenerator::isH1).findFirst()
                 .or(() -> stable.stream().filter(e -> !pageWide(e)).findFirst())

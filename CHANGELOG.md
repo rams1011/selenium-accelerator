@@ -40,6 +40,17 @@ Each release lists what test projects must change under "Upgrade notes".
   written as elements of their own instead of being left out.
 - Cards and list items line up a control with no name even when one item wraps it in an extra `div` or `span`.
 
+### Changed
+- **Scans leave less to edit by hand.** A class or role that only says what an element is (`button.button`, `a.link`,
+  `div[role='button']`) is no locator any more, nor an id that only counts (`item0`, `item1`, `item2`), unless it is a
+  field with a label of its own. `generator.generic.classes` adds a project's own class names. An element with nothing
+  better now gets a position locator marked `# REVIEW`.
+- **Names are words**: `LOGIN` is `Login button`, `FORGOT PASSWORD` is `Forgot password link` (abbreviations such as ID
+  and API stay); `+`, `-`, `×`, `…`, `›` are Add, Remove, Close, More and Next, unless a label or title says it, and an
+  icon alone is named by the icon. Locators keep the page's text. Names already in page files don't change.
+- **`isLoaded()` of a generated page object** checks an element no other page file has, instead of a logo, a menu or a
+  heading locator that other pages share; on the sign-in page, the user name field. Run `codegen` again to get it.
+
 ### Added
 - **`watch` writes the sign-in settings**: sign in while it runs, and the `auth.*` settings and the test user's name are
   added to `config/default.properties` (`generator.auth.file`; empty turns it off), unless it has `auth.*` settings

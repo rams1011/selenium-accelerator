@@ -3,7 +3,7 @@
 (() => {
   if (globalThis.__accPage) return;
   const SETTINGS = /*SETTINGS*/;
-  const EVERYTHING = { include: SETTINGS.include, max: SETTINGS.max, rows: SETTINGS.rows, dataValues: [] };
+  const EVERYTHING = { include: SETTINGS.include, max: SETTINGS.max, rows: SETTINGS.rows, generic: SETTINGS.generic, dataValues: [] };
 
   function scanner() {
     /*SCANNER*/
