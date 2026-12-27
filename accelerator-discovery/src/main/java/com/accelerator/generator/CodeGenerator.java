@@ -135,6 +135,9 @@ public final class CodeGenerator {
     private CodeGenerator() {
     }
 
+    /** The page files codegen reads when none are given. */
+    private static final Path DEFAULT_PAGES = Path.of("src", "test", "resources", "pages");
+
     static int run(String[] args) throws IOException {
         Path source = null;
         String pkg = "pages";
@@ -147,15 +150,15 @@ public final class CodeGenerator {
         String testPkg = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
-                case "--code" -> source = Path.of(args[++i]);
-                case "--package" -> pkg = args[++i];
-                case "--java-out" -> javaOut = Path.of(args[++i]);
-                case "--feature-out" -> featureOut = Path.of(args[++i]);
+                case "--code" -> source = i + 1 < args.length && !args[i + 1].startsWith("-") ? Path.of(args[++i]) : DEFAULT_PAGES;
+                case "--package" -> pkg = Options.value(args, ++i, "--package");
+                case "--java-out" -> javaOut = Path.of(Options.value(args, ++i, "--java-out"));
+                case "--feature-out" -> featureOut = Path.of(Options.value(args, ++i, "--feature-out"));
                 case "--feature" -> feature = true;
                 case "--force" -> force = true;
                 case "--single-file" -> single = true;
                 case "--test" -> test = true;
-                case "--test-package" -> testPkg = args[++i];
+                case "--test-package" -> testPkg = Options.value(args, ++i, "--test-package");
                 default -> {
                     if (!args[i].startsWith("-D")) {
                         throw new IllegalArgumentException("Unknown option with --code: " + args[i]);
@@ -164,7 +167,7 @@ public final class CodeGenerator {
             }
         }
         if (source == null || !Files.exists(source)) {
-            throw new IllegalArgumentException("--code needs a page file or a folder of page files: " + source);
+            throw new IllegalArgumentException("codegen needs a page file or a folder of page files, and there is no " + source);
         }
         // Every page file of the folder is read, also for one file: links are resolved to the page they lead to
         Path pagesDir = Files.isDirectory(source) ? source : source.toAbsolutePath().getParent();

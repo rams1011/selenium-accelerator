@@ -7,7 +7,6 @@ import org.openqa.selenium.WebDriverException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 
 /**
  * The application's sign-in form, shown in place of a page (same address): written to login.yaml once per watch,
@@ -24,6 +23,8 @@ final class WatchSignIn {
     private final WatchRetries retries;
     /** Writes the project's auth.* settings from this sign-in. */
     private final SignInSetup setup;
+    /** What was written, until {@link #takeWritten()} takes it. */
+    private Capture.Result written;
     /** The form has been written (or given up on) in this run. */
     private boolean done;
 
@@ -40,6 +41,13 @@ final class WatchSignIn {
     /** The page file of the sign-in form: what the person picks or captures while it is shown goes there. */
     Path file() {
         return o.outDir.resolve("login.yaml");
+    }
+
+    /** What the last {@link #capture()} wrote, once; null for nothing. */
+    Capture.Result takeWritten() {
+        Capture.Result out = written;
+        written = null;
+        return out;
     }
 
     SignInSetup setup() {
@@ -64,12 +72,12 @@ final class WatchSignIn {
         if ("none".equals(o.watchFirstScan)) {
             done = true;
             String now = Urls.clean(driver.getCurrentUrl());
-            String state = o.notScanned();
+            String state = Options.NOT_SCANNED;
             report.found(now, "sign-in form");
             report.page(now, "Login", file(), state);
             String line = "  sign-in form at " + Urls.relativeTo(now, origin) + " -> login.yaml: " + state;
             System.out.println(line);
-            browser.status(o.howToAdd() + "sign-in form to login.yaml", "info");
+            browser.status(Options.HOW_TO_ADD + "sign-in form to login.yaml", "info");
             return line;
         }
         browser.status("Page generator: sign-in form, saving it in login.yaml…", "busy");
@@ -81,10 +89,9 @@ final class WatchSignIn {
         String now = Urls.clean(driver.getCurrentUrl());
         Path file = file();
         boolean merged = Files.exists(file) && !PageFiles.placeholder(file) && !o.force;
-        List<ScannedElement> written;
         try {
             written = Capture.capture(driver, "Login", file, ScanRequest.of(o).within(null),
-                    WritePolicy.of(o).merging(!o.force)).elements();
+                    WritePolicy.of(o).merging(!o.force));
         } catch (WebDriverException e) {
             if (!retries.gaveUp("sign-in", e)) {
                 return null;         // the page changed under the scan: the next step tries again
@@ -97,7 +104,7 @@ final class WatchSignIn {
             return line;
         }
         done = true;
-        int count = written.size();
+        int count = written.elements().size();
         String outcome = o.print ? "printed, " + count + " element(s)"
                 : merged ? (count == 0 ? "merged: nothing new" : "merged: " + count + " new element(s)")
                 : "written: " + count + " element(s)";

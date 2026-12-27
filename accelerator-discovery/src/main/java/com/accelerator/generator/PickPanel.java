@@ -2,9 +2,11 @@ package com.accelerator.generator;
 
 import com.accelerator.config.ConfigManager;
 import com.accelerator.driver.Bidi;
+import com.accelerator.healing.Fingerprints;
 import com.accelerator.repository.ObjectRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.openqa.selenium.By;
@@ -43,12 +45,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 /**
- * {@code pick --panel}: the browser extension's panel at the side of the browser window, put there by a small extension
- * that is added for this session; or, where the browser takes no extension or with {@code generator.panel=window}, in a
- * window beside the browser. The panel is the extension's own (extension/panel.*), and so is the script that picks in
- * the page (extension/page.js); generator/panel-host.js stands in for the extension functions and asks this class, over
- * a server that only this computer reaches, at an address with a secret in it. The list is kept here: closing the panel
- * loses nothing, and what wasn't saved is added to the page files at the end.
+ * The panel of {@code pick} and {@code watch}: the browser extension's panel at the side of the browser window, put there
+ * by a small extension that is added for this session; or, where the browser takes no extension or with
+ * {@code generator.panel=window}, in a window beside the browser. The panel is the extension's own (extension/panel.*),
+ * and so is the script that picks in the page (extension/page.js); generator/panel-host.js stands in for the extension
+ * functions and asks this class, over a server that only this computer reaches, at an address with a secret in it. The
+ * list is kept here: closing the panel loses nothing, and what wasn't saved is added to the page files at the end.
+ * {@link #run} is {@code pick}; for {@code watch}, {@link Watcher} tells it what was written ({@link #wrote}). Calls that
+ * use the driver hold this object's lock, since the panel's questions come on threads of their own.
  */
 final class PickPanel implements AutoCloseable {
 
@@ -68,6 +72,13 @@ final class PickPanel implements AutoCloseable {
               if (id) waiting.set(id, ok); else ok();
               window.__accOut.push(JSON.stringify({ id, message }));
             }) } };
+            window.addEventListener('keydown', e => {
+              if (!e.altKey || !e.shiftKey || (e.code !== 'KeyP' && e.code !== 'KeyC')) return;
+              if (e.code === 'KeyP' && globalThis.__accPage && globalThis.__accPage.picker()) return;   // pick mode hears it itself
+              e.preventDefault();
+              e.stopImmediatePropagation();
+              window.__accOut.push(JSON.stringify({ id: '', message: { type: 'acc-command', command: e.code === 'KeyP' ? 'pick' : 'capture' } }));
+            }, true);
             """;
 
     /** The window or the browser was closed: the person has finished. */
@@ -75,6 +86,11 @@ final class PickPanel implements AutoCloseable {
         Closed(String message) {
             super(message);
         }
+    }
+
+    /** Told when elements of the page at {@code url} are saved to its file. */
+    interface Saved {
+        void saved(String url, String text, int added);
     }
 
     private final WebDriver driver;
@@ -90,8 +106,6 @@ final class PickPanel implements AutoCloseable {
     private final LinkedBlockingQueue<Map<String, Object>> events = new LinkedBlockingQueue<>();
     /** The panel's list: page key -> { url, name, elements, frames, at }. */
     private final Map<String, JsonNode> kept = new LinkedHashMap<>();
-    /** Page key -> its elements when they were last saved. */
-    private final Map<String, JsonNode> saved = new HashMap<>();
     /** The application's windows, the newest last. */
     private final Set<String> windows = new LinkedHashSet<>();
     /** The panel's own window; null when it is at the side of the browser's. */
@@ -103,6 +117,7 @@ final class PickPanel implements AutoCloseable {
     private volatile long lastAsked;
     private boolean panelThere;
     private String lastUrl;
+    private Saved saved = (url, text, added) -> { };
 
     private PickPanel(WebDriver driver, Options o) throws IOException {
         this.driver = driver;
@@ -125,7 +140,7 @@ final class PickPanel implements AutoCloseable {
     /** Opens the panel; the application's page is opened after it. */
     static PickPanel open(WebDriver driver, Options o) throws IOException {
         if (ConfigManager.gridUrl() != null && !ConfigManager.gridUrl().isBlank()) {
-            throw new IllegalArgumentException("--panel needs a browser on this computer, not one on a grid");
+            throw new IllegalArgumentException("The panel needs a browser on this computer, not one on a grid");
         }
         PickPanel p = new PickPanel(driver, o);
         try {
@@ -147,7 +162,7 @@ final class PickPanel implements AutoCloseable {
         }
     }
 
-    /** pick --panel on the command line: until a window is closed, q, or Ctrl+C. */
+    /** pick on the command line: until a window is closed, q, or Ctrl+C. */
     static int run(WebDriver driver, Options o, ConsoleInput console) throws IOException {
         AtomicBoolean quit = new AtomicBoolean();
         try (PickPanel p = open(driver, o)) {
@@ -156,15 +171,14 @@ final class PickPanel implements AutoCloseable {
             }
             System.out.println();
             System.out.println(">>> Click Pick in the panel, then the elements you want. Save to project adds them to " + o.outDir);
-            System.out.println(p.panel == null
-                    ? ">>> Closed the panel? Click Open panel at the right of the page: the list is still there."
-                    : ">>> The panel is a window of its own. Closing it finishes too.");
+            System.out.println(p.whereItIs());
             System.out.println(">>> Finish: close the browser, or type q and Enter here. What isn't saved yet is saved then.");
             console.onLine(line -> {
-                if (List.of("q", "quit", "exit").contains(line.toLowerCase(java.util.Locale.ROOT))) {
-                    quit.set(true);
-                } else {
-                    System.out.println("  q + Enter: finish");
+                switch (line.toLowerCase(Locale.ROOT)) {
+                    case "q", "quit", "exit" -> quit.set(true);
+                    case "p", "pick" -> p.command("pick");
+                    case "c", "capture" -> p.command("capture");
+                    default -> System.out.println("  " + KEYS);
                 }
             });
             Thread hook = new Thread(() -> {
@@ -191,6 +205,51 @@ final class PickPanel implements AutoCloseable {
             }
         }
         return 0;
+    }
+
+    /** What the console answers to anything it doesn't know. */
+    static final String KEYS = "p + Enter: pick elements; c + Enter: capture what is on screen; q + Enter: finish";
+
+    String whereItIs() {
+        return panel == null ? ">>> Closed the panel? Click Open panel at the right of the page: the list is still there."
+                : ">>> The panel is a window of its own. Closing it finishes too.";
+    }
+
+    void onSaved(Saved to) {
+        saved = to;
+    }
+
+    /** Presses the panel's button {@code pick} or {@code capture}. */
+    void command(String button) {
+        if (panel == null && !panelAsks()) {
+            System.out.println("  the panel is closed: click Open panel at the right of the page first");
+            return;
+        }
+        events.add(Map.of("type", "message", "message", Map.of("type", "acc-command", "command", button)));
+    }
+
+    /**
+     * Shows elements that were written to the page file {@code name} from the page at {@code url}; none: only that the
+     * page has this name. The panel adds them to its list itself, also when it is closed now and opened again later.
+     */
+    void wrote(String url, String name, List<ScannedElement> elements, Map<String, String> frames, String text) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (ScannedElement e : elements) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("name", e.name);
+            m.put("file", e.name);
+            m.put("kind", e.kind);
+            m.put("locators", e.locators);
+            m.put("strategies", e.strategies);
+            m.put("quality", e.quality);
+            m.put("params", e.params);
+            m.put("rules", e.rules);
+            m.put("review", e.review);
+            m.put("frame", e.frame);
+            list.add(m);
+        }
+        events.add(Map.of("type", "wrote", "page", Map.of("url", url, "name", name, "elements", list, "frames", frames,
+                "text", text == null ? "" : text)));
     }
 
     @Override
@@ -340,6 +399,10 @@ final class PickPanel implements AutoCloseable {
             String url = String.valueOf(now.get(0));
             for (Object message : (List<?>) now.get(3)) {
                 Map<String, Object> event = new HashMap<>(JSON.readValue(String.valueOf(message), Map.class));
+                if (event.get("message") instanceof Map<?, ?> m && "acc-command".equals(m.get("type"))) {
+                    command(String.valueOf(m.get("command")));
+                    continue;
+                }
                 event.put("type", "message");
                 events.add(event);
             }
@@ -376,7 +439,7 @@ final class PickPanel implements AutoCloseable {
         }
         panelThere = !panelThere;
         if (!panelThere) {
-            events.clear();
+            events.removeIf(e -> !"wrote".equals(e.get("type")));   // what was written is listed when it opens again
             js("if (globalThis.__accPage && globalThis.__accPage.picker()) globalThis.__accPage.pick(false)");
         }
     }
@@ -511,6 +574,9 @@ final class PickPanel implements AutoCloseable {
                 }
                 return done;
             }
+            case "drop" -> {
+                return drop(q.path("page").asText(), q.path("element").asText());
+            }
             default -> throw new IllegalArgumentException("Unknown request");
         }
     }
@@ -556,7 +622,11 @@ final class PickPanel implements AutoCloseable {
 
     // ------------------------------------------------------------------ the page files
 
-    /** Adds a page of the panel's list to its page file; {@code live}: the browser can still be asked. */
+    /**
+     * Saves a page of the panel's list in its page file: elements the file doesn't have are added, those it has
+     * ({@code file}: their name in it) get the name and locators they were given in the list. {@code live}: the browser
+     * can still be asked. Marks the elements of {@code page} as saved.
+     */
     private Map<String, Object> save(JsonNode page, boolean live) throws IOException {
         String url = page.path("url").asText();
         String name = page.path("name").asText().trim();
@@ -564,23 +634,106 @@ final class PickPanel implements AutoCloseable {
             throw new IllegalArgumentException("The page has no name");
         }
         Path file = o.outDir.resolve(ObjectRepository.fileName(name) + ".yaml");
+        boolean isNew = !Files.exists(file);
+        List<String> notes = new ArrayList<>();
+        List<ObjectNode> fresh = new ArrayList<>();
+        int changed = 0;
+        for (JsonNode n : page.path("elements")) {
+            ObjectNode e = (ObjectNode) n;
+            String before = e.path("file").asText(null);
+            if (before == null || isNew || !inFile(file).containsKey(before)) {
+                fresh.add(e);
+            } else if (unsaved(e)) {
+                changed += change(file, before, e, notes) ? 1 : 0;
+            }
+        }
         List<ScannedElement> elements = new ArrayList<>();
-        page.path("elements").forEach(e -> elements.add(element(e)));
+        fresh.forEach(e -> elements.add(element(e)));
         Map<String, String> frames = new LinkedHashMap<>();
         page.path("frames").fields().forEachRemaining(f -> frames.put(f.getKey(), f.getValue().asText()));
         // fingerprints are of the elements as they are on the page: only when it is the one in front
         WebDriver open = live && Urls.key(Urls.clean(driver.getCurrentUrl())).equals(Urls.key(Urls.clean(url))) ? driver : null;
-        boolean isNew = !Files.exists(file);
         Capture.Found found = Capture.addFound(open, Urls.clean(url), name, file, elements, frames, WritePolicy.of(o));
-        saved.put(keyOf(page), page.path("elements"));
-        String text = (found.added() == 0 && found.already() > 0 ? "nothing new" : found.added() + " added")
-                + (isNew && found.added() > 0 ? " (new file)" : "") + (found.already() > 0 ? ", " + found.already() + " already there" : "");
-        System.out.println("  " + file.getFileName() + ": " + text);
-        return Map.of("file", file.getFileName().toString(), "added", found.added(), "text", text, "notes", found.notes());
+        notes.addAll(found.notes());
+        for (int i = 0; i < fresh.size(); i++) {
+            isSaved(fresh.get(i), found.names().get(i));
+        }
+        List<String> parts = new ArrayList<>();
+        if (found.added() > 0) {
+            parts.add(found.added() + " added" + (isNew ? " (new file)" : ""));
+        }
+        if (changed > 0) {
+            parts.add(changed + " changed");
+        }
+        if (parts.isEmpty()) {
+            parts.add("nothing new");
+        }
+        if (found.already() > 0) {
+            parts.add(found.already() + " already there");
+        }
+        String text = String.join(", ", parts);
+        String fileName = file.getFileName().toString();
+        System.out.println("  " + fileName + ": " + text);
+        saved.saved(Urls.clean(url), text + " (" + fileName + ")", found.added());
+        List<String> names = new ArrayList<>();
+        page.path("elements").forEach(e -> names.add(e.path("file").asText()));
+        return Map.of("file", fileName, "added", found.added(), "text", text, "notes", notes, "names", names);
     }
 
-    private static String keyOf(JsonNode page) {
-        return page.path("url").asText() + " " + page.path("name").asText();
+    private static Map<String, List<String>> inFile(Path file) throws IOException {
+        return PageFiles.read(Files.readString(file, StandardCharsets.UTF_8)).elements();
+    }
+
+    /** It isn't in the page file, or was renamed or given another first locator since. */
+    private static boolean unsaved(JsonNode e) {
+        return !e.path("file").asText("").equals(e.path("name").asText()) || e.path("changed").asBoolean();
+    }
+
+    private static void isSaved(ObjectNode e, String name) {
+        e.put("name", name);
+        e.put("file", name);
+        e.remove("changed");
+    }
+
+    /** Gives the file's element {@code before} the name and locators of {@code e}; false when nothing had to change. */
+    private static boolean change(Path file, String before, ObjectNode e, List<String> notes) throws IOException {
+        Map<String, List<String>> there = inFile(file);
+        String wanted = e.path("name").asText();
+        boolean taken = there.keySet().stream().anyMatch(n -> n.equalsIgnoreCase(wanted) && !n.equals(before));
+        if (taken) {
+            notes.add("'" + before + "' keeps its name: " + file.getFileName() + " has another '" + wanted + "'");
+        }
+        String name = taken ? before : wanted;
+        List<String> locators = there.get(before);
+        if (e.path("changed").asBoolean()) {
+            List<String> chosen = new ArrayList<>();
+            e.path("locators").forEach(l -> chosen.add(l.asText()));
+            locators.stream().filter(l -> !chosen.contains(l)).forEach(chosen::add);   // one added by hand stays
+            locators = chosen;
+        }
+        boolean differs = !name.equals(before) || !locators.equals(there.get(before));
+        if (differs) {
+            PageFiles.write(file, PageFiles.replaceBlock(Files.readString(file, StandardCharsets.UTF_8), before, name, locators));
+            String stem = file.getFileName().toString().replaceFirst("\\.yaml$", "");
+            Map<String, Object> fingerprint = Fingerprints.get(stem, before);
+            if (!name.equals(before) && fingerprint != null) {
+                Fingerprints.put(stem, name, fingerprint);
+                Fingerprints.save();
+            }
+        }
+        isSaved(e, name);
+        return differs;
+    }
+
+    /** Takes an element out of a page file. */
+    private String drop(String pageName, String element) throws IOException {
+        Path file = o.outDir.resolve(ObjectRepository.fileName(pageName) + ".yaml");
+        if (!Files.exists(file) || !inFile(file).containsKey(element)) {
+            return "'" + element + "' isn't in " + file.getFileName() + " any more.";
+        }
+        PageFiles.write(file, PageFiles.removeElement(Files.readString(file, StandardCharsets.UTF_8), element));
+        System.out.println("  " + file.getFileName() + ": '" + element + "' removed");
+        return "'" + element + "' is removed from " + file.getFileName() + ".";
     }
 
     private static ScannedElement element(JsonNode e) {
@@ -600,7 +753,11 @@ final class PickPanel implements AutoCloseable {
     /** At the end: what is in the list and not in the page files yet. */
     synchronized void saveRest() {
         for (JsonNode page : List.copyOf(kept.values())) {
-            if (page.path("elements").isEmpty() || page.path("elements").equals(saved.get(keyOf(page)))) {
+            boolean rest = false;
+            for (JsonNode e : page.path("elements")) {
+                rest |= unsaved(e);
+            }
+            if (!rest) {
                 continue;
             }
             try {

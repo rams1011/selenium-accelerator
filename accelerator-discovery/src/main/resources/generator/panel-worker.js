@@ -1,4 +1,4 @@
-// pick --panel: opens the panel (panel.html) in the side of the browser window, from its button on the page
+// watch and pick: opens the panel (panel.html) in the side of the browser window, from its button on the page
 // (panel-open.js) or the extension's icon.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 chrome.runtime.onMessage.addListener((m, sender, answer) => {

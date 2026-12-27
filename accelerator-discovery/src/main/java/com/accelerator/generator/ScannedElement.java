@@ -12,6 +12,8 @@ final class ScannedElement {
     final String kind;
     final List<String> locators;
     final String quality;
+    /** How each of {@link #locators} was found ("id", "text", "position" ...), for the panel; empty when not known. */
+    final List<String> strategies = new java.util.ArrayList<>();
     /** ${...} in the locators -> the value seen on this page (one row of a list, e.g. record = TR-2026-00123). */
     final Map<String, String> params;
     /**
@@ -21,7 +23,7 @@ final class ScannedElement {
     final Map<String, Object> rules = new java.util.LinkedHashMap<>();
     /** The page file's name of the iframe the element is in ({@code frames:}), null on the page itself. */
     String frame;
-    /** In --watch pick mode: the number of the pick it came from (watch.js's data-acc-pick); null otherwise. */
+    /** The number of the mark (data-acc-pick) it was scanned for, or the panel's pick it came from; null otherwise. */
     String pick;
     /** A control of a row, card or list item: one element for every row, found by the row's text. */
     boolean slot;

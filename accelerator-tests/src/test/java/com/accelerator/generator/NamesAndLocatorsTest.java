@@ -41,7 +41,8 @@ public class NamesAndLocatorsTest {
         List<String> names = scan().elementNames().stream().toList();
         for (String name : List.of("Payment options heading", "Continue button", "Forgot password link", "Sign in button",
                 "Export API ID button", "Pay now button", "Add button", "Remove coupon button", "Hide notice button",
-                "More button", "Next button", "Print button", "Add row link", "Edit row button")) {
+                "More button", "Next button", "Print button", "Add row link", "Edit row button",
+                "Refresh rates button", "LinkedIn link", "Acme help link")) {
             Assert.assertTrue(names.contains(name), name + " in " + names);
         }
     }
@@ -58,6 +59,7 @@ public class NamesAndLocatorsTest {
         }
         Assert.assertTrue(all.contains("css=button.tile") && all.contains("css=div.chip"), "a class of its own stays: " + all);
         Assert.assertTrue(page.locators("Gift wrap link").contains("text=Gift wrap"), all.toString());
+        Assert.assertEquals(page.locators("Refresh rates button").get(0), "css=button[title='Refresh rates']", "a tooltip");
         Assert.assertEquals(page.locators("Second step link").get(0), "id=step2", "a number alone is no counter");
         Assert.assertEquals(page.locators("Town").get(0), "id=address2", "fields with labels of their own");
     }

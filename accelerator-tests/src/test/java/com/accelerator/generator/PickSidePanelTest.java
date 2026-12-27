@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 /**
- * pick --panel at the side of the browser's window. WebDriver can't look into a side panel, so this checks what it does:
+ * pick at the side of the browser's window. WebDriver can't look into a side panel, so this checks what it does:
  * it takes the picks, names them on the page, and its list ends up in the page file. PickPanelTest presses its buttons.
  */
 @Test(singleThreaded = true)
@@ -33,7 +33,7 @@ public class PickSidePanelTest {
         pages = Files.createTempDirectory("pick-side");
         DriverManager.start();
         d = DriverManager.getDriver();
-        panel = PickPanel.open(d, Options.parse(new String[]{"--pick", "--panel", "--out", pages.toString()}));
+        panel = PickPanel.open(d, Options.parse(new String[]{"--pick", "--out", pages.toString()}));
     }
 
     @AfterClass(alwaysRun = true)
@@ -71,7 +71,7 @@ public class PickSidePanelTest {
     public void aBrowserThatTakesNoExtensionGetsThePanelInItsOwnWindow() throws Exception {
         System.setProperty("browser.bidi", "false");   // the connection an extension is added over
         WebDriver plain = com.accelerator.driver.DriverFactory.create();
-        try (PickPanel p = PickPanel.open(plain, Options.parse(new String[]{"--pick", "--panel", "--out", pages.toString()}))) {
+        try (PickPanel p = PickPanel.open(plain, Options.parse(new String[]{"--pick", "--out", pages.toString()}))) {
             Assert.assertNotNull(p.panelWindow());
             Assert.assertEquals(plain.getWindowHandles().size(), 2);
         } finally {

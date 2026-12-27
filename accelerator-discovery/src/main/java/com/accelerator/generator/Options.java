@@ -26,10 +26,8 @@ final class Options {
     boolean noAutoCapture;
     /** --watch-first-scan all|none: with --watch, scan a page the first time it opens (all), or wait for Pick/Capture. */
     String watchFirstScan = "all";
-    /** --pick [address]: a --watch that adds only what you pick. */
+    /** --pick [address]: a visible browser where only the elements you pick are added (see {@link PickPanel}). */
     boolean pick;
-    /** --panel: with --pick, the list of elements is in a panel at the side of the browser's window (see {@link PickPanel}). */
-    boolean panel;
     /** --no-frames: leave the content of iframes out of the scan. */
     boolean noFrames;
     /** --no-shadow: leave the content of shadow roots (web components) out of the scan. */
@@ -107,10 +105,7 @@ final class Options {
                 case "--pick" -> {
                     o.pick = true;
                     o.watch = true;
-                    o.noAutoCapture = true;
-                    o.watchFirstScan = "none";
                 }
-                case "--panel" -> o.panel = true;
                 case "--no-auto-capture" -> o.noAutoCapture = true;
                 case "--watch-first-scan" -> {
                     o.watchFirstScan = value(args, ++i, a).toLowerCase(java.util.Locale.ROOT);
@@ -197,13 +192,11 @@ final class Options {
             if (o.dryRun) {
                 throw new IllegalArgumentException("--dry-run is for --tidy-rows");
             }
-            if (o.panel) {
-                if (!o.pick) {
-                    throw new IllegalArgumentException("--panel is for pick: pick --panel [address]");
-                }
-                for (String unused : List.of("--name", "--scope", "--include", "--max", "--print", "--force", "--save-urls", "--max-pages")) {
+            if (o.pick) {
+                for (String unused : List.of("--name", "--scope", "--include", "--max", "--print", "--force", "--save-urls", "--max-pages",
+                        "--no-auto-capture", "--watch-first-scan")) {
                     if (given.contains(unused)) {
-                        throw new IllegalArgumentException(unused + " isn't for pick --panel"
+                        throw new IllegalArgumentException(unused + " isn't for pick"
                                 + (unused.equals("--name") ? ": change the page's name in the panel" : ""));
                     }
                 }
@@ -238,15 +231,11 @@ final class Options {
         return o;
     }
 
-    /** What a watch says of a page it leaves to the person: --watch-first-scan none, or pick. */
-    String notScanned() {
-        return pick ? "ready to pick" : "not scanned (--watch-first-scan=none)";
-    }
+    /** What the page's own message says to do on a page that isn't scanned (--watch-first-scan none). */
+    static final String HOW_TO_ADD = "Page generator: Pick or Capture in the panel adds elements of this ";
 
-    /** What the page's own message says to do there. */
-    String howToAdd() {
-        return "Page generator: " + (pick ? "click Pick" : "Pick (Alt+Shift+P) or Capture") + " to add elements of this ";
-    }
+    /** What the console and the report say of such a page. */
+    static final String NOT_SCANNED = "not scanned (--watch-first-scan=none)";
 
     /**
      * Why {@code url} is not visited, or null if it may be: a sign-out, delete or download url, one blocked in
@@ -282,7 +271,7 @@ final class Options {
         return n;
     }
 
-    private static String value(String[] args, int i, String option) {
+    static String value(String[] args, int i, String option) {
         if (i >= args.length || args[i].startsWith("--")) {
             throw new IllegalArgumentException(option + " needs a value");
         }

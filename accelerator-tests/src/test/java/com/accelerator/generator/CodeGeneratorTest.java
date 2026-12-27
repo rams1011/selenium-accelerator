@@ -56,13 +56,23 @@ public class CodeGeneratorTest {
             "auth.password", "Password", "auth.submit", "Login button", "auth.signed.in", "Secure Area > Logout button");
 
     @Test
+    public void anOptionWithoutItsValueSaysSo() {
+        for (String option : List.of("--package", "--java-out", "--feature-out", "--test-package")) {
+            IllegalArgumentException e = Assert.expectThrows(IllegalArgumentException.class,
+                    () -> CodeGenerator.run(new String[]{"--code", option}));
+            Assert.assertTrue(e.getMessage().contains(option), e.getMessage());
+        }
+    }
+
+    @Test
     public void everySamplePageGivesACompilablePageObjectAndAFeature() throws Exception {
         withProperties(SAMPLE_SIGN_IN, this::samplePages);
     }
 
     private void samplePages() throws Exception {
         Path out = Files.createTempDirectory("codegen");
-        int exit = CodeGenerator.run(new String[]{"--code", "src/test/resources/pages", "--package", "gen.pages",
+        // no folder: the project's page files
+        int exit = CodeGenerator.run(new String[]{"--code", "--package", "gen.pages",
                 "--java-out", out.resolve("java").toString(), "--feature", "--feature-out", out.resolve("features").toString(),
                 "--test"});
         Assert.assertEquals(exit, 0);

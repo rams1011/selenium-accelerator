@@ -34,7 +34,7 @@ import java.util.function.Consumer;
  * WebDriver BiDi: the browser tells the framework what happens instead of being asked every half second. Chrome,
  * Edge and Firefox, locally and on a Grid; Safari (and any browser that doesn't offer it) keeps the older ways.
  * <ul>
- *   <li>Scripts the accelerator puts in pages (the page tracker, the recorder, the watch's Capture button) are
+ *   <li>Scripts the accelerator puts in pages (the page tracker, the recorder, the watch's click tracker) are
  *       preload scripts: in every page and frame before the page's own scripts, Firefox included. Without BiDi:
  *       the Chrome DevTools Protocol on Chrome and Edge, or added when first needed.</li>
  *   <li>Page errors (uncaught exceptions, console.error) and failed requests come from the browser's log and

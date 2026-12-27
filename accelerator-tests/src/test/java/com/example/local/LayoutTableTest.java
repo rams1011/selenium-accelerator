@@ -4,9 +4,7 @@ import com.accelerator.generator.Watcher;
 import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import org.openqa.selenium.By;
-import org.openqa.selenium.Keys;
 import org.openqa.selenium.WebDriver;
-import org.openqa.selenium.interactions.Actions;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.Test;
@@ -17,7 +15,7 @@ import java.util.List;
 
 /**
  * JSP and servlet pages lay forms out with tables (site/jsp): their fields are the page's own elements, while the
- * tables that hold data are still left to the table steps. And Pick and Capture work on a sign-in form.
+ * tables that hold data are still left to the table steps. And Capture works on a sign-in form.
  */
 @Test(singleThreaded = true)
 public class LayoutTableTest {
@@ -50,7 +48,7 @@ public class LayoutTableTest {
     }
 
     @Test
-    public void onASignInFormOnlyWhatYouPickIsAdded() throws Exception {
+    public void aSignInFormIsNotScannedUntilYouCaptureIt() throws Exception {
         Path out = Files.createTempDirectory("watch-login");
         Path file = out.resolve("login.yaml");
         System.setProperty("summary.dir", Files.createTempDirectory("watch-login-reports").toString());
@@ -63,20 +61,12 @@ public class LayoutTableTest {
                     "--no-auto-capture", "--watch-first-scan", "none", "-Dhealing.store.update=false");
             String first = String.valueOf(w.step());
             Assert.assertTrue(first.contains("login.yaml: not scanned (--watch-first-scan=none)"), first);
-            Assert.assertFalse(Files.exists(file), "nothing written until you pick");
-
-            new Actions(d).keyDown(Keys.ALT).keyDown(Keys.SHIFT).sendKeys("p").keyUp(Keys.SHIFT).keyUp(Keys.ALT).perform();
-            d.findElement(By.name("userName")).click();
-            d.findElement(By.name("password")).click();
-            new Actions(d).sendKeys(Keys.ENTER).perform();
-            w.pause(3000);
-            String added = String.valueOf(w.step());
-            Assert.assertTrue(added.contains("2 added to login.yaml"), added);
-            Assert.assertEquals(List.copyOf(read(file).elementNames()), List.of("User Name", "Password"), Files.readString(file));
+            Assert.assertFalse(Files.exists(file), "nothing written until you capture");
 
             w.capture();
             String captured = String.valueOf(w.step());
-            Assert.assertTrue(captured.contains("added to login.yaml"), "Capture works on the form too: " + captured);
+            Assert.assertTrue(captured.contains("added to login.yaml"), captured);
+            Assert.assertTrue(read(file).elementNames().containsAll(List.of("User Name", "Password")), Files.readString(file));
             Assert.assertTrue(read(file).elementNames().contains("Login button"), Files.readString(file));
 
             // signed in: the page behind the form has a file of its own, and is not scanned either

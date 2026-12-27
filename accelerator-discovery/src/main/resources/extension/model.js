@@ -11,7 +11,7 @@ function accUniqueName(name, taken) {
 
 const ACC_RULES = ['required', 'minLength', 'maxLength', 'pattern', 'min', 'max', 'options', 'readonly'];
 
-/** An element as the panel keeps it: rules and ${...} values in the page file's order. */
+/** An element as the panel keeps it: rules and ${...} values in the page file's order. file: its name in the project's page file. */
 function accElement(e, frame) {
   const params = {};
   Object.keys(e.params || {}).sort((a, b) => e.locators[0].indexOf('${' + a + '}') - e.locators[0].indexOf('${' + b + '}'))
@@ -19,8 +19,10 @@ function accElement(e, frame) {
   const rules = {};
   ACC_RULES.forEach(k => { if (e.rules && e.rules[k] !== undefined && e.rules[k] !== null) rules[k] = e.rules[k]; });
   if (rules.minLength > rules.maxLength) delete rules.minLength;
-  return { name: e.name, kind: e.kind, tag: e.tag || '', locators: [...e.locators], strategies: [...(e.strategies || [])],
+  const out = { name: e.name, kind: e.kind, tag: e.tag || '', locators: [...e.locators], strategies: [...(e.strategies || [])],
     quality: e.quality, params, rules, review: e.review || null, frame: frame || null, first: e.locators[0] };
+  if (e.file) out.file = e.file;
+  return out;
 }
 
 /** The list's entry for a scanned element: the same frame and the same first locator when it was added. */
@@ -51,7 +53,7 @@ function accPrefer(e, n) {
 // How the scanner found a locator: what the panel calls it, and those that hold less well than an id, a name or a text
 const ACC_FOUND_BY = { testid: 'Test id', id: 'Id', name: 'Name', label: 'Label', 'cell-label': 'Text of the cell before', aria: 'Accessible name',
   'text-start': 'Start of its text', tag: 'Only one of its kind', text: 'Text', 'tag-text': 'Text', 'scoped-text': 'Text in its section',
-  placeholder: 'Placeholder', href: 'Link address', css: 'Attributes', 'label-text': 'Text beside it', 'adjacent-text': 'Text beside it',
+  placeholder: 'Placeholder', title: 'Tooltip', href: 'Link address', css: 'Attributes', 'label-text': 'Text beside it', 'adjacent-text': 'Text beside it',
   class: 'CSS class', role: 'Role', position: 'Position', 'group-label': 'Group label', 'text-param': 'Text of its row',
   header: 'Column header', shadow: 'Web component', row: 'Row', 'key-text': 'Text of its row', icon: 'Icon', type: 'Input type',
   cell: 'Cell in its row', place: 'Place in its row', 'aria-label-key': 'Accessible name', 'title-key': 'Tooltip' };

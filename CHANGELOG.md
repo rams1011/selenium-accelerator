@@ -10,7 +10,7 @@ Each release lists what test projects must change under "Upgrade notes".
 - **The extension's icon** opened the panel but didn't close it, and did nothing while another extension's panel was open
   for the tab. A click now closes an open panel, and replaces the other extension's. On a page the panel can't read yet,
   the first click still gives it access and leaves it open.
-- **Picking a table's cell in the panel** (`pick --panel` and the extension) looked as if nothing was picked, and a second
+- **Picking a table's cell in the panel** (`pick` and the extension) looked as if nothing was picked, and a second
   cell took the table out of the list again. The panel now says that the list has the whole table, and shows a plain
   XPath for the cell, to copy into any tool: its row by a text in it (the person or number, not the role), its column by
   the header. **Add this cell** puts it in the list for every row (`Employee ID cell`, `${name}`), so the page file and
@@ -20,6 +20,10 @@ Each release lists what test projects must change under "Upgrade notes".
   same record number is on several of them, and scans left them out or found only some. They are now one element, named
   after the card's class and found by its title (`Ticket button`, `${ticket}`: `OR-1071 · Hotel`), for all columns of a
   board. A text that a page builds from several pieces, as React does, is read as a whole.
+- `watch` could stop reading the signed-in user, or saving from the panel fail, with "request is null" when the page file
+  had elements found by their place only.
+- A link with only a logo is named after the site it goes to (`LinkedIn link`) instead of `Link`.
+- `codegen` with a missing folder or option value says what is missing instead of failing with an index error.
 - **Picking a control of a row** (`--watch` and the extension) wrote an entry per row (`View Request link 2`, `link 3` ...).
   It is now one element for every row, as in a scan, and picking it in another row finds the entry that is there.
 - Tables whose rows have no text of their own were left out when a detail row follows each row. The record number in the
@@ -60,11 +64,15 @@ Each release lists what test projects must change under "Upgrade notes".
   no element name or locator. What a sign-in needs beyond that (a one-time code, another field) is said in the console.
 - `Page > Element` also finds an element that has moved from that page to `common.yaml`.
 - **`watch` and `pick` offer to move shared elements** to `common.yaml` when they end: they list them and ask first.
-- **`pick --panel`** (a trial): the browser extension's panel at the side of the browser's window; **Save to project** adds
-  the picked elements to the page files. Closing the panel keeps the list and shows an **Open panel** button on the page.
-  Where the browser takes no extension, or with `generator.panel=window`, the panel gets a window of its own.
-- **`generate-page pick [/page]`** opens the application and adds only the elements you pick; short for
-  `watch --url / --no-auto-capture --watch-first-scan none`.
+- **A panel in `watch` and `pick`**: the browser extension's panel, at the side of the browser's window, in place of the
+  Pick and Capture buttons on the page. In `watch` it lists what was written to the page file. **Pick** and **Capture** add
+  to the list and **Save to project** to the page file; what isn't saved is saved at the end. Renaming an element there, or
+  choosing another locator, changes the page file too. Closing the panel keeps the list and shows an **Open panel**
+  button on the page. Where the browser takes no extension, or with `generator.panel=window`, the panel gets a window of
+  its own; on a Grid `watch` works without it.
+- **`generate-page pick [/page]`** opens the application and adds only the elements you pick or capture.
+- **`codegen` without a folder** reads `src/test/resources/pages`.
+- **A tooltip (`title`) is a locator**, after the placeholder: icon buttons no longer need a position locator.
 - **Browser extension**: `generate-page extension [--out dir]` writes Pick and Capture as an extension for Chrome and
   Edge (Load unpacked). It runs in the browser you are signed in to, with the scanner `--watch` uses; the list can be
   renamed, reordered and exported as a page file or a plain Selenium page object. Picks go into the list as they are
@@ -161,10 +169,10 @@ Each release lists what test projects must change under "Upgrade notes".
 - Design: `docs/design/smart-element.md`.
 
 ### Added (pick elements in a watch)
-- **Pick mode in `--watch`**: a **Pick** button next to Capture (or Alt+Shift+P, or `p` + Enter in the console). Hover
+- **Pick mode in `--watch`**: **Pick** in the panel (or Alt+Shift+P, or `p` + Enter in the console). Hover
   shows the name each element will get (and "weak locator" when only its place finds it); click the elements you want
   (Shift+click: everything inside a container; arrow Up/Down: its parent or back), rename them in the list if you like,
-  and press Enter: only those are added, merged like a capture with fingerprints. A picked element is kept even where
+  and save: only those are added, merged like a capture with fingerprints. A picked element is kept even where
   a scan leaves it out: inside a table, a repeated card, or plain text (added as a `message`, found by the part of its
   text that stays, e.g. `Total message`). The page gets no clicks while you pick; Esc cancels.
   Custom dropdowns (no `<select>`: role `combobox`/`listbox`, `aria-haspopup=listbox`, or a class word `select`,

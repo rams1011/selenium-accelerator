@@ -231,7 +231,6 @@ final class Scanner {
         options.put("dataValues", new ArrayList<>(DataValues.all()));
         options.put("shadow", request.shadow());
         options.put("picked", request.picked());
-        options.put("withRoot", request.withRoot());
         options.put("rows", RowSettings.options());
         options.put("generic", genericClasses());
         options.putAll(more);
@@ -261,6 +260,9 @@ final class Scanner {
                 .forEach(p -> ordered.put(p.getKey(), p.getValue()));
         ScannedElement element = new ScannedElement((String) e.get("name"), (String) e.get("kind"),
                 new ArrayList<>((List<String>) e.get("locators")), (String) e.get("quality"), ordered);
+        if (e.get("strategies") instanceof List<?> s && s.size() == element.locators.size()) {
+            s.forEach(x -> element.strategies.add(String.valueOf(x)));
+        }
         if (e.get("rules") instanceof Map<?, ?> r) {
             element.rules.putAll(rules((Map<String, Object>) r));
         }
@@ -315,14 +317,17 @@ final class Scanner {
     private static List<ScannedElement> verify(WebDriver driver, List<ScannedElement> scanned, Set<String> names) {
         List<ScannedElement> kept = new ArrayList<>();
         for (ScannedElement e : scanned) {
-            e.locators.removeIf(loc -> {
+            for (int i = e.locators.size() - 1; i >= 0; i--) {
+                String loc = e.locators.get(i);
                 int count = driver.findElements(LocatorParser.parse(e.resolved(loc))).size();
                 if (count != 1) {
                     System.out.printf("  dropped locator for '%s' (%d matches): %s%n", e.name, count, loc);
-                    return true;
+                    e.locators.remove(i);
+                    if (!e.strategies.isEmpty()) {
+                        e.strategies.remove(i);
+                    }
                 }
-                return false;
-            });
+            }
             if (e.locators.isEmpty()) {
                 System.out.printf("  skipped '%s': no unique locator%n", e.name);
                 continue;

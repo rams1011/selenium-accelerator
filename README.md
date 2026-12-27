@@ -197,7 +197,7 @@ Login button        button      good     text=Login  (+2)
   1. test ids (`data-testid`, `data-test`, `data-qa`, `data-cy`)
   2. stable ids, then `name`
   3. label-linked, then aria-label
-  4. visible text, then placeholder
+  4. visible text, then placeholder, then title (tooltip)
   5. scoped CSS, then stable class
   6. text-anchored XPath
   7. position (last resort, marked `# REVIEW`)
@@ -239,7 +239,7 @@ Rename elements freely after generating. Steps only use the names.
 | `crawl --url / --max-pages 10` | Follows links; a page file per page |
 | `explore --url /` | Crawls and clicks menus, tabs and dialogs too |
 | `watch --url /` | You use the app; every page you open gets a page file |
-| `pick [/page]` | You click elements in the browser; only those are added to the page's file. `pick --panel` (a trial) lists them in a panel at the side of the browser |
+| `pick [/page]` | You click elements in the browser; only those are added to the page's file |
 | `record --url /login --name "Sign in"` | Records a feature |
 | `diff --url / --crawl` | What changed since the page files were written; writes nothing (see *What a crawl tells you*); exit code 1 if an element is missing |
 | `flows` | A navigation feature from the last crawl's or watch's graph; `--test` writes it as a TestNG class |
@@ -486,7 +486,7 @@ All three use the same flow: start the Grid with `docker compose up --wait`, run
 |---|---|
 | New project | `mvn archetype:generate -DarchetypeGroupId=com.accelerator -DarchetypeArtifactId=selenium-accelerator-archetype -DarchetypeVersion=1.0.0-SNAPSHOT -DgroupId=com.acme -DartifactId=acme-ui-tests -Dpackage=com.acme.ui -DbaseUrl=https://qa.acme.example` (install `archetype/` first) |
 | Record a scenario | `.\generate-page.ps1 --record --url /login --name "Sign in"`: use the app, press Enter, get a feature and new page elements |
-| Pages you navigate yourself | `.\generate-page.ps1 --url / --watch --scope main`: use the app in the browser; every page you open gets a page file, forms and dialogs that open on the same page are added by themselves, and the Capture button (or Alt+Shift+C) adds anything else. Finish with `q` + Enter or by closing the browser |
+| Pages you navigate yourself | `.\generate-page.ps1 --url / --watch --scope main`: use the app in the browser; every page you open gets a page file, forms and dialogs that open on the same page are added by themselves, and Pick or Capture in the panel at the side of the window adds anything else. Finish with `q` + Enter or by closing the browser |
 | Many pages at once | `.\generate-page.ps1 --url / --crawl --max-pages 10`; add `--explore` to click buttons, menus, tabs and dialogs too (risky actions are never clicked); pages without links to them: `--sitemap`, or `--urls pages.txt` (e.g. from OWASP ZAP or Katana). Each run writes `target/crawl-report.md` and `target/crawl-urls.txt`; `--save-urls src\test\resources\pages\urls.txt` keeps the list for `--urls ... --merge` later |
 | Page objects and features from page files | `.\generate-page.ps1 codegen src\test\resources\pages --package com.acme.pages --feature` |
 | Check page files | `.\generate-page.ps1 validate` (`migrate` brings old files to version 2); in a test `com.accelerator.model.PageFileValidator.assertValid(Path.of("src/test/resources/pages"))`; IDE autocomplete from `schemas/page.schema.json` (VS Code with the YAML extension finds it by itself; IntelliJ: map it once under Settings → Languages & Frameworks → Schemas and DTDs → JSON Schema Mappings, directory `src/test/resources/pages`) |

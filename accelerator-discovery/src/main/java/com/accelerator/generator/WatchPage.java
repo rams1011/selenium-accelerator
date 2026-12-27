@@ -18,7 +18,7 @@ import java.util.Set;
 
 /**
  * The watch's bridge to the browser: which window and address are in front, the browser's own dialogs, the fields on
- * screen, the sign-in form check, and the Capture button with its status next to it (generator/watch.js). Knows
+ * screen, the sign-in form check, and the status the page shows (generator/watch.js). Knows
  * nothing about page files; {@link Watcher} decides what to do.
  */
 final class WatchPage {
@@ -26,29 +26,20 @@ final class WatchPage {
     private final WebDriver driver;
     private final String script;
     private final Set<String> windows = new LinkedHashSet<>();
-    /** Capture requests that came over the WebDriver BiDi channel since the last step. */
-    private final java.util.concurrent.atomic.AtomicInteger captures = new java.util.concurrent.atomic.AtomicInteger();
     /** Released by a capture request: the next step starts at once instead of after the pause. */
     private final java.util.concurrent.Semaphore wake = new java.util.concurrent.Semaphore(0);
     /** The page was shown as busy (input blocked) since {@link #startStep()}. */
     private boolean busyShown;
+    /** The panel's own window (see {@link PickPanel}), never looked at here; null when it has none. */
+    private String panel;
 
     WatchPage(WebDriver driver) throws IOException {
         this.driver = driver;
-        this.script = Recorder.withScanHelpers(resource("generator/watch.js").replace("/*PICK*/", resource("generator/pick.js")));
+        this.script = Recorder.withScanHelpers(resource("generator/watch.js"));
         windows.addAll(driver.getWindowHandles());
-        // with BiDi the Capture button is in every page before it shows, and a click reaches the generator at once
+        // with BiDi the script is in every page before it shows, and a click reaches the generator at once
         com.accelerator.driver.Bidi.preload(driver, script, m -> {
-            if ("capture".equals(m)) {
-                captures.incrementAndGet();
-                wake.release();
-            } else if (m instanceof String text && text.startsWith("pick:")) {
-                Pick p = Pick.parse(text.substring("pick:".length()));
-                if (p != null) {
-                    picks.add(p);
-                    wake.release();
-                }
-            } else if (m instanceof String text && text.startsWith("click:")) {
+            if (m instanceof String text && text.startsWith("click:")) {
                 Click c = Click.parse(text.substring("click:".length()));
                 if (c != null) {
                     lastClick.set(c);
@@ -100,71 +91,12 @@ final class WatchPage {
         }
     }
 
-    /** Elements the person picked (the Pick button): the page they were on and each pick's number and name. */
-    record Pick(String url, List<Capture.PickItem> items) {
-
-        private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
-
-        /** The pick from watch.js's JSON ({url, items: [{n, all, label}]}), or null if it can't be read or is empty. */
-        static Pick parse(String json) {
-            try {
-                com.fasterxml.jackson.databind.JsonNode n = JSON.readTree(json);
-                List<Capture.PickItem> items = new ArrayList<>();
-                n.path("items").forEach(i -> {
-                    String number = i.path("n").asText("");
-                    if (!number.isEmpty()) {
-                        items.add(new Capture.PickItem(number, i.path("all").asBoolean(false), i.path("label").asText("")));
-                    }
-                });
-                return items.isEmpty() ? null : new Pick(Urls.clean(n.path("url").asText("")), List.copyOf(items));
-            } catch (IOException | RuntimeException e) {
-                return null;
-            }
-        }
-    }
-
-    /** Picks that came over the BiDi channel, until {@link #takePicks()} takes them. */
-    private final java.util.concurrent.ConcurrentLinkedQueue<Pick> picks = new java.util.concurrent.ConcurrentLinkedQueue<>();
-
-    /** The picks sent since the last call: from the BiDi channel, else from the page's queue. */
-    List<Pick> takePicks() {
-        List<Pick> out = new ArrayList<>();
-        for (Pick p; (p = picks.poll()) != null; ) {
-            out.add(p);
-        }
-        try {
-            Object r = js("return window.__accWatchTakePicks ? window.__accWatchTakePicks() : [];");
-            if (r instanceof List<?> queued) {
-                for (Object json : queued) {
-                    Pick p = Pick.parse(String.valueOf(json));
-                    if (p != null) {
-                        out.add(p);
-                    }
-                }
-            }
-        } catch (WebDriverException e) {
-            // loading, or an alert is open: anything queued was on a page that has gone
-        }
-        return out;
-    }
-
-    /** Takes the pick marks (data-acc-pick, data-acc-pick-all, data-acc-pick-name) off the page. */
+    /** Takes the marks a scan looked for (data-acc-pick) off the page. */
     void clearPickMarks() {
         try {
-            js("document.querySelectorAll('[data-acc-pick], [data-acc-pick-all], [data-acc-pick-name]').forEach(e => {"
-                    + " e.removeAttribute('data-acc-pick'); e.removeAttribute('data-acc-pick-all');"
-                    + " e.removeAttribute('data-acc-pick-name'); });");
+            js("document.querySelectorAll('[data-acc-pick]').forEach(e => e.removeAttribute('data-acc-pick'));");
         } catch (WebDriverException ignored) {
             // the page has gone: so have the marks
-        }
-    }
-
-    /** Starts pick mode in the page, as the Pick button does (the console's p). */
-    void startPicking() {
-        try {
-            js("if (!window.__accWatchPick) { " + script + " } window.__accWatchPick();");
-        } catch (WebDriverException e) {
-            System.out.println("  pick: the page isn't ready (" + Cli.brief(e) + "); try again when it has loaded");
         }
     }
 
@@ -207,7 +139,7 @@ final class WatchPage {
         }
     }
 
-    /** Waits up to {@code ms} between steps; a capture or pick request ends the wait at once. */
+    /** Waits up to {@code ms} between steps; a capture request ends the wait at once. */
     void pause(long ms) throws InterruptedException {
         if (wake.tryAcquire(ms, java.util.concurrent.TimeUnit.MILLISECONDS)) {
             wake.drainPermits();
@@ -222,11 +154,6 @@ final class WatchPage {
     /** A new step: nothing shown as busy yet. */
     void startStep() {
         busyShown = false;
-    }
-
-    /** The Capture button blocked the page ("capture requested…") when {@code blocked}. */
-    void blocked(boolean blocked) {
-        busyShown |= blocked;
     }
 
     /** Ends a step: a page blocked while the step scanned it takes clicks and typing again. */
@@ -313,10 +240,17 @@ final class WatchPage {
         }
     }
 
+    /** The panel is in this window: it isn't one of the application's. */
+    void leaveOut(String panelWindow) {
+        panel = panelWindow;
+        windows.remove(panelWindow);
+    }
+
     /** The url of the window in front; follows new tabs, and the remaining one when a tab is closed. */
     String currentUrl() {
         try {
-            Set<String> now = driver.getWindowHandles();
+            Set<String> now = new LinkedHashSet<>(driver.getWindowHandles());
+            now.remove(panel);
             if (now.isEmpty()) {
                 throw new BrowserClosed(null);
             }
@@ -364,18 +298,14 @@ final class WatchPage {
                 || first.contains("target window already closed") || first.contains("invalid session id");
     }
 
-    /** Adds the Capture button where missing and collects its requests. */
-    boolean takeCaptureRequests() {
-        boolean asked = captures.getAndSet(0) > 0;
+    /** Puts the script in a page that doesn't have it yet. */
+    void ready() {
         try {
-            Object n = js("if (!window.__accWatch) { return -1; } return window.__accWatchTake();");
-            if (n instanceof Number num && num.intValue() < 0) {
+            if (!Boolean.TRUE.equals(js("return !!window.__accWatch;"))) {
                 js(script);
-                return asked;
             }
-            return asked || n instanceof Number num && num.intValue() > 0;
         } catch (WebDriverException e) {
-            return asked;   // loading, or an alert is open
+            // loading, or an alert is open: the next step looks again
         }
     }
 
@@ -383,7 +313,7 @@ final class WatchPage {
         return ((JavascriptExecutor) driver).executeScript(code, args);
     }
 
-    /** Shows what the generator is doing next to the Capture button (busy, done, info or warn). */
+    /** The page takes input again, and a busy message goes away. */
     void idle() {
         try {
             js("if (window.__accWatchIdle) window.__accWatchIdle();");
@@ -392,7 +322,7 @@ final class WatchPage {
         }
     }
 
-    /** Shows a message next to the Capture button; while one is "busy", the page takes no clicks or typing. */
+    /** Shows what the generator is doing (busy, done, info or warn) at the bottom of the page; while a message is "busy", the page takes no clicks or typing. */
     void status(String text, String kind) {
         busyShown |= "busy".equals(kind);
         try {
@@ -402,7 +332,7 @@ final class WatchPage {
         }
     }
 
-    /** The last message shown on the page next to the Capture button. */
+    /** The last message shown on the page. */
     String lastStatus() {
         Object t = js("return window.__accWatchLast || null;");
         return t == null ? null : String.valueOf(t);
