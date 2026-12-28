@@ -50,7 +50,7 @@
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <selenium.version>4.54.0</selenium.version>
+        <selenium.version>4.55.0</selenium.version>
         <testng.version>7.12.0</testng.version>
         <allure.version>2.29.0</allure.version>
         <aspectj.version>1.9.27</aspectj.version>
