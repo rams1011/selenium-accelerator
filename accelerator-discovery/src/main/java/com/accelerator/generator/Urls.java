@@ -44,9 +44,17 @@ final class Urls {
         return URI.create(c).getPath();
     }
 
-    /** "/trips/new" -> "Trips New", "/orders/17" -> "Orders Details", "/" -> "Home", "/#/settings" -> "Settings". */
+    /** What starts a new word inside one: "addEmployee", "PDFList". */
+    private static final String CAMEL = "(?<=[a-z\\d])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])";
+
+    /**
+     * "/trips/new" -> "Trips New", "/orders/17" -> "Orders Details", "/" -> "Home", "/#/settings" -> "Settings",
+     * "/web/index.php/pim/addEmployee" -> "Pim Add Employee". Use {@link PageFiles#nameFor} for a page of a project.
+     */
     static String pageName(String url) {
-        List<String> parts = Arrays.stream(routePath(url).split("/")).filter(s -> !s.isBlank())
+        List<String> all = Arrays.stream(routePath(url).split("/")).filter(s -> !s.isBlank()).toList();
+        int front = all.stream().map(s -> s.toLowerCase(Locale.ROOT)).toList().lastIndexOf("index.php");
+        List<String> parts = all.subList(front < all.size() - 1 ? front + 1 : 0, all.size()).stream()
                 .map(s -> s.replaceAll("\\.(html?|aspx?|php|jsp)$", ""))
                 .map(s -> ID.matcher(s).matches() ? "details" : s)
                 .filter(s -> !s.equalsIgnoreCase("index"))
@@ -54,7 +62,7 @@ final class Urls {
         if (parts.isEmpty()) {
             return "Home";
         }
-        return parts.stream().flatMap(p -> Arrays.stream(p.split("[-_\\s]+")))
+        return parts.stream().flatMap(p -> Arrays.stream(p.split("[-_\\s]+|" + CAMEL)))
                 .filter(w -> !w.isEmpty())
                 .map(w -> Character.toUpperCase(w.charAt(0)) + w.substring(1).toLowerCase(Locale.ROOT))
                 .collect(Collectors.joining(" "));

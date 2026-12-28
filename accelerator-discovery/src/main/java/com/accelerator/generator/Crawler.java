@@ -402,7 +402,7 @@ final class Crawler {
                 System.out.println("Opening " + url);
                 open(driver, url);
             }
-            String name = pageNo == 1 && o.name != null ? o.name : Urls.pageName(url);
+            String name = pageNo == 1 && o.name != null ? o.name : PageFiles.nameFor(o.outDir, url);
             System.out.printf("%n[%d/%d%s] %s -> %s%n", pageNo, o.maxPages, o.workers > 1 ? ", browser " + browser : "", url, name);
             Path file = o.outDir.resolve(ObjectRepository.fileName(name) + ".yaml");
             boolean pageWritten = false;

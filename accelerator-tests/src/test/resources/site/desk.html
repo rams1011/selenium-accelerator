@@ -4,7 +4,8 @@
 <style>[hidden]{display:none}</style></head>
 <body>
 <!-- An app behind a sign-in form at the same address (SignInSettingsTest): the header has the user's name, and its
-     Sign out button has the same class as the form's Sign in button. ?code asks for a one-time code, ?plain has no header -->
+     Sign out button has the same class as the form's Sign in button. ?code asks for a one-time code, ?plain has no header,
+     ?area has the user's name in small letters in a plain area and no Sign out button, ?first only a first name -->
 <div id="app"></div>
 <script>
   const app = document.getElementById('app');
@@ -29,7 +30,9 @@
   }
   function enter() { localStorage.setItem('desk', 'in'); home(); }
   function home() {
-    app.innerHTML = (has('plain') ? '' : '<header><a href="/desk.html">Desk</a><nav><a href="/desk.html#trips">Trips</a></nav>'
+    const area = name => '<header><div class="topbar-userarea"><ul><li><span class="userdropdown-tab"><img alt="profile picture">'
+      + '<p class="userdropdown-name">' + name + '</p></span></li></ul></div></header>';
+    app.innerHTML = (has('plain') ? '' : has('area') ? area('dana reed') : has('first') ? area('dana') : '<header><a href="/desk.html">Desk</a><nav><a href="/desk.html#trips">Trips</a></nav>'
       + '<button type="button" class="user-menu"><span class="user-name">Dana Reed</span></button>'
       + '<button type="button" class="btn" id="out">Sign out</button></header>')
       + '<main><h1>Trips</h1><button type="button">New trip</button><button type="button">Message Dana Reed</button></main>';

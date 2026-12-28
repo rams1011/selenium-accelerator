@@ -351,8 +351,15 @@ final class PickPanel implements AutoCloseable {
                 .replace("<script src=\"settings.js\">", first + "<script src=\"host.js\"></script>\n  <script src=\"settings.js\">");
     }
 
-    private static String settings() throws IOException {
-        return "const ACC_SETTINGS = " + ExtensionWriter.script(ExtensionWriter.settings()) + ";";
+    /** The extension's settings, and what the project calls the pages it has files for. */
+    private String settings() throws IOException {
+        Map<String, Object> all = new HashMap<>(ExtensionWriter.settings());
+        Map<String, String> pages = new HashMap<>();
+        String base = ConfigManager.baseUrl();   // the files' addresses start after it, the browser's after the host
+        String before = base == null ? "" : base.replaceFirst("^https?://[^/]+", "").replaceFirst("/$", "");
+        PageFiles.byAddress(o.outDir).forEach((url, name) -> pages.putIfAbsent(before + url.replaceFirst("\\?.*$", ""), name));
+        all.put("pages", pages);
+        return "const ACC_SETTINGS = " + ExtensionWriter.script(all) + ";";
     }
 
     /** A window of its own on the right, the application's on the left of it. The application never sees its address. */

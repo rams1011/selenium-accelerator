@@ -1,11 +1,13 @@
 package com.example.local;
 
+import com.accelerator.generator.ScanBrowser;
 import com.accelerator.generator.Watcher;
 import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.testng.Assert;
+import org.testng.annotations.AfterClass;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.Test;
 
@@ -23,6 +25,11 @@ public class LayoutTableTest {
     @AfterMethod(alwaysRun = true)
     public void restore() {
         System.clearProperty("summary.dir");
+    }
+
+    @AfterClass(alwaysRun = true)
+    public void closeBrowser() {
+        ScanBrowser.close();
     }
 
     @Test
@@ -52,7 +59,7 @@ public class LayoutTableTest {
         Path out = Files.createTempDirectory("watch-login");
         Path file = out.resolve("login.yaml");
         System.setProperty("summary.dir", Files.createTempDirectory("watch-login-reports").toString());
-        com.accelerator.driver.DriverManager.start();
+        ScanBrowser.start();
         try {
             WebDriver d = com.accelerator.driver.DriverManager.getDriver();
             d.get(com.accelerator.config.ConfigManager.baseUrl() + "/jsp/login.html");
@@ -80,12 +87,7 @@ public class LayoutTableTest {
     }
 
     private static PageModel scan(String url, String name) throws Exception {
-        Path dir = Files.createTempDirectory("layout-table");
-        var run = Class.forName("com.accelerator.generator.PageGenerator").getDeclaredMethod("run", String[].class);
-        run.setAccessible(true);
-        Assert.assertEquals(run.invoke(null, (Object) new String[]{"--url", url, "--name", name, "--out", dir.toString(),
-                "--no-shots", "-Dhealing.store.update=false"}), 0);
-        return read(dir.resolve(name.toLowerCase(java.util.Locale.ROOT) + ".yaml"));
+        return ScanBrowser.page(url, name);
     }
 
     private static PageModel read(Path file) throws Exception {

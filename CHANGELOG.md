@@ -22,6 +22,8 @@ Each release lists what test projects must change under "Upgrade notes".
   board. A text that a page builds from several pieces, as React does, is read as a whole.
 - `watch` could stop reading the signed-in user, or saving from the panel fail, with "request is null" when the page file
   had elements found by their place only.
+- `watch` named the user's menu, and `auth.signed.in` with it, after the person signed in when the header showed the name
+  in small letters or only a first name. It is now `User menu`, and a name in small letters is kept out of names too.
 - A link with only a logo is named after the site it goes to (`LinkedIn link`) instead of `Link`.
 - `codegen` with a missing folder or option value says what is missing instead of failing with an index error.
 - **Picking a control of a row** (`--watch` and the extension) wrote an entry per row (`View Request link 2`, `link 3` ...).
@@ -52,6 +54,21 @@ Each release lists what test projects must change under "Upgrade notes".
 - **Names are words**: `LOGIN` is `Login button`, `FORGOT PASSWORD` is `Forgot password link` (abbreviations such as ID
   and API stay); `+`, `-`, `×`, `…`, `›` are Add, Remove, Close, More and Next, unless a label or title says it, and an
   icon alone is named by the icon. Locators keep the page's text. Names already in page files don't change.
+- **Fields are named after the label above them** when the page doesn't tie the two (a `<label>` without `for=` in a block
+  of its own, a switch with its text beside it): `Employee Id`, found by `(//label[.='Employee Id']/following::input)[1]`,
+  instead of `Input` and its position. Only when the block has no other field. A sentence
+  beside a checkbox or switch counts too (up to 120 characters; the name is shortened). Scanning a file again with `--merge`
+  doesn't add a field it has under its old name.
+- **Dropdowns that aren't a `<select>`** are found by the scan, once each and named after their label (`User Role
+  dropdown`): elements that open a list of options (`aria-haspopup="listbox"`), boxes with a select, combobox or
+  multiselect class that take keyboard focus, and ones with only a dropdown class when they have a label. Menus, open
+  lists and dropdowns in table rows are left out, and a read-only one gets the locator it has once it can be used.
+  `watch` notices a new one. `select(text)` works with them as before.
+- **Page numbers** under a list are one element, `Page button` with `${page}`, with `Next page button` and
+  `Previous page button`, instead of `Button`, `Button 2` ...
+- A table isn't named after a button above it (`Add table`) any more, but after the heading.
+- **Page names are words**: `/web/index.php/pim/addEmployee` is `Pim Add Employee` (`pim-add-employee.yaml`), not
+  `Web Pim Addemployee`. `watch`, `crawl` and the panel go on using the page file that has the address already.
 - **`isLoaded()` of a generated page object** checks an element no other page file has, instead of a logo, a menu or a
   heading locator that other pages share; on the sign-in page, the user name field. Run `codegen` again to get it.
 

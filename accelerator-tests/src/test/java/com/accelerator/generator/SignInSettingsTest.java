@@ -174,6 +174,28 @@ public class SignInSettingsTest {
                 && text.contains("\n# auth.otp=\n") && text.contains("\nusers.user.username=dana@example.org\n"), text);
     }
 
+    /** The header names the user in small letters, or by the first name only: neither ends up in the project's names. */
+    @Test(dataProvider = "people")
+    public void theUserMenuIsNotNamedAfterThePerson(String page, String name) throws Exception {
+        WebDriver d = open("/desk.html?" + page);
+        Watcher w = Watcher.start(d, "--url", "/desk.html?" + page, "--name", "Trips", "--out", pages.toString(), "--no-shots");
+        w.step();
+        signIn(d, "someone@example.org", PASSWORD);
+        until(w, "auth.page");
+        w.finish();
+        String trips = Files.readString(pages.resolve("trips.yaml"));
+        Assert.assertEquals(properties().getProperty("auth.signed.in"), "Trips > User menu", trips);
+        Assert.assertTrue(trips.contains("  User menu:\n    - css=div.topbar-userarea\n"), trips);
+        Assert.assertFalse(PageFiles.block(trips, "User menu").toLowerCase().contains("dana"), trips);
+        Path values = dir.resolve("generator/data-values.txt");
+        Assert.assertEquals(Files.exists(values) ? Files.readString(values).trim() : "", name);
+    }
+
+    @DataProvider
+    public Object[][] people() {
+        return new Object[][]{{"area", "dana reed"}, {"first", ""}};
+    }
+
     @Test
     public void settingsThatAreThereAreKept() throws Exception {
         Files.writeString(config, "auth.page=Mine\n");

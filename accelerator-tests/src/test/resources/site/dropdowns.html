@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Dropdowns</title>
+<style>
+  .group, .toolbar { margin: 6px } [class*=select], [class*=dropdown], [class*=control] { min-width: 90px; min-height: 18px }
+  .oxd-select-text { display: flex; width: 200px; border: 1px solid #ccc } .oxd-select-dropdown { border: 1px solid #999; width: 200px } [hidden] { display: none }
+  i { display: inline-block; width: 12px; height: 12px } .row { display: flex; gap: 20px }
+</style></head>
+<body>
+<!-- Dropdowns that aren't a <select>, as component libraries write them, and what only looks like one -->
+<header><div class="dropdown user"><button type="button" class="dropdown-toggle" aria-haspopup="true">My account</button></div>
+  <div class="nav-dropdown" tabindex="0">Products</div></header>
+<main>
+  <h1>Staff users</h1>
+  <form>
+    <!-- the box takes the focus -->
+    <div class="group"><div class="label-wrapper"><label>User Role</label></div>
+      <div><div class="oxd-select-wrapper"><div class="oxd-select-text" tabindex="0" id="">
+        <div class="oxd-select-text-input">Admin</div><div class="oxd-select-text--after"><i class="caret"></i></div></div></div></div></div>
+    <!-- the text in the box takes the focus -->
+    <div class="group"><div class="label-wrapper"><label>Status</label></div>
+      <div><div class="oxd-select-wrapper"><div class="oxd-select-text">
+        <div class="oxd-select-text-input" tabindex="0">Enabled</div><div class="oxd-select-text--after"><i class="caret"></i></div></div></div></div></div>
+    <!-- a button that opens a list, labelled by a label and by itself -->
+    <div class="group"><span id="l-dept">Department</span><button type="button" id="btn-dept" aria-haspopup="listbox" aria-labelledby="l-dept btn-dept">Finance</button></div>
+    <!-- neither focus nor role: only the class and the label -->
+    <div class="group"><div><label>Shift</label></div><div class="ui dropdown"><div class="text dropdown-text">Night</div></div></div>
+    <!-- read-only: the same three layers as User Role and Status, without focus -->
+    <div class="group"><div class="label-wrapper"><label>Country</label></div>
+      <div><div class="oxd-select-wrapper"><div class="oxd-select-text oxd-select-text--disabled">
+        <div class="oxd-select-text-input" tabindex="-1">India</div><div class="oxd-select-text--after"><i class="caret"></i></div></div></div></div></div>
+    <div class="group"><div class="label-wrapper"><label>Currency</label></div>
+      <div><div class="oxd-select-wrapper"><div class="oxd-select-text oxd-select-text--disabled">
+        <div class="oxd-select-text-input">Rupee</div><div class="oxd-select-text--after"><i class="caret"></i></div></div></div></div></div>
+    <!-- inside its label -->
+    <div class="group"><label>Region <span class="my-select" tabindex="0" title="North">North</span></label></div>
+    <!-- a search box with a list in a styled wrapper: the box is the element -->
+    <div class="group"><label for="skill">Skill</label><div class="react-select"><div class="select__control" tabindex="0"><input id="skill" role="combobox" aria-haspopup="listbox"></div></div></div>
+    <!-- a <select> in a styled wrapper -->
+    <div class="group"><label for="grade">Grade</label><div class="custom-select" tabindex="0"><select id="grade"><option>A</option><option>B</option></select></div></div>
+    <!-- a dropdown and a text field under one label: it is neither's -->
+    <div class="group"><div><label>Phone</label></div><div><div class="code-select" tabindex="0">+44</div><input placeholder="Number"></div></div>
+    <!-- focusable, with no label anywhere -->
+    <div class="toolbar"><div class="view-select" tabindex="0">Compact</div></div>
+  </form>
+  <!-- no dropdowns: menus, a "select all", the options of an open list -->
+  <div class="toolbar"><div class="dropdown"><a href="#export">Export</a></div><div class="dropdown-info">Just text</div>
+    <span class="select-all" tabindex="0">Everything</span></div>
+  <div class="select-popup" role="listbox" tabindex="0"><div class="select-option" role="option" tabindex="0">One</div><div class="select-option" role="option" tabindex="0">Two</div></div>
+  <!-- in table rows and headers -->
+  <div role="table" class="staff-table">
+    <div class="row" role="row"><div role="columnheader">Name <div class="sort-dropdown" tabindex="0">Sort</div></div><div role="columnheader">Level</div></div>
+    <div class="row" role="row"><div role="cell">Asha</div><div role="cell"><div class="level-select" tabindex="0">Low</div></div></div>
+    <div class="row" role="row"><div role="cell">Omar</div><div role="cell"><div class="level-select" tabindex="0">High</div></div></div>
+  </div>
+</main>
+<script>
+  const box = document.querySelector('.oxd-select-text');
+  box.onclick = () => {
+    if (document.querySelector('.oxd-select-dropdown')) return;
+    const list = document.createElement('div');
+    list.className = 'oxd-select-dropdown';
+    list.setAttribute('role', 'listbox');
+    for (const t of ['Admin', 'ESS']) {
+      const o = document.createElement('div');
+      o.className = 'oxd-select-option';
+      o.setAttribute('role', 'option');
+      o.textContent = t;
+      o.onclick = e => { e.stopPropagation(); box.querySelector('.oxd-select-text-input').textContent = t; list.remove(); };
+      list.append(o);
+    }
+    box.parentElement.append(list);
+  };
+</script>
+</body>
+</html>

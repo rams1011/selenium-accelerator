@@ -35,6 +35,12 @@
         </classes>
     </test>
 
+    <test name="Common" parallel="none">
+        <classes>
+            <class name="com.example.local.CommonScanTest"/>
+        </classes>
+    </test>
+
     <test name="Watch" parallel="none">
         <classes>
             <class name="com.example.local.GeneratorCrawlTest">

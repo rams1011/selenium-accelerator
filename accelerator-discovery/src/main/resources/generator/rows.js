@@ -293,13 +293,22 @@ function fillRow(locator, key, i) {
  * { el, text (without counts), whole (the heading has no other text), within (the element around both) }, or null.
  */
 function sectionTitle(el, items) {
+  // "header" classes are on bars too: what a button or link in one says (Add) is no title
+  const ACTS = 'button, a[href], [role=button], input';
+  const says = x => {
+    const lines = (x.innerText || '').split('\n').map(clean);
+    if (/^(H[1-6]|LEGEND|CAPTION)$/.test(x.tagName)) return lines[0] || '';
+    if (x.closest(ACTS)) return '';
+    const actions = [...x.querySelectorAll(ACTS)].flatMap(a => (a.innerText || '').split('\n').map(clean));
+    return lines.find(l => l && !actions.includes(l)) || '';
+  };
   const start = items && items.length ? items[0] : el;
   for (let n = el, i = 0; n && n !== document.documentElement && i < 7; n = n.parentElement, i++) {
     for (const css of ['h1, h2, h3, h4, h5, h6, legend, caption', '[class*=title i], [class*=header i], [class*=heading i]']) {
       const h = [...n.querySelectorAll(css)].filter(x => !x.contains(start) && isVisible(x)
         && (start.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_PRECEDING)
-        && !(items || []).some(item => item.contains(x)) && !x.closest('[role=columnheader], thead') && !x.querySelector('[role=columnheader]')).pop();
-      const text = h ? clean((h.innerText || '').split('\n')[0]) : '';
+        && !(items || []).some(item => item.contains(x)) && !x.closest('[role=columnheader], thead') && !x.querySelector('[role=columnheader]') && says(x)).pop();
+      const text = h ? says(h) : '';
       const stable = hasData(text) || /\d/.test(text) ? clean(text.split(/\s*[\d(]/)[0]) : text;
       if (stable && stable.length <= 40) return { el: h, text: stable, whole: normText(h) === stable, within: n };
     }

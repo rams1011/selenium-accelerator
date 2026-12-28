@@ -182,7 +182,7 @@ final class WatchPage {
     }
 
     /**
-     * What a person would call "a new form": the visible fields (by tag, id, name and type, numbers ignored so rows of
+     * What a person would call "a new form": the visible fields and custom dropdowns (by tag, id, name and type, numbers ignored so rows of
      * a list don't count), the buttons and headings inside visible forms and dialogs, and message areas once they show
      * text (an alert, status or toast after a save: by role and class, not by what they say).
      */
@@ -193,6 +193,15 @@ final class WatchPage {
             const out = new Set();
             for (const e of document.querySelectorAll('input:not([type=hidden]), select, textarea')) {
               if (vis(e)) out.add('f:' + e.tagName + '|' + norm(e.id) + '|' + norm(e.name) + '|' + (e.type || ''));
+            }
+            // dropdowns that aren't a <select>: by their label, not by the option they show
+            for (const e of document.querySelectorAll('[role=combobox], [aria-haspopup=listbox], [class*=select i][tabindex="0"]')) {
+              if (!vis(e) || e.matches('input, select') || e.closest('tr, [role=row], [role=listbox]')) continue;
+              let label = null;
+              for (let n = e.parentElement, i = 0; n && i < 5 && !label; n = n.parentElement, i++) {
+                label = [...n.querySelectorAll('label, legend')].find(l => !l.contains(e));
+              }
+              out.add('d:' + e.tagName + '|' + norm(e.id) + '|' + (label ? norm(label.innerText) : ''));
             }
             for (const c of document.querySelectorAll('form, dialog, [role=dialog], [role=alertdialog], [aria-modal=true]')) {
               if (!vis(c)) continue;
