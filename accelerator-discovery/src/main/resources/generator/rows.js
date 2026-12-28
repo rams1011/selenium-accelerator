@@ -17,6 +17,7 @@ const ROW_STATE = new RegExp('^(active|selected|on|off|is-.*|has-.*|odd|even|fir
   + '.*[-_]+(active|selected|odd|even|first|last|checked|current|expanded|collapsed|disabled|hover))$', 'i');
 const FIELD_KINDS = ['field', 'dropdown', 'checkbox', 'radio', 'file input'];
 const KEY_HEADERS = ['name', 'id', 'title', 'number', 'code', 'email', 'username'];
+const ACTION_HEADER = /^(actions?|options?|operations?)$/i;
 const TEST_IDS = ['data-testid', 'data-test-id', 'data-test', 'data-qa', 'data-cy'];
 
 function xAll(xp, ctx) {
@@ -466,7 +467,9 @@ function readRows(container, found, table) {
     if (items.length < ROWS.min || items.some(x => x.querySelector(ROW_TABLES + ', h1') || x.matches('main, form'))) return null;
     header = header || (items.every(isAct) ? null : looseHeader(container, items));
   }
-  if (items.length < ROWS.min) return null;
+  // one row of a table: enough when its header says which column names it (File name, Id)
+  const single = !!table && !!header && items.length === 1 && ROWS.min <= 2;
+  if (items.length < ROWS.min && !single) return null;
   // every row is lined up; checking a key's locator costs a search per row, so only the first rows.max are checked
   items = items.slice(0, ROWS_ALL);
   const controls = items.map(rowControls);
@@ -480,6 +483,10 @@ function readRows(container, found, table) {
     c.noun = cardNoun(items);
     c.columns = keyColumns(texts, headers, cellLists, true);
     c.columns.filter(x => x.name === 'row').forEach(x => { x.name = placeholderOf(c.noun) || 'card'; });
+  }
+  if (single) {
+    c.single = true;
+    c.columns = c.columns.filter(x => x.header && !ACTION_HEADER.test(x.header));
   }
   if (!chooseKey(c)) return null;
   lineUp(c);
@@ -538,7 +545,8 @@ function chooseKey(c) {
     return false;
   };
   const part = (col, name) => ({ name, values: col.values, inLabel: col.texts.some(t => t.inLabel) });
-  const unique = c.columns.filter(x => x.unique);
+  // with one row every text is unique: only a column that names rows, or a record number or e-mail, is the key
+  const unique = c.columns.filter(x => x.unique && (!c.single || x.score < 32));
   for (const col of unique.slice(0, 5)) {
     if (works({ parts: [part(col, col.name)] }, keyConditions(col, "'${" + col.name + "}'", c.cellLists[0]))) return true;
   }
@@ -553,7 +561,7 @@ function chooseKey(c) {
       if (works({ parts: [part(a, a.name), part(b, second)] }, ca.map((x, n) => x + (cb[n] || cb[0])))) return true;
     }
   }
-  if (!c.table) return false;
+  if (!c.table || c.single) return false;
   const link = linkKey(c.items);
   if (link && works({ parts: link.parts }, [link.cond])) return true;
   // nothing tells the rows apart: their number
@@ -602,6 +610,7 @@ function lineUp(c) {
     if (list[0].kind !== 'link' || list.length < 2 || new Set(list.map(m => m.same)).size < 2) return;
     if (list.every(m => m.cell >= 0 && c.controls[m.row].filter(o => o.cell === m.cell).length === 1)) list.forEach(m => values.add(m));
   });
+  if (c.single) all.filter(m => m.kind === 'link' && m.same === '~').forEach(m => values.add(m));
   const groups = new Map();
   const seen = new Map();
   for (const m of all) {
@@ -620,6 +629,7 @@ function lineUp(c) {
   }
   c.slots = [...groups.values()].filter(s => {
     if (s.nth > 1 && s.members[0].same === '§') return false;   // a picture and a title with the same link: once is enough
+    if (c.single) return s.members.some(m => !m.hidden || m.shown);
     // a different icon in every item: different actions side by side (a launcher's tiles), not one action per row
     if (['button', 'link'].includes(s.kind)) {
       const looks = s.members.map(m => iconLook(m.el));
@@ -692,7 +702,7 @@ function slotName(c, s, title) {
     if (s.kind === 'checkbox') return { name: full(header || 'Select') };
   }
   const alone = c.controls[first.row].filter(o => o.cell === first.cell).length === 1;
-  if (header && alone && !/^(actions?|options?|operations?)$/i.test(header)) return { name: full(header) };
+  if (header && alone && !ACTION_HEADER.test(header)) return { name: full(header) };
   if (FIELD_KINDS.includes(s.kind)) return { name: full(header || (s.kind === 'field' ? 'Field in' : 'Choose')) };
   return { name: full('Action ' + s.number), review: 'no name' };
 }
@@ -705,9 +715,12 @@ function slotCandidates(c, s) {
   const holder = '${' + c.key.parts[0].name + '}';
   const field = FIELD_KINDS.includes(s.kind);
   const memberOf = c.items.map((x, i) => s.members.find(m => m.row === i));
+  // with one row nothing shows what changes from row to row: a value with a number or a text of the row in it does
+  const ofRow = v => c.single && (/\d/.test(v) || c.columns.some(x => x.values[0].length > 1 && v.includes(x.values[0])));
+  const varies = c.single && /[§~#]/.test(first.same);
   const same = a => {
     const v = first.el.getAttribute(a);
-    return v && v.trim() && els.every(e => e.getAttribute(a) === v) && !hasData(v) ? v : '';
+    return v && !ofRow(v) && v.trim() && els.every(e => e.getAttribute(a) === v) && !hasData(v) ? v : '';
   };
   const found = [];
   const tried = new Set();
@@ -744,7 +757,7 @@ function slotCandidates(c, s) {
   if (!field && text) {
     const part = first.same.split(/[§~#]/)[0].trim();
     if (first.same === '§') add('key-text', '//' + tag + "[normalize-space()='" + holder + "']", 'good');
-    else if (text.length <= 50 && !hasData(text) && els.every(e => normText(e) === text)) {
+    else if (!varies && text.length <= 50 && !hasData(text) && els.every(e => normText(e) === text)) {
       add('text', '//' + tag + '[normalize-space()=' + xlit(text) + ']', 'good');
     } else if (part.length > 1 && !hasData(part)) {
       add('text-start', '//' + tag + '[starts-with(normalize-space(), ' + xlit(part) + ')]', 'good');
@@ -754,7 +767,7 @@ function slotCandidates(c, s) {
     if (same(a) && !(a === 'name' && /\d/.test(same(a)))) add(a, '//' + tag + '[@' + a + '=' + xlit(same(a)) + ']', 'good');
   }
   const wrap = first.el.closest('label');
-  if (field && wrap && first.label && s.members.every(m => m.label === first.label)) {
+  if (field && wrap && first.label && !varies && s.members.every(m => m.label === first.label)) {
     add('label', '//label[normalize-space()=' + xlit(normText(wrap)) + ']//' + tag, 'good');
   }
   const icon = field ? null : first.icon || iconOf(first.el);
@@ -918,7 +931,7 @@ function foundByParam(at, el, kind) {
  */
 function pickedRow(el, kind, lines) {
   const at = lines.at(el);
-  if (!at || at.slot.members.length < 2 || foundByParam(at, el, kind)) return null;
+  if (!at || at.slot.members.length < 2 && !at.c.single || foundByParam(at, el, kind)) return null;
   const mine = at.slot.members.find(m => m.el === el);
   const quoted = at.c.key.parts.some(p => /['"]/.test(p.values[mine.row]));
   return slotElement(at, quoted ? undefined : mine.row);

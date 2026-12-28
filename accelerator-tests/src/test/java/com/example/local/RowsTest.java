@@ -148,9 +148,17 @@ public class RowsTest {
         List<String> rows = page("dashboard").elementNames().stream().filter(n -> n.contains(" row ")).toList();
         Assert.assertEquals(rows, List.of("Delete row button"), "only the files share an icon, named by the button's class");
         Assert.assertTrue(page("dashboard").locators(rows.get(0)).get(0).contains("${row}"), rows.toString());
-        for (String p : List.of("one-row", "empty", "hover", "settings-form")) {
+        for (String p : List.of("empty", "hover", "settings-form")) {
             Assert.assertFalse(Files.readString(out.resolve("rows-" + p + ".yaml")).contains("${"), p);
         }
+    }
+
+    /** Enough in a table whose header names the key; one item of a list says nothing about the others. */
+    @Test
+    public void oneRow() throws Exception {
+        has("one-row", "name", "Delete row button");
+        // not by its name: tidy-rows below keeps entries whose names are quoted in this file
+        Assert.assertTrue(Files.readString(out.resolve("rows-one-row.yaml")).contains("- text=Edit"), "the list's button, as before");
     }
 
     @Test(dependsOnMethods = {"tablesAndGrids", "everyRowOfALongTable", "aControlWrappedDifferentlyInOneCard",

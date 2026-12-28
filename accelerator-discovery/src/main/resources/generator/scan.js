@@ -53,11 +53,15 @@ const normText = el => (el.textContent || '').replace(/\s+/g, ' ').trim();
 const humanize = s => (s || '').replace(/[-_.]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 
+// words a cut-off name can't end with: "Employee can change current time when"
+const DANGLING = /\s+(a|an|and|are|as|at|be|before|by|can|for|from|if|in|into|is|its|of|on|or|than|that|the|their|this|to|when|where|which|while|who|with|your)$/i;
 function shorten(s, n) {
   if (s.length <= n) return s;
-  const cut = s.slice(0, n);
+  const cut = s.slice(0, n + 1);   // a word that ends right at the limit is whole
   const sp = cut.lastIndexOf(' ');
-  return (sp > 10 ? cut.slice(0, sp) : cut).trim();
+  let out = (sp > 10 ? cut.slice(0, sp) : s.slice(0, n)).trim();
+  while (out.length > 10 && DANGLING.test(out)) out = out.replace(DANGLING, '');
+  return out;
 }
 
 function stableId(id) {
@@ -580,12 +584,50 @@ function baseName(el, kind) {
       name = labelText(el) || (ownLabel(el, kind) || { text: '' }).text || attr('placeholder') || (isCustomDropdown(el) && attr('title') === clean(normText(el)) ? '' : attr('title')) || adjacentText(el) || cellLabel(el) || fromIdOrName();
   }
   if (!name) name = kind === 'field' ? (el.getAttribute('type') || el.tagName.toLowerCase()) : '';
-  name = cap(shorten(readable(name), 40));
+  // what a checkbox is for is often a sentence, and its end tells it from the next one
+  name = cap(shorten(readable(name), ['checkbox', 'radio'].includes(kind) ? 60 : 40));
   const suffix = kind === 'field' ? '' : kind;
   if (suffix && !new RegExp('\\b' + suffix.split(' ')[0] + '(e?s)?\\b', 'i').test(name)) {
     name = name ? name + ' ' + suffix : cap(suffix);
   }
   return name || cap(kind);
+}
+
+/**
+ * A button, link or tab whose text the page has more than once (a Save under each part of a form), from the heading of
+ * its section: (//h6[.='Custom Fields']/following::button[.='Save'])[1]; '' when there is no lasting heading.
+ */
+function inSection(el, text) {
+  const title = sectionTitle(el);
+  if (!title || !title.whole || hasDataIn(title.text)) return '';
+  // the record's name as a heading, whole ("Asha Verma" in one field) or in parts (first name, last name)
+  const held = new Set([...q('input, textarea')].map(f => (f.value || '').replace(/\s+/g, ' ').trim()).filter(Boolean));
+  if (held.has(title.text) || title.text.split(' ').every(w => held.has(w))) return '';
+  const xp = '(//' + title.el.tagName.toLowerCase() + '[normalize-space()=' + xlit(title.text) + ']/following::'
+    + el.tagName.toLowerCase() + '[normalize-space()=' + xlit(text) + '])[1]';
+  return uniqueXpath(xp, el) ? xp : '';
+}
+
+/**
+ * The CSS for a link's address. An id that the page's own address has too (/contactDetails/empNumber/7 on
+ * /viewPersonalDetails/empNumber/7) is the record shown now: only what is around it is used; '' when that is nothing.
+ */
+function hrefCss(href) {
+  const ids = new Set((location.pathname + '/' + location.search + '/' + location.hash).split(/[/?&=#]+/).filter(s => RECORD_WORD.test(s)));
+  const parts = href.split(/([/?&=#]+)/);
+  const own = parts.map((s, i) => ids.has(s) ? i : -1).filter(i => i >= 0);
+  if (!own.length) return attrCss('a', 'href', href);
+  const quoted = s => "'" + s.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+  const before = parts.slice(0, own[0]).join('');
+  const after = parts.slice(own[own.length - 1] + 1).join('');
+  return /[a-z]/i.test(before) ? 'a[href^=' + quoted(before) + ']' + (after ? '[href$=' + quoted(after) + ']' : '') : '';
+}
+
+/** The one link or button that is all a tab holds (<div role=tab><a>Contact details</a></div>), or null. */
+function insideTab(el) {
+  const inner = [...el.querySelectorAll('a[href], button')].filter(isVisible);
+  return inner.length === 1 && normText(inner[0]) && normText(inner[0]) === normText(el)
+    && include.has(inner[0].tagName === 'A' ? 'links' : 'buttons') ? inner[0] : null;
 }
 
 /** Nearest page region that names itself: aria-label, a landmark element (aside, nav, header, main, footer) or a role. */
@@ -755,6 +797,7 @@ function candidates(el, kind) {
         } else {
           const scope = landmark(el);
           if (scope && uniqueXpath(scope.xpath + tagXp, el)) add('scoped-text', 'xpath=' + scope.xpath + tagXp, 'good');
+          else if (kind !== 'heading' && inSection(el, t)) add('section-text', 'xpath=' + inSection(el, t), 'good');
         }
       }
     }
@@ -770,29 +813,18 @@ function candidates(el, kind) {
   // scoped attribute css, e.g. #login button[type='submit'] or a[href='/logout']
   if (tag === 'a') {
     const href = el.getAttribute('href');
-    if (href && href.length <= 80 && !/^(javascript:|#$)/i.test(href) && !/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(href)) {
-      if (uniqueCss(attrCss('a', 'href', href), el)) {
-        add('href', 'css=' + attrCss('a', 'href', href), 'ok');
+    const css = href && !/^(javascript:|#$)/i.test(href) ? hrefCss(href) : '';
+    if (css && css.length <= 100 && !/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(css)) {
+      if (uniqueCss(css, el)) {
+        add('href', 'css=' + css, 'ok');
       } else {
         const scope = landmark(el);
-        if (scope && uniqueCss(scope.css + ' ' + attrCss('a', 'href', href), el)) {
-          add('href', 'css=' + scope.css + ' ' + attrCss('a', 'href', href), 'ok');
+        if (scope && uniqueCss(scope.css + ' ' + css, el)) {
+          add('href', 'css=' + scope.css + ' ' + css, 'ok');
         }
       }
     }
   }
-  const type = el.getAttribute('type');
-  if (type) {
-    let css = attrCss(tag, 'type', type);
-    const form = el.closest('form');
-    const scope = form && goodId(form) ? '#' + CSS.escape(form.id) + ' '
-      : form && form.getAttribute('name') ? attrCss('form', 'name', form.getAttribute('name')) + ' ' : '';
-    if (uniqueCss(scope + css, el)) add('css', 'css=' + scope + css, 'ok');
-    else if (el.value && ['submit', 'button', 'reset'].includes(type) && uniqueCss(scope + css + attrCss('', 'value', el.value), el)) {
-      add('css', 'css=' + scope + css + attrCss('', 'value', el.value), 'ok');
-    }
-  }
-
   // text-anchored xpath for fields without a usable label (wrapping label, or loose text next to it)
   const wrap = el.closest('label');
   if (wrap && !shown) {
@@ -804,6 +836,19 @@ function candidates(el, kind) {
   if (adj && kind !== 'button' && kind !== 'link') {
     const xp = '//' + tag + '[following-sibling::text()[1][normalize-space()=' + xlit(adj) + ']]';
     if (uniqueXpath(xp, el)) add('adjacent-text', 'xpath=' + xp, 'ok');
+  }
+
+  // after the texts: the only checkbox of a page is soon one of two
+  const type = el.getAttribute('type');
+  if (type) {
+    let css = attrCss(tag, 'type', type);
+    const form = el.closest('form');
+    const scope = form && goodId(form) ? '#' + CSS.escape(form.id) + ' '
+      : form && form.getAttribute('name') ? attrCss('form', 'name', form.getAttribute('name')) + ' ' : '';
+    if (uniqueCss(scope + css, el)) add('css', 'css=' + scope + css, 'ok');
+    else if (el.value && ['submit', 'button', 'reset'].includes(type) && uniqueCss(scope + css + attrCss('', 'value', el.value), el)) {
+      add('css', 'css=' + scope + css + attrCss('', 'value', el.value), 'ok');
+    }
   }
 
   for (const c of [...el.classList].filter(c => stableClass(c) && !genericClass(c, tag, kind))) {
@@ -1047,6 +1092,8 @@ for (const el of all) {
       // no locator finds the control in every row: each one stays an element of its own, as without rows
       if (at.slot.one) continue;
     }
+    // a tab around a link with the same text: the link is what takes the click
+    if (kind === 'tab' && insideTab(el)) continue;
     // a heading or message of a card is the card's data
     if (['heading', 'message'].includes(kind) && rows.itemOf(el)) continue;
     // what else is inside a data table is handled by the table steps, not as single elements

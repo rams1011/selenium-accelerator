@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Record</title>
+<style>input { margin: 2px } i { display: inline-block; width: 12px; height: 12px } [role=row] { display: flex; gap: 20px }</style></head>
+<body>
+<!-- One person's record (open it as record.html?empNumber=7): tabs around links, two forms with a Save each, one file -->
+<main>
+  <div role="tablist">
+    <div role="tab"><a href="/record.html?empNumber=7">Main details</a></div>
+    <div role="tab"><a href="/contact.html?empNumber=7">Contact details</a></div>
+    <div role="tab"><a href="/print.html?empNumber=7&amp;view=print">Print view</a></div>
+    <div role="tab">History</div>
+  </div>
+  <a href="/team/12">Team</a>
+  <section class="part"><h6>Personal data</h6>
+    <form><div><label>First name</label><input value="Asha"></div><div><label>Last name</label><input value="Verma"></div>
+      <button type="submit" class="oxd-button">Save</button></form></section>
+  <section class="part"><h6>Custom data</h6>
+    <form><div><label>Badge</label><input></div><button type="submit" class="oxd-button">Save</button></form></section>
+  <!-- the heading is this person's name, no lasting text -->
+  <section class="part"><h6>Asha Verma</h6><form><button type="submit" class="oxd-button">Save</button></form></section>
+  <div class="switch"><label>Edit<input type="checkbox"><span></span></label></div>
+  <section class="part"><h6>Files</h6>
+    <div role="table" class="oxd-table">
+      <div role="rowgroup"><div role="row"><div role="columnheader"><label><input type="checkbox"><i></i></label></div><div role="columnheader">File Name</div>
+        <div role="columnheader">Added By</div><div role="columnheader">Actions</div></div></div>
+      <div role="rowgroup"><div role="row"><div role="cell"><label><input type="checkbox"><i></i></label></div><div role="cell">contract.pdf</div>
+        <div role="cell"><a href="/people/3" title="Omar Haddad">Omar Haddad</a></div>
+        <div role="cell"><button type="button"><i class="bi-pencil-fill"></i></button><button type="button"><i class="bi-trash"></i></button><a href="/files/31">Open</a></div></div></div>
+    </div></section>
+</main>
+</body>
+</html>

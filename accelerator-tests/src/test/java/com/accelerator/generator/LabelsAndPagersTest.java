@@ -50,8 +50,8 @@ public class LabelsAndPagersTest {
         Assert.assertEquals(page.locators("Grade dropdown").get(0), "xpath=(//label[normalize-space()='Grade']/following::select)[1]");
         Assert.assertEquals(page.locators("Include past staff checkbox").get(0),
                 "xpath=(//p[normalize-space()='Include past staff']/following::input[@type='checkbox'])[1]");
-        String sentence = names.stream().filter(n -> n.startsWith("Staff can change")).findFirst().orElseThrow(() -> new AssertionError(names));
-        Assert.assertTrue(sentence.endsWith(" checkbox") && sentence.length() <= 50, sentence);
+        String sentence = "Staff can change the current time when starting or ending checkbox";
+        Assert.assertTrue(names.contains(sentence), "cut at a word, not at one like \"or\": " + names);
         Assert.assertEquals(page.locators(sentence).get(0), "xpath=(//p[normalize-space()='Staff can change the current time when "
                 + "starting or ending work']/following::input[@type='checkbox'])[1]");
         Assert.assertEquals(page.locators("City").get(0), "id=city");
@@ -134,7 +134,8 @@ public class LabelsAndPagersTest {
         JavascriptExecutor js = (JavascriptExecutor) DriverManager.getDriver();
         String model = ExtensionWriter.resource("extension/model.js");
         for (String url : List.of("https://a.test/web/index.php/pim/addEmployee", "https://a.test/orders/17", "https://a.test/viewPDFList",
-                "https://a.test/", "https://a.test/#/my_settings", "https://a.test/web/index.php/dashboard/index")) {
+                "https://a.test/pim/viewPersonalDetails/empNumber/7", "https://a.test/orders/order_id/17", "https://a.test/id/5",
+                "https://a.test/customers/5/orders/17", "https://a.test/order-no/5/lines", "https://a.test/", "https://a.test/#/my_settings", "https://a.test/web/index.php/dashboard/index")) {
             Assert.assertEquals(js.executeScript(model + "; return accPageName(arguments[0], { id: arguments[1] });", url, Urls.ID.pattern()),
                     Urls.pageName(url), url);
         }
