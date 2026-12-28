@@ -52,7 +52,7 @@ function accPrefer(e, n) {
 
 // How the scanner found a locator: what the panel calls it, and those that hold less well than an id, a name or a text
 const ACC_FOUND_BY = { testid: 'Test id', id: 'Id', name: 'Name', label: 'Label', 'cell-label': 'Text of the cell before', aria: 'Accessible name',
-  'text-start': 'Start of its text', tag: 'Only one of its kind', text: 'Text', 'tag-text': 'Text', 'scoped-text': 'Text in its section',
+  'text-start': 'Start of its text', tag: 'Only one of its kind', text: 'Text', 'tag-text': 'Text', 'scoped-text': 'Text in its section', 'section-text': 'Text in its section',
   placeholder: 'Placeholder', title: 'Tooltip', href: 'Link address', css: 'Attributes', 'label-text': 'Text beside it', 'adjacent-text': 'Text beside it',
   class: 'CSS class', role: 'Role', position: 'Position', 'group-label': 'Group label', 'text-param': 'Text of its row',
   header: 'Column header', shadow: 'Web component', row: 'Row', 'key-text': 'Text of its row', icon: 'Icon', type: 'Input type',
@@ -92,9 +92,17 @@ function accPageName(url, settings) {
   const all = path.split('/').filter(s => s.trim());
   const front = all.map(s => s.toLowerCase()).lastIndexOf('index.php');   // /web/index.php/pim/addEmployee
   const parts = all.slice(front < all.length - 1 ? front + 1 : 0).map(s => s.replace(/\.(html?|aspx?|php|jsp)$/, ''))
-    .map(s => accId(settings).test(s) ? 'details' : s).filter(s => s.toLowerCase() !== 'index');
-  return parts.flatMap(p => p.replace(/([a-z\d])([A-Z])|([A-Z])(?=[A-Z][a-z])/g, (m, a, b, c) => a ? a + ' ' + b : c + ' ').split(/[-_\s]+/)).filter(Boolean)
-    .map(w => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ') || 'Home';
+    .filter(s => s.toLowerCase() !== 'index');
+  const split = p => p.replace(/([a-z\d])([A-Z])|([A-Z])(?=[A-Z][a-z])/g, (m, a, b, c) => a ? a + ' ' + b : c + ' ').split(/[-_\s]+/).filter(Boolean);
+  // as Urls.pageName: /viewPersonalDetails/empNumber/7 is View Personal Details
+  const isId = s => s !== undefined && accId(settings).test(s);
+  const says = w => w.length > 0 && (w[w.length - 1].toLowerCase() === 'id' || w.length > 1 && /^(number|num|no|code|key|ref|uuid)$/i.test(w[w.length - 1]));
+  const words = [];
+  parts.forEach((p, i) => {
+    if (!isId(p)) words.push(...(isId(parts[i + 1]) && says(split(p)) ? [] : split(p)));
+    else if (!/^details?$/i.test(words[words.length - 1] || '')) words.push('details');
+  });
+  return words.map(w => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ') || 'Home';
 }
 
 /** The url a page file gets: after the site, record ids as {id}. */

@@ -64,6 +64,16 @@ Each release lists what test projects must change under "Upgrade notes".
   multiselect class that take keyboard focus, and ones with only a dropdown class when they have a label. Menus, open
   lists and dropdowns in table rows are left out, and a read-only one gets the locator it has once it can be used.
   `watch` notices a new one. `select(text)` works with them as before.
+- **The page of one record** (`/viewPersonalDetails/empNumber/7`) gives a page file for every record: links lose the id the
+  page's own address has (`a[href^='/contactDetails/empNumber/']`), and the page is `View Personal Details`, without
+  `Emp Number` and a second `Details`.
+- **Buttons with the same text** (a Save in each part of a page) are found by the heading of their section,
+  `(//h6[.='Custom Fields']/following::button[.='Save'])[1]`, instead of their position.
+- **A table with one row** has row elements (`Delete row button` with `${fileName}`) when a column header names the row
+  (a name, id, number, title, code or e-mail). It needed two rows before.
+- A tab around a link with the same text is one element, the link.
+- A shortened name doesn't end in a word like `when` or `of`, and a checkbox's name can have 60 characters.
+- A checkbox in its label is found by the label first, not by being the only checkbox of the page.
 - **Page numbers** under a list are one element, `Page button` with `${page}`, with `Next page button` and
   `Previous page button`, instead of `Button`, `Button 2` ...
 - A table isn't named after a button above it (`Add table`) any more, but after the heading.

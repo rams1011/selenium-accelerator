@@ -28,6 +28,13 @@ public class UrlsTest {
         Assert.assertEquals(Urls.pageName("https://a.test/web/index.php/dashboard/index"), "Dashboard");
         Assert.assertEquals(Urls.pageName("https://a.test/web/index.php"), "Web");
         Assert.assertEquals(Urls.pageName("https://a.test/viewPDFList"), "View Pdf List");
+        // what only names the id after it is left out, and "details" isn't said twice
+        Assert.assertEquals(Urls.pageName("https://a.test/web/index.php/pim/viewPersonalDetails/empNumber/7"), "Pim View Personal Details");
+        Assert.assertEquals(Urls.pageName("https://a.test/pim/viewDependents/empNumber/7"), "Pim View Dependents Details");
+        Assert.assertEquals(Urls.pageName("https://a.test/orders/order_id/17"), "Orders Details");
+        Assert.assertEquals(Urls.pageName("https://a.test/id/5"), "Details");
+        Assert.assertEquals(Urls.pageName("https://a.test/empNumber"), "Emp Number");
+        Assert.assertEquals(Urls.pageName("https://a.test/customers/5/orders/17"), "Customers Details Orders Details");
     }
 
     @Test

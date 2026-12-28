@@ -3,6 +3,7 @@ package com.accelerator.generator;
 import com.accelerator.config.ConfigManager;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -49,23 +50,42 @@ final class Urls {
 
     /**
      * "/trips/new" -> "Trips New", "/orders/17" -> "Orders Details", "/" -> "Home", "/#/settings" -> "Settings",
-     * "/web/index.php/pim/addEmployee" -> "Pim Add Employee". Use {@link PageFiles#nameFor} for a page of a project.
+     * "/web/index.php/pim/addEmployee" -> "Pim Add Employee", "/viewPersonalDetails/empNumber/7" -> "View Personal
+     * Details" (what only says which id follows is left out). Use {@link PageFiles#nameFor} for a page of a project.
      */
     static String pageName(String url) {
         List<String> all = Arrays.stream(routePath(url).split("/")).filter(s -> !s.isBlank()).toList();
         int front = all.stream().map(s -> s.toLowerCase(Locale.ROOT)).toList().lastIndexOf("index.php");
         List<String> parts = all.subList(front < all.size() - 1 ? front + 1 : 0, all.size()).stream()
                 .map(s -> s.replaceAll("\\.(html?|aspx?|php|jsp)$", ""))
-                .map(s -> ID.matcher(s).matches() ? "details" : s)
                 .filter(s -> !s.equalsIgnoreCase("index"))
                 .toList();
         if (parts.isEmpty()) {
             return "Home";
         }
-        return parts.stream().flatMap(p -> Arrays.stream(p.split("[-_\\s]+|" + CAMEL)))
-                .filter(w -> !w.isEmpty())
+        List<String> words = new ArrayList<>();
+        for (int i = 0; i < parts.size(); i++) {
+            if (ID.matcher(parts.get(i)).matches()) {
+                if (words.isEmpty() || !words.get(words.size() - 1).matches("(?i)details?")) {
+                    words.add("details");
+                }
+            } else if (i + 1 == parts.size() || !ID.matcher(parts.get(i + 1)).matches() || !saysId(words(parts.get(i)))) {
+                words.addAll(words(parts.get(i)));
+            }
+        }
+        return words.stream()
                 .map(w -> Character.toUpperCase(w.charAt(0)) + w.substring(1).toLowerCase(Locale.ROOT))
                 .collect(Collectors.joining(" "));
+    }
+
+    private static List<String> words(String segment) {
+        return Arrays.stream(segment.split("[-_\\s]+|" + CAMEL)).filter(w -> !w.isEmpty()).toList();
+    }
+
+    /** "empNumber", "order_id", "id": the name of the id after it in the address. */
+    private static boolean saysId(List<String> words) {
+        String last = words.isEmpty() ? "" : words.get(words.size() - 1).toLowerCase(Locale.ROOT);
+        return last.equals("id") || words.size() > 1 && List.of("number", "num", "no", "code", "key", "ref", "uuid").contains(last);
     }
 
     /** Pages that differ only by ids or the query string are the same page; hash routes count. */
