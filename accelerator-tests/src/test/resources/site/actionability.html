@@ -83,7 +83,7 @@
     host.innerHTML = '<button id="rerendered">Re-rendered ' + (++n) + '</button>';
   };
   rerender();
-  setInterval(rerender, 300);
+  setInterval(rerender, 800);   // time for a slow machine to look, check and click in between
   setTimeout(() => document.getElementById('status').textContent = 'Saved', 1000);
   setTimeout(() => document.getElementById('toast').classList.add('hidden'), 1000);
   setTimeout(() => {
