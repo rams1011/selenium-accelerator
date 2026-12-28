@@ -54,7 +54,7 @@
         <testng.version>7.12.0</testng.version>
         <allure.version>2.29.0</allure.version>
         <aspectj.version>1.9.27</aspectj.version>
-        <jackson.version>2.23.0</jackson.version>
+        <jackson.version>2.23.1</jackson.version>
         <cucumber.version>7.20.1</cucumber.version>
         <poi.version>5.2.5</poi.version>
         <!-- Filled by JaCoCo in the quality profile; empty otherwise -->
