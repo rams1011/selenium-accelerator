@@ -146,7 +146,7 @@ jobs:
 
       # Trend charts: keep the history folder of the previous report between runs (per branch).
       - name: Restore Allure history
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: allure-history
           key: allure-history-${{ github.ref_name }}-${{ github.run_id }}
@@ -159,7 +159,7 @@ jobs:
           rm -rf allure-history && cp -r allure-report/history allure-history
 
       - name: Save Allure history
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: allure-history
           key: allure-history-${{ github.ref_name }}-${{ github.run_id }}
