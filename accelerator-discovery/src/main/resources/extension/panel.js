@@ -8,6 +8,8 @@ let shownAt = Date.now();   // since when the panel is in view; null while it is
 let page = null;       // the one shown: { url, name, elements, frames, at: when it was last saved, watched: the name watch writes it under }
 let front = null;      // the address of the page in the tab, when it can be read
 let kept = [];         // every page with elements, the newest first
+let other = null;      // another app chosen in All pages: { app, from: the app in the tab then }
+let othersOpen = false;
 let view = 'list';     // or 'yaml', 'java', 'pages'
 let filter = 'all';    // or 'strong', 'fair', 'weak'
 let opened = null;     // the element whose locators are shown
@@ -107,6 +109,20 @@ async function open(url) {
   show();
 }
 
+/** The app a page belongs to: its site address. */
+const appOf = p => new URL(p.url).origin;
+const appName = app => app.replace('https://', '');
+
+/** The app whose pages All pages shows: the one chosen there, until the tab shows another app; else the one in the tab. */
+function shownApp() {
+  const mine = front && new URL(front).origin;
+  if (other && (other.from !== mine || !kept.some(p => appOf(p) === other.app))) other = null;   // for good, also when the tab comes back
+  return other ? other.app : mine;
+}
+
+/** Its pages. In watch and pick every page is the project's, also those of a sign-in at another address. */
+const appPages = () => host ? kept : kept.filter(p => appOf(p) === shownApp());
+
 const isFront = p => !!front && keyOf(p.url) === keyOf(front);
 
 /** Keeps the page shown; a page without elements isn't kept, unless watch gave it its name. */
@@ -126,9 +142,14 @@ async function save() {
 async function readKept() {
   const all = await chrome.storage.local.get(null);
   kept = Object.keys(all).filter(k => k.startsWith('page:') && all[k].elements.length).map(k => all[k]).sort((a, b) => (b.at || 0) - (a.at || 0));
-  $('as-pages').textContent = 'All pages' + (kept.length ? ' ' + kept.length : '');
   if (view === 'pages') show();
-  else $('views').hidden = !kept.length && !(page && page.elements.length);
+  else showViews();
+}
+
+function showViews() {
+  const n = appPages().length;
+  $('as-pages').textContent = 'All pages' + (n ? ' ' + n : '');
+  $('views').hidden = !kept.length && !(page && page.elements.length);
 }
 
 /** Deletes kept pages, and offers them back until the next message. */
@@ -623,14 +644,13 @@ async function saveToProject(pages) {
   notes([...(done.length > 1 ? done.map(d => d.file + ': ' + d.text) : []), ...done.flatMap(d => d.notes)]);
 }
 
-/** Every kept page in one zip: pages/*.yaml and java/*.java. */
-async function downloadAll() {
-  await readKept();
-  if (!kept.length) return;
+/** An app's pages in one zip: pages/*.yaml and java/*.java. */
+function downloadAll(pages) {
+  if (!pages.length) return;
   const now = new Date();
-  const all = accExportPages([...kept].reverse(), ACC_SETTINGS);   // the oldest first: it keeps its name
+  const all = accExportPages([...pages].reverse(), ACC_SETTINGS);   // the oldest first: it keeps its name
   const files = all.flatMap(x => [{ name: x.file, text: accYaml(x.page, ACC_SETTINGS, timeOf(now)) }, { name: x.java, text: accJava(x.page, ACC_SETTINGS).text }]);
-  download('accelerator-pages-' + timeOf(now).replace(/[ :]/g, '-') + '.zip', accZip(files, now), 'application/zip');
+  download('accelerator-pages-' + new URL(pages[0].url).host.replace(/[^\w.-]+/g, '-') + '-' + timeOf(now).replace(/[ :]/g, '-') + '.zip', accZip(files, now), 'application/zip');
   notes(all.filter(x => x.renamed).map(x => "'" + x.page.name + "' (" + addressOf(x.page) + ') has the same name as another page: that is its name in the zip.'));
 }
 
@@ -657,6 +677,52 @@ function pageCard(p) {
   return li;
 }
 
+/** Another app with kept pages: its name shows them. */
+function appCard(app) {
+  const pages = kept.filter(p => appOf(p) === app);
+  const li = make('li');
+  const top = make('div', 'top');
+  const name = button(appName(app), 'Show the pages of ' + appName(app), () => { other = { app, from: front && new URL(front).origin }; show(); });
+  name.className = 'name';
+  top.append(name, button('save', 'Download the pages of ' + appName(app), () => downloadAll(pages)),
+    button('remove', 'Delete the pages of ' + appName(app), () => next(() => forget(pages))));
+  const about = make('div', 'about');
+  about.append(make('span', '', pages.length + (pages.length === 1 ? ' page' : ' pages')));
+  li.append(top, about);
+  return li;
+}
+
+/** All pages: those of one app, and below them the other apps. */
+function showPages() {
+  const pages = appPages();
+  const cards = make('ol');
+  cards.append(...pages.map(pageCard));
+  $('export-all').hidden = !pages.length;
+  if (host) {
+    $('pages').replaceChildren(cards);
+    return;
+  }
+  const app = shownApp();
+  const parts = [];
+  if (app) {
+    const line = make('div', 'app');
+    line.append(make('h2', '', appName(app)));
+    if (other && other.app === app) line.append(button('Back', 'Back to the app in the tab', () => { other = null; show(); }));
+    parts.push(line, pages.length ? cards : make('p', 'none', 'No pages of this app yet.'));
+  }
+  const others = [...new Set(kept.map(appOf))].filter(a => a !== app);
+  if (others.length) {
+    const list = make('ol');
+    list.append(...others.map(appCard));
+    const box = make('details');
+    box.open = !app || othersOpen;   // nothing else to show when the page in the tab can't be read
+    box.addEventListener('toggle', () => { if (app) othersOpen = box.open; });
+    box.append(make('summary', '', (app ? 'Other apps (' : 'Apps (') + others.length + ')'), list);
+    parts.push(box);
+  }
+  $('pages').replaceChildren(...parts);
+}
+
 /** Back to the elements, all of them: something is about to be added. */
 function toList() {
   if (view === 'list' && filter === 'all') return;
@@ -672,7 +738,7 @@ function show() {
     filter = 'all';
   }
   const pages = view === 'pages';
-  $('views').hidden = !any && !kept.length;
+  showViews();
   ['as-yaml', 'as-java'].forEach(id => { $(id).hidden = !any; });
   $('page-name').hidden = !any || pages;
   $('content').hidden = !any && !pages;
@@ -683,9 +749,8 @@ function show() {
     rowOf = new Map();
     $('elements').replaceChildren();
     ['list', 'output'].forEach(id => { $(id).hidden = true; });
-    const cards = make('ol');
-    if (pages) cards.append(...kept.map(pageCard));
-    $('pages').replaceChildren(cards);
+    if (pages) showPages();
+    else $('pages').replaceChildren();
     return;
   }
   $('page-name').value = page.name;
@@ -720,14 +785,14 @@ $('clear').addEventListener('click', () => {
   if (page) next(() => forget([page]));
 });
 $('page-name').addEventListener('change', () => { page.name = $('page-name').value.trim() || page.name; $('page-name').value = page.name; if (view !== 'list') show(); save(); });
-['list', 'yaml', 'java', 'pages'].forEach(v => $('as-' + v).addEventListener('click', () => { view = v; show(); }));
+['list', 'yaml', 'java', 'pages'].forEach(v => $('as-' + v).addEventListener('click', () => { view = v; other = null; show(); }));
 $('copy').addEventListener('click', () => copyText(output().text, view === 'java' ? 'Java' : 'Page file'));
 $('download').addEventListener('click', () => {
   if (host) { next(() => saveToProject([page])); return; }
   const o = output();
   download(o.file, o.text, 'text/plain');
 });
-$('download-all').addEventListener('click', () => next(host ? () => saveToProject(kept) : downloadAll));
+$('download-all').addEventListener('click', () => next(() => (host ? saveToProject(kept) : downloadAll(appPages()))));
 if (host) {
   host.wrote = p => next(() => addWritten(p));
   host.early.forEach(host.wrote);
@@ -736,7 +801,7 @@ if (host) {
   $('download-all').title = 'Add the elements of every page to the page files of the project';
   ['download', 'download-all'].forEach(id => $(id).classList.add('main'));
 }
-$('clear-all').addEventListener('click', () => next(() => forget(kept)));
+$('clear-all').addEventListener('click', () => next(() => forget(appPages())));
 chrome.tabs.onActivated.addListener(() => next(look));
 // both are needed: only the second tells that another tab's panel is in front, only the first is there at once
 const panels = chrome.sidePanel || {};   // onOpened: Chrome 141, onClosed: 142

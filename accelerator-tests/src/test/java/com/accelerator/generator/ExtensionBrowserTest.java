@@ -433,15 +433,15 @@ public class ExtensionBrowserTest {
         Assert.assertEquals(d.findElement(By.id("pick")).getText(), "Pick");
     }
 
-    /** The page in the tab has {@code n} elements; two others are kept, one with its name. */
+    /** The page in the tab has {@code n} elements; two others of its app are kept, one with its name, and one of another app. */
     private void everyKeptPageIsListedOpenedAndDownloaded(int n) throws Exception {
-        js("const copy = (path, name, at) => { const p = structuredClone(page); p.url = 'https://shop.example' + path; p.name = name; p.at = at;"
-                + " store['page:' + p.url] = p; }; copy('/orders', 'Orders', 2); copy('/jsp/login', page.name, 1);"
+        js("const copy = (path, name, at) => { const p = structuredClone(page); p.url = (path[0] === '/' ? new URL(FOUND.url).origin : '') + path; p.name = name; p.at = at;"
+                + " store['page:' + p.url] = p; }; copy('/orders', 'Orders', 2); copy('/jsp/login', page.name, 1); copy('https://shop.example/cart', 'Cart', 3);"
                 + "window.saved = []; URL.createObjectURL = b => { saved.push(b); return '#'; }; work = work.then(readKept);");
         var wait = new org.openqa.selenium.support.ui.WebDriverWait(d, java.time.Duration.ofSeconds(5));
         wait.until(x -> x.findElement(By.id("as-pages")).getText().equals("All pages 3"));
         d.findElement(By.id("as-pages")).click();
-        By name = By.cssSelector("#pages button.name");
+        By name = By.cssSelector("#pages > ol button.name");
         Assert.assertEquals(d.findElements(name).stream().map(WebElement::getText).toList(), List.of("Jsp Login", "Orders", "Jsp Login"), "the newest first");
         Assert.assertTrue(d.findElement(By.cssSelector("#pages li")).getText().contains("In the tab"));
         Assert.assertTrue(d.findElement(By.cssSelector("#pages li")).getText().contains(n + " elements"));
@@ -464,13 +464,41 @@ public class ExtensionBrowserTest {
         Assert.assertEquals(com.accelerator.model.PageFileReader.read("Orders", files.get("pages/orders.yaml"), "orders").elementNames().size(), n);
         Assert.assertTrue(files.get("java/JspLogin2Page.java").contains("class JspLogin2Page"));
 
+        // the other app's pages are apart, with their own download and delete
+        By apps = By.cssSelector("#pages details button.name");
+        Assert.assertEquals(d.findElement(By.cssSelector("#pages summary")).getText(), "Other apps (1)");
+        Assert.assertFalse(d.findElement(apps).isDisplayed(), "closed at first");
+        d.findElement(By.cssSelector("#pages summary")).click();
+        d.findElement(apps).click();
+        Assert.assertEquals(d.findElement(By.cssSelector("#pages h2")).getText(), "shop.example");
+        Assert.assertEquals(d.findElement(By.cssSelector("#pages > ol button.name")).getText(), "Cart");
+        d.findElement(By.id("clear-all")).click();
+        waitFor("The list of 'Cart' is deleted.");
+        Assert.assertEquals(js("return Object.keys(store).length"), 3L, "only that app's");
+        Assert.assertEquals(d.findElements(name).size(), 3, "back at the app in the tab");
+        d.findElement(By.cssSelector("#status button")).click();
+        waitFor("Put back.");
+
+        // the tab shows the other app, then a page that can't be read
+        js("FOUND.url = 'https://shop.example/pay'; loaded(7, { status: 'complete' });");
+        wait.until(x -> x.findElement(By.cssSelector("#pages h2")).getText().equals("shop.example"));
+        Assert.assertEquals(d.findElement(By.id("as-pages")).getText(), "All pages 1");
+        js("window.was = chrome.scripting.executeScript; chrome.scripting.executeScript = async () => { throw new Error('Cannot access contents of the page'); };"
+                + "loaded(7, { status: 'complete' });");
+        wait.until(x -> x.findElement(By.id("as-pages")).getText().equals("All pages"));
+        Assert.assertEquals(d.findElement(By.cssSelector("#pages summary")).getText(), "Apps (2)");
+        Assert.assertTrue(d.findElement(apps).isDisplayed(), "nothing else to show");
+        Assert.assertFalse(d.findElement(By.id("clear-all")).isDisplayed(), "no app, nothing to delete at once");
+        js("chrome.scripting.executeScript = was; FOUND.url = home; loaded(7, { status: 'complete' });");
+        wait.until(x -> x.findElement(By.id("as-pages")).getText().equals("All pages 3"));
+
         // another page than the one in the tab is shown; picking goes back to the one in the tab
         d.findElements(name).get(1).click();
         waitFor("'Orders' isn't the page in the tab");
         Assert.assertEquals(cards().size(), n);
         js("loaded(7, { status: 'complete' })");
         d.findElement(By.id("as-yaml")).click();
-        Assert.assertTrue(d.findElement(By.id("output")).getText().contains("https://shop.example/orders"), "a reload of the tab doesn't change it");
+        Assert.assertTrue(d.findElement(By.id("output")).getText().contains("/orders"), "a reload of the tab doesn't change it");
         d.findElement(By.id("pick")).click();
         waitFor("each one is added here");
         Assert.assertEquals(d.findElement(By.id("page-name")).getDomProperty("value"), "Jsp Login");
@@ -480,11 +508,11 @@ public class ExtensionBrowserTest {
         d.findElement(By.id("as-pages")).click();
         d.findElement(By.cssSelector("#pages button[aria-label='Delete Orders']")).click();
         waitFor("The list of 'Orders' is deleted.");
-        Assert.assertEquals(d.findElements(name).size(), 2);
+        Assert.assertEquals(d.findElements(By.cssSelector("#pages > ol button.name")).size(), 2);
         d.findElement(By.id("clear-all")).click();
         waitFor("2 pages deleted.");
-        Assert.assertEquals(js("return Object.keys(store).length"), 0L);
-        Assert.assertFalse(d.findElement(By.id("views")).isDisplayed());
+        Assert.assertEquals(js("return Object.keys(store).join()"), "page:https://shop.example/cart", "the other app's stays");
+        Assert.assertTrue(d.findElement(By.cssSelector("#pages .none")).isDisplayed());
         d.findElement(By.cssSelector("#status button")).click();
         waitFor("Put back.");
         Assert.assertEquals(d.findElement(By.id("as-pages")).getText(), "All pages 2");
