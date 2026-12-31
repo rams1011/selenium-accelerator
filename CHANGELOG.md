@@ -7,6 +7,9 @@ Each release lists what test projects must change under "Upgrade notes".
 ## [Unreleased]
 
 ### Fixed
+- **All pages in the browser extension** mixed the pages of every app, and **Download all** and **Delete all** took them
+  all. It now has the pages of the app in the tab (its site address), and the others under **Other apps**, each with its
+  own download and delete. In `watch` and `pick` every page is the project's, as before.
 - **The extension's icon** opened the panel but didn't close it, and did nothing while another extension's panel was open
   for the tab. A click now closes an open panel, and replaces the other extension's. On a page the panel can't read yet,
   the first click still gives it access and leaves it open.

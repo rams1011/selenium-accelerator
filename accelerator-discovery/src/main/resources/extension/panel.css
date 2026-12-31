@@ -51,6 +51,11 @@ input { min-width: 0; min-height: 32px; flex: 1; font: inherit; color: inherit; 
 #pages ol > li { border-left-width: 1px; border-left-color: var(--line); }
 #pages li.shown { border-color: var(--mark); }
 .top button.name { flex: 1; min-width: 0; text-align: left; border-color: transparent; padding: 4px 6px; overflow-wrap: anywhere; }
+#pages .app { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+#pages h2 { flex: 1; min-width: 0; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+#pages .none { margin: 0 0 8px; color: var(--soft); }
+#pages summary { padding: 6px 0; color: var(--soft); cursor: pointer; }
+#pages summary:focus-visible { outline: 2px solid var(--mark); outline-offset: 1px; }
 #status button { min-height: 26px; margin-left: 8px; padding: 1px 9px; }
 .top input:is(:hover, :focus) { border-color: var(--line); }
 button.icon { flex: none; width: 30px; min-height: 30px; padding: 0; display: grid; place-items: center; border-color: transparent; color: var(--soft); }
