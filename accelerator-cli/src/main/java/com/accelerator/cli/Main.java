@@ -1,11 +1,11 @@
 package com.accelerator.cli;
 
-import com.accelerator.generator.Coverage;
-import com.accelerator.generator.Stability;
-import com.accelerator.generator.ExtensionWriter;
-import com.accelerator.generator.Flows;
-import com.accelerator.generator.PageGenerator;
 import com.accelerator.data.FormData;
+import com.accelerator.discovery.codegen.Flows;
+import com.accelerator.discovery.command.PageGenerator;
+import com.accelerator.discovery.extension.ExtensionWriter;
+import com.accelerator.discovery.report.Coverage;
+import com.accelerator.discovery.report.Stability;
 import com.accelerator.model.PageFileMigrator;
 import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;

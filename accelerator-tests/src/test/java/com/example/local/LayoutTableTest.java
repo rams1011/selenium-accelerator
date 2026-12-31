@@ -1,7 +1,7 @@
 package com.example.local;
 
-import com.accelerator.generator.ScanBrowser;
-import com.accelerator.generator.Watcher;
+import com.accelerator.discovery.scan.ScanBrowser;
+import com.accelerator.discovery.watch.Watcher;
 import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import org.openqa.selenium.By;

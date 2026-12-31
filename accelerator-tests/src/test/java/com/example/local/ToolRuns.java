@@ -2,8 +2,8 @@ package com.example.local;
 
 import com.accelerator.config.ConfigManager;
 import com.accelerator.core.Waits;
+import com.accelerator.discovery.command.PageGenerator;
 import com.accelerator.driver.DriverManager;
-import com.accelerator.generator.PageGenerator;
 import org.openqa.selenium.WebDriver;
 import org.testng.Assert;
 

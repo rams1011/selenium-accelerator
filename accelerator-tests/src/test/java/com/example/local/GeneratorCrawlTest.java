@@ -1,6 +1,6 @@
 package com.example.local;
 
-import com.accelerator.generator.Watcher;
+import com.accelerator.discovery.watch.Watcher;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.testng.Assert;
@@ -312,9 +312,9 @@ public class GeneratorCrawlTest {
             w.step();
             w.finish();
 
-            com.accelerator.generator.NavGraph graph = com.accelerator.generator.NavGraph.read(reports.resolve("crawl-graph.json"));
-            List<com.accelerator.generator.NavGraph.Link> links = graph.links();
-            com.accelerator.generator.NavGraph.Link toOrders = links.stream()
+            com.accelerator.discovery.crawl.NavGraph graph = com.accelerator.discovery.crawl.NavGraph.read(reports.resolve("crawl-graph.json"));
+            List<com.accelerator.discovery.crawl.NavGraph.Link> links = graph.links();
+            com.accelerator.discovery.crawl.NavGraph.Link toOrders = links.stream()
                     .filter(l -> l.from().equals("App Home") && l.to().equals("App Orders") && "click".equals(l.how()))
                     .findFirst().orElseThrow(() -> new AssertionError("the click to Orders: " + links));
             Assert.assertEquals(toOrders.label(), "Orders button", "named as the page files name it: " + links);
@@ -430,7 +430,7 @@ public class GeneratorCrawlTest {
             String yaml = Files.readString(file);
             Assert.assertTrue(yaml.contains("Page heading:") && !yaml.contains("Dana Weiss"), yaml);
             Assert.assertTrue(yaml.contains("Contact heading:") && yaml.contains("text=Contact"), "the same text on both records stays: " + yaml);
-            Assert.assertTrue(com.accelerator.generator.DataValues.learned().contains("Omar Haddad"), "data for the rest of the run");
+            Assert.assertTrue(com.accelerator.discovery.scan.DataValues.learned().contains("Omar Haddad"), "data for the rest of the run");
             Path report = w.finish();
             Assert.assertTrue(Files.readString(report).contains("## Looks like data"), Files.readString(report));
         } finally {
@@ -669,7 +669,7 @@ public class GeneratorCrawlTest {
         String report = Files.readString(reports.resolve("crawl-report.md"));
         Assert.assertTrue(report.contains("another state of the page (\"Delivery\")"), report);
 
-        com.accelerator.generator.NavGraph graph = com.accelerator.generator.NavGraph.read(reports.resolve("crawl-graph.json"));
+        com.accelerator.discovery.crawl.NavGraph graph = com.accelerator.discovery.crawl.NavGraph.read(reports.resolve("crawl-graph.json"));
         Assert.assertTrue(graph.links().stream().anyMatch(l -> l.from().equals("Wizard") && l.to().equals("Wizard Delivery")
                 && l.how().equals("click")), "the click that shows step 2: " + graph.links());
     }
@@ -681,12 +681,12 @@ public class GeneratorCrawlTest {
         Assert.assertEquals(ToolRuns.run("--url", "/home.html", "--name", "Home", "--crawl", "--max-pages", "2",
                 "--out", out.toString(), "-Dhealing.store.update=false", "-Dsummary.dir=" + reports), 0);
 
-        com.accelerator.generator.NavGraph graph = com.accelerator.generator.NavGraph.read(reports.resolve("crawl-graph.json"));
-        Assert.assertEquals(graph.pages().stream().map(com.accelerator.generator.NavGraph.Node::name).toList(), List.of("Home", "Items"));
+        com.accelerator.discovery.crawl.NavGraph graph = com.accelerator.discovery.crawl.NavGraph.read(reports.resolve("crawl-graph.json"));
+        Assert.assertEquals(graph.pages().stream().map(com.accelerator.discovery.crawl.NavGraph.Node::name).toList(), List.of("Home", "Items"));
         Assert.assertEquals(graph.pages().get(0).file(), "home.yaml");
         Assert.assertEquals(graph.pages().get(0).screenshot(), "crawl-shots/home.png");
         Assert.assertTrue(Files.size(reports.resolve("crawl-shots/home.png")) > 1000, "a real screenshot");
-        Assert.assertTrue(graph.links().contains(new com.accelerator.generator.NavGraph.Link("Home", "Items", "Items (new tab)", "link")),
+        Assert.assertTrue(graph.links().contains(new com.accelerator.discovery.crawl.NavGraph.Link("Home", "Items", "Items (new tab)", "link")),
                 graph.links().toString());
 
         String html = Files.readString(reports.resolve("crawl-report.html"));
@@ -696,14 +696,14 @@ public class GeneratorCrawlTest {
         // flows: a scenario per page reached; coverage: which pages and elements the features use
         Path feature = out.resolve("features/navigation.feature");
         java.io.ByteArrayOutputStream console = new java.io.ByteArrayOutputStream();
-        Assert.assertEquals(com.accelerator.generator.Flows.run(new String[]{"--graph", reports.resolve("crawl-graph.json").toString(),
+        Assert.assertEquals(com.accelerator.discovery.codegen.Flows.run(new String[]{"--graph", reports.resolve("crawl-graph.json").toString(),
                 "--pages", out.toString(), "--out", feature.toString()}, new java.io.PrintStream(console, true)), 0, console.toString());
         String flows = Files.readString(feature);
         Assert.assertTrue(flows.contains("Scenario: Reach Items from Home\n    Given I am on the \"Home\" page\n    When I click \""), flows);
         Assert.assertTrue(flows.contains("Then I should be on the \"Items\" page"), flows);
 
         Path report = reports.resolve("coverage.md");
-        Assert.assertEquals(com.accelerator.generator.Coverage.run(new String[]{"--pages", out.toString(), "--features",
+        Assert.assertEquals(com.accelerator.discovery.report.Coverage.run(new String[]{"--pages", out.toString(), "--features",
                 out.resolve("features").toString(), "--java", out.resolve("none").toString(), "--graph",
                 reports.resolve("crawl-graph.json").toString(), "--out", report.toString()}, new java.io.PrintStream(console, true)), 0);
         String coverage = Files.readString(report);
@@ -738,7 +738,7 @@ public class GeneratorCrawlTest {
         Assert.assertFalse(diff.contains("Items link"), "unchanged elements aren't listed: " + diff);
         Assert.assertTrue(Files.readString(reports.resolve("crawl-report.md")).contains("diff: 1 missing, 1 found by a fallback"));
 
-        Assert.assertEquals(com.accelerator.generator.PageGenerator.execute(new String[]{"--url", "/home.html", "--diff",
+        Assert.assertEquals(com.accelerator.discovery.command.PageGenerator.execute(new String[]{"--url", "/home.html", "--diff",
                 "--merge", "--out", out.toString()}), 2, "--diff with --merge is a usage error");
     }
 

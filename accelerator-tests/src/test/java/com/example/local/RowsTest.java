@@ -1,5 +1,7 @@
 package com.example.local;
 
+import com.accelerator.discovery.options.Options;
+import com.accelerator.discovery.pagefile.StartPage;
 import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import org.testng.Assert;
@@ -224,13 +226,13 @@ public class RowsTest {
             var d = com.accelerator.driver.DriverManager.getDriver();
             d.get(com.accelerator.config.ConfigManager.baseUrl() + "/rows/cards.html");
             com.accelerator.core.Waits.pageReady();
-            var w = com.accelerator.generator.Watcher.start(d, "--url", "/rows/cards.html", "--name", "Projects", "--out",
+            var w = com.accelerator.discovery.watch.Watcher.start(d, "--url", "/rows/cards.html", "--name", "Projects", "--out",
                     dir.resolve("pages").toString(), "--no-shots", "-Dhealing.store.update=false");
             w.step();
             d.findElement(org.openqa.selenium.By.xpath("//div[@class='card'][2]//a")).click();
             w.step();
             w.finish();
-            var link = com.accelerator.generator.NavGraph.read(dir.resolve("crawl-graph.json")).links().stream()
+            var link = com.accelerator.discovery.crawl.NavGraph.read(dir.resolve("crawl-graph.json")).links().stream()
                     .filter(l -> "click".equals(l.how())).findFirst().orElseThrow();
             Assert.assertEquals(link.label(), "Open row link");
             Assert.assertEquals(link.values(), java.util.Map.of("row", "Gemini"));
@@ -253,14 +255,9 @@ public class RowsTest {
         try {
             var d = com.accelerator.driver.DriverManager.getDriver();
             System.setIn(new java.io.ByteArrayInputStream("\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-            var parse = Class.forName("com.accelerator.generator.Options").getDeclaredMethod("parse", String[].class);
-            parse.setAccessible(true);
-            Object options = parse.invoke(null, (Object) new String[]{"--url", "/rows/table.html", "--name", "Contracts", "--interactive"});
-            var open = Class.forName("com.accelerator.generator.StartPage").getDeclaredMethod("open",
-                    org.openqa.selenium.WebDriver.class, options.getClass(), String.class);
-            open.setAccessible(true);
+            Options options = Options.parse(new String[]{"--url", "/rows/table.html", "--name", "Contracts", "--interactive"});
             d.manage().window().setSize(new org.openqa.selenium.Dimension(560, 700));   // snapped beside the terminal
-            open.invoke(null, d, options, null);
+            StartPage.open(d, options, null);
             Assert.assertTrue(d.manage().window().getSize().getWidth() >= 1200, "wide again: " + d.manage().window().getSize());
             Assert.assertFalse(com.accelerator.driver.DriverFactory.sizeWindow(d), "already wide: nothing to do");
         } finally {
