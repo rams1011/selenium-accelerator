@@ -1,14 +1,11 @@
 package com.accelerator.core;
 
+import com.accelerator.config.Resources;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
@@ -50,7 +47,6 @@ public final class Actionability {
         }
     }
 
-    private static volatile String script;
 
     private Actionability() {
     }
@@ -98,7 +94,7 @@ public final class Actionability {
                 .collect(Collectors.joining(" "));
         Object raw;
         try {
-            raw = ((JavascriptExecutor) driver).executeAsyncScript(script(), el, wanted);
+            raw = ((JavascriptExecutor) driver).executeAsyncScript(Resources.builtIn("accelerator/actionability.js"), el, wanted);
         } catch (StaleElementReferenceException e) {
             return new Result(false, "detached", "");
         }
@@ -109,21 +105,5 @@ public final class Actionability {
             return new Result(false, String.valueOf(m.get("reason")), m.get("detail") == null ? "" : String.valueOf(m.get("detail")));
         }
         return Result.OK;   // the page answered nothing (an odd document): let the action itself tell
-    }
-
-    private static String script() {
-        String s = script;
-        if (s == null) {
-            try (InputStream in = Actionability.class.getClassLoader().getResourceAsStream("accelerator/actionability.js")) {
-                if (in == null) {
-                    throw new IllegalStateException("accelerator/actionability.js missing from the accelerator jar");
-                }
-                s = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-                script = s;
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
-        return s;
     }
 }

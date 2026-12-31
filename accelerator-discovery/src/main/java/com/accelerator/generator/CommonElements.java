@@ -7,6 +7,7 @@ import com.accelerator.model.ElementModel;
 import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import com.accelerator.repository.ObjectRepository;
+import com.accelerator.support.Text;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 
@@ -243,7 +244,7 @@ final class CommonElements {
             try {
                 page = PageFileReader.read(stem, text, f.toString());
             } catch (RuntimeException e) {
-                problems.add(f.getFileName() + ": " + Cli.brief(e));
+                problems.add(f.getFileName() + ": " + Text.brief(e));
                 continue;
             }
             read++;
@@ -516,7 +517,7 @@ final class CommonElements {
         for (Move m : plan.moves()) {
             Pattern call = TidyRows.callOf(m.name());
             for (Copy c : m.removed()) {
-                String page = CodeGenerator.identifier(c.stem(), true);
+                String page = JavaNames.identifier(c.stem(), true);
                 for (Map.Entry<Path, String> s : sources.entrySet()) {
                     String text = s.getValue();
                     String file = s.getKey().getFileName().toString();

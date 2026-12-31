@@ -271,6 +271,11 @@ final class Options {
         return n;
     }
 
+    /** The value at {@code i}, which belongs to the option before it. */
+    static String value(String[] args, int i) {
+        return value(args, i, args[i - 1]);
+    }
+
     static String value(String[] args, int i, String option) {
         if (i >= args.length || args[i].startsWith("--")) {
             throw new IllegalArgumentException(option + " needs a value");

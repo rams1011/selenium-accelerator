@@ -1,6 +1,7 @@
 package com.accelerator.bdd.steps;
 
 import com.accelerator.data.Variables;
+import com.accelerator.driver.DriverManager;
 import com.accelerator.model.PageModel;
 import com.accelerator.model.UrlPattern;
 import com.accelerator.config.ConfigManager;
@@ -98,12 +99,7 @@ public class NavigationSteps extends StepSupport {
 
     @When("I switch to the new window")
     public void switchToNewWindow() {
-        String current = driver().getWindowHandle();
-        Waits.until(d -> d.getWindowHandles().size() > 1);
-        driver().getWindowHandles().stream()
-                .filter(h -> !h.equals(current))
-                .reduce((a, b) -> b)
-                .ifPresent(h -> driver().switchTo().window(h));
+        DriverManager.switchToNewWindow();
         Waits.pageReady();
     }
 

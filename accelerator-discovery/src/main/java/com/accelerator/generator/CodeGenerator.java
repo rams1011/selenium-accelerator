@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * {@code --code}: a Java page object, and optionally a feature skeleton, from a page file, so a new page needs no
@@ -35,12 +34,6 @@ import java.util.stream.Stream;
 public final class CodeGenerator {
 
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
-    private static final Set<String> RESERVED = Set.of("abstract", "assert", "boolean", "break", "byte", "case", "catch",
-            "char", "class", "const", "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally",
-            "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long", "native", "new",
-            "package", "private", "protected", "public", "return", "short", "static", "strictfp", "super", "switch",
-            "synchronized", "this", "throw", "throws", "transient", "try", "void", "volatile", "while", "var", "record",
-            "yield", "driver", "element", "open", "title");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{\\s*([A-Za-z_][\\w.]*)\\s*}");
 
     enum Kind { FIELD, CLICK, SELECT, CHECK, RADIO, READ }
@@ -171,10 +164,7 @@ public final class CodeGenerator {
         }
         // Every page file of the folder is read, also for one file: links are resolved to the page they lead to
         Path pagesDir = Files.isDirectory(source) ? source : source.toAbsolutePath().getParent();
-        List<Path> all;
-        try (Stream<Path> s = Files.list(pagesDir)) {
-            all = s.filter(p -> p.toString().endsWith(".yaml")).sorted().toList();
-        }
+        List<Path> all = PageFiles.in(pagesDir);
         boolean common = all.stream().anyMatch(p -> p.getFileName().toString().equals("common.yaml"));
         Map<Path, Page> read = new LinkedHashMap<>();
         for (Path f : all) {
@@ -281,7 +271,7 @@ public final class CodeGenerator {
         String text = Files.readString(file, StandardCharsets.UTF_8);
         Map<String, Object> root = YAML.readValue(text, Map.class);
         String fileName = file.getFileName().toString().replaceAll("\\.ya?ml$", "");
-        String pageName = titleCase(fileName.replace('-', ' '));
+        String pageName = JavaNames.titleCase(fileName.replace('-', ' '));
         List<Element> elements = new ArrayList<>();
         Map<String, Object> raw = (Map<String, Object>) (root == null ? Map.of() : root.getOrDefault("elements", Map.of()));
         Map<String, Map<String, String>> fingerprints = fingerprints(file, fileName);
@@ -297,7 +287,7 @@ public final class CodeGenerator {
                     }
                 }
             }
-            String[] split = kind(e.getKey());
+            String[] split = JavaNames.kind(e.getKey());
             Map<String, String> attrs = fingerprints.getOrDefault(e.getKey(), Map.of());
             Kind kind = Kind.valueOf(split[1]);
             if (kind == Kind.FIELD) {
@@ -374,26 +364,6 @@ public final class CodeGenerator {
             System.out.println("  note     " + json + " could not be read (" + e.getMessage() + "): links and input types are not used");
         }
         return out;
-    }
-
-    /** "Login button" -> {"Login", CLICK}; "Username" -> {"Username", FIELD}. */
-    static String[] kind(String name) {
-        String lower = name.toLowerCase(Locale.ROOT);
-        String[][] suffixes = {
-                {" button", "CLICK"}, {" link", "CLICK"}, {" tab", "CLICK"}, {" step", "CLICK"}, {" menu", "CLICK"},
-                {" dropdown", "SELECT"}, {" select", "SELECT"}, {" checkbox", "CHECK"}, {" radio", "RADIO"},
-                {" heading", "READ"}, {" message", "READ"}, {" table", "READ"}, {" error", "READ"}, {" results", "READ"},
-                {" text", "READ"}, {" label", "READ"}, {" title", "READ"}, {" preview", "READ"}};
-        for (String[] s : suffixes) {
-            if (lower.equals(s[0].trim())) {
-                return new String[]{name, s[1]};   // just "Table" or "Button": the word is the name
-            }
-            if (lower.endsWith(s[0])) {
-                boolean keepSuffix = s[1].equals("READ") && (s[0].equals(" error") || s[0].equals(" results"));
-                return new String[]{keepSuffix ? name : name.substring(0, name.length() - s[0].length()), s[1]};
-            }
-        }
-        return new String[]{name, "FIELD"};
     }
 
     private static final Pattern TAG_ONLY = Pattern.compile("^(?:tag=|css=)?([a-zA-Z][a-zA-Z0-9]*)$");
@@ -475,14 +445,14 @@ public final class CodeGenerator {
         Map<Element, String> fields = new LinkedHashMap<>();
         Set<String> taken = new LinkedHashSet<>();
         for (Element e : page.elements()) {
-            String field = unique(identifier(e.name(), false), taken);
+            String field = JavaNames.unique(JavaNames.identifier(e.name(), false), taken);
             fields.put(e, field);
             if (e.placeholders().isEmpty()) {
                 sb.append(base ? "    protected" : "    private").append(" final PageElement ").append(field)
-                        .append(" = element(\"").append(escape(e.name())).append("\");\n");
+                        .append(" = element(\"").append(JavaNames.escape(e.name())).append("\");\n");
             }
         }
-        sb.append("\n    @Override\n    protected String pageFile() {\n        return \"").append(escape(page.pageName())).append("\";\n    }\n");
+        sb.append("\n    @Override\n    protected String pageFile() {\n        return \"").append(JavaNames.escape(page.pageName())).append("\";\n    }\n");
         if (base) {
             sb.append("\n    private ").append(self).append(" self() {\n        return (").append(self).append(") this;\n    }\n");
         }
@@ -495,21 +465,21 @@ public final class CodeGenerator {
         }
         if (anchor != null) {
             String f = fields.get(anchor);
-            String what = escape(anchor.name()).replace("*/", "*\\/");
+            String what = JavaNames.escape(anchor.name()).replace("*/", "*\\/");
             sb.append("\n    /** True when \"").append(what).append("\" shows: the page has loaded. */\n")
                     .append("    public boolean isLoaded() {\n        return ").append(f).append(".isVisible();\n    }\n");
             sb.append("\n    /** Waits up to timeout.explicit for \"").append(what).append("\"; fails if the page does not load. */\n")
                     .append("    public ").append(self).append(" waitUntilLoaded() {\n")
                     .append("        if (!").append(f).append(".becomesVisible(ConfigManager.explicitTimeout())) {\n")
-                    .append("            throw new AssertionError(\"").append(escape(page.pageName()))
-                    .append(" page did not load: '").append(escape(anchor.name())).append("' is not visible at \" + currentUrl());\n")
+                    .append("            throw new AssertionError(\"").append(JavaNames.escape(page.pageName()))
+                    .append(" page did not load: '").append(JavaNames.escape(anchor.name())).append("' is not visible at \" + currentUrl());\n")
                     .append("        }\n        return ").append(me).append(";\n    }\n");
             sb.append("\n    @Override\n    protected void onOpened() {\n        waitUntilLoaded();\n    }\n");
         }
         for (Map.Entry<Element, String> entry : fields.entrySet()) {
             Element e = entry.getKey();
             String f = entry.getValue();
-            String b = identifier(e.base(), true);
+            String b = JavaNames.identifier(e.base(), true);
             String lower = Character.toLowerCase(b.charAt(0)) + b.substring(1);
             if (!e.placeholders().isEmpty()) {
                 placeholderMethods(sb, methods, e, f, b, lower, self, me);
@@ -601,13 +571,13 @@ public final class CodeGenerator {
     /** An element with {@code ${...}} in its locators: the element itself, and its action, for the given values. */
     private static void placeholderMethods(StringBuilder sb, Set<String> methods, Element e, String f, String b, String lower,
                                            String self, String me) {
-        List<String> names = e.placeholders().stream().map(p -> identifier(p, false)).toList();
+        List<String> names = e.placeholders().stream().map(p -> JavaNames.identifier(p, false)).toList();
         String params = String.join(", ", names.stream().map(p -> "String " + p).toList());
-        String pairs = String.join(", ", e.placeholders().stream().map(p -> "\"" + p + "\", " + identifier(p, false)).toList());
+        String pairs = String.join(", ", e.placeholders().stream().map(p -> "\"" + p + "\", " + JavaNames.identifier(p, false)).toList());
         String call = f + "(" + String.join(", ", names) + ")";
         String forWhat = ", for the given " + String.join(", ", e.placeholders());
         method(sb, methods, f, "    /** " + e.name() + forWhat + ". */\n"
-                + "    public PageElement " + f + "(" + params + ") {\n        return element(\"" + escape(e.name()) + "\", "
+                + "    public PageElement " + f + "(" + params + ") {\n        return element(\"" + JavaNames.escape(e.name()) + "\", "
                 + pairs + ");\n    }\n");
         switch (e.kind()) {
             case CLICK -> method(sb, methods, "click" + b, "    public " + self + " click" + b + "(" + params + ") {\n        "
@@ -736,10 +706,10 @@ public final class CodeGenerator {
             m.reset();
             StringBuilder e = new StringBuilder("path()");
             while (m.find()) {
-                String p = identifier(m.group(1), false);
+                String p = JavaNames.identifier(m.group(1), false);
                 if (!params.contains(p)) {
                     params.add(p);
-                    e.append(".replace(\"").append(escape(m.group())).append("\", ").append(p).append(")");
+                    e.append(".replace(\"").append(JavaNames.escape(m.group())).append("\", ").append(p).append(")");
                 }
             }
             expr = e.toString();
@@ -765,10 +735,10 @@ public final class CodeGenerator {
                 }
                 boolean named = seg.matches("\\{\\w+}");   // a url pattern's parameter: /orders/{id}
                 if (!seg.isEmpty() && (named || Urls.ID.matcher(seg).matches())) {
-                    String p = named ? identifier(seg.substring(1, seg.length() - 1), false)
+                    String p = named ? JavaNames.identifier(seg.substring(1, seg.length() - 1), false)
                             : params.isEmpty() ? "id" : "id" + (params.size() + 1);
                     params.add(p);
-                    parts.add("\"" + escape(literal.toString()) + "\"");
+                    parts.add("\"" + JavaNames.escape(literal.toString()) + "\"");
                     parts.add(p);
                     literal.setLength(0);
                 } else {
@@ -780,13 +750,13 @@ public final class CodeGenerator {
             }
             literal.append(rest);
             if (!literal.isEmpty()) {
-                parts.add("\"" + escape(literal.toString()) + "\"");
+                parts.add("\"" + JavaNames.escape(literal.toString()) + "\"");
             }
             expr = String.join(" + ", parts);
         }
         String args = String.join(", ", params.stream().map(p -> "String " + p).toList());
         sb.append("\n    /** Opens the page for another record. {@code open()} opens the one in the page file: ")
-                .append(escape(url).replace("*/", "*\\/").replace("@", "{@literal @}")).append(" */\n")
+                .append(JavaNames.escape(url).replace("*/", "*\\/").replace("@", "{@literal @}")).append(" */\n")
                 .append("    public ").append(self).append(" open(").append(args).append(") {\n")
                 .append("        return openPath(").append(expr).append(");\n    }\n");
     }
@@ -891,9 +861,9 @@ public final class CodeGenerator {
                     + ".yaml and generate again.\n";
         }
         String cls = className(page);
-        String user = "fill" + identifier(byName.get(signIn.username()).base(), true);
-        String pass = "fill" + identifier(byName.get(signIn.password()).base(), true);
-        String submit = "click" + identifier(byName.get(signIn.submit()).base(), true);
+        String user = "fill" + JavaNames.identifier(byName.get(signIn.username()).base(), true);
+        String pass = "fill" + JavaNames.identifier(byName.get(signIn.password()).base(), true);
+        String submit = "click" + JavaNames.identifier(byName.get(signIn.submit()).base(), true);
         boolean marker = !ConfigManager.get("auth.signed.in", "").isEmpty();
         StringBuilder sb = new StringBuilder();
         sb.append("\n    @Test(description = \"Valid credentials sign in\")\n");
@@ -977,23 +947,23 @@ public final class CodeGenerator {
                         : "No sign-in page was found, so tests start signed out.")
                 .append("\n */\n");
         sb.append("public class ").append(test).append(signedIn ? " extends SignedInTest {\n\n" : " extends BaseTest {\n\n");
-        sb.append("    @Test(description = \"The ").append(escape(page.pageName())).append(" page opens\")\n");
+        sb.append("    @Test(description = \"The ").append(JavaNames.escape(page.pageName())).append(" page opens\")\n");
         sb.append("    public void opens() {\n");
         if (!urlValues.isEmpty()) {
-            String example = urlValues.stream().map(n -> "Variables.put(\"" + escape(n) + "\", \"17\");")
+            String example = urlValues.stream().map(n -> "Variables.put(\"" + JavaNames.escape(n) + "\", \"17\");")
                     .collect(java.util.stream.Collectors.joining(" "));
             sb.append("        // ").append(page.url()).append(" is one record's page: give it a record the test user can see, e.g.\n")
                     .append("        //   ").append(example).append('\n');
-            sb.append("        if (").append(urlValues.stream().map(n -> "!Variables.has(\"" + escape(n) + "\")")
+            sb.append("        if (").append(urlValues.stream().map(n -> "!Variables.has(\"" + JavaNames.escape(n) + "\")")
                             .collect(java.util.stream.Collectors.joining(" || "))).append(") {\n")
-                    .append("            throw new SkipException(\"").append(escape(page.pageName())).append(": ")
-                    .append(escape(page.url())).append(" needs a value for each of ").append(escape(String.join(", ", urlValues)))
-                    .append(": set it first, e.g. ").append(escape(example)).append("\");\n")
+                    .append("            throw new SkipException(\"").append(JavaNames.escape(page.pageName())).append(": ")
+                    .append(JavaNames.escape(page.url())).append(" needs a value for each of ").append(JavaNames.escape(String.join(", ", urlValues)))
+                    .append(": set it first, e.g. ").append(JavaNames.escape(example)).append("\");\n")
                     .append("        }\n");
         }
         sb.append("        ").append(cls).append(" page = new ").append(cls).append("().open();\n");
         if (anchor != null) {
-            sb.append("\n        Verify.isTrue(\"").append(escape(page.pageName())).append(" page loaded\", page::isLoaded);\n");
+            sb.append("\n        Verify.isTrue(\"").append(JavaNames.escape(page.pageName())).append(" page loaded\", page::isLoaded);\n");
         }
         List<String> notChecked = new ArrayList<>();
         for (Element e : plain) {
@@ -1009,11 +979,11 @@ public final class CodeGenerator {
                 notChecked.add(e.name());
                 continue;
             }
-            String b = identifier(e.base(), true);
+            String b = JavaNames.identifier(e.base(), true);
             String getter = Character.toLowerCase(b.charAt(0)) + b.substring(1) + "Text";
             // the heading may be styled in capitals: compare without case
-            sb.append("        Verify.isTrue(\"").append(escape(e.name())).append(" says ").append(escape(text))
-                    .append("\", () -> page.").append(getter).append("().equalsIgnoreCase(\"").append(escape(text)).append("\"));\n");
+            sb.append("        Verify.isTrue(\"").append(JavaNames.escape(e.name())).append(" says ").append(JavaNames.escape(text))
+                    .append("\", () -> page.").append(getter).append("().equalsIgnoreCase(\"").append(JavaNames.escape(text)).append("\"));\n");
         }
         if (!notChecked.isEmpty()) {
             sb.append("        // Not checked here: added to the page file after its first scan (Capture, --explore), so shown only\n")
@@ -1024,7 +994,7 @@ public final class CodeGenerator {
         sb.append(signInTest);
         List<String> steps = new ArrayList<>();
         for (Element e : plain) {
-            String b = identifier(e.base(), true);
+            String b = JavaNames.identifier(e.base(), true);
             switch (e.kind()) {
                 case FIELD -> {
                     if (!e.attr("type").equals("file")) {
@@ -1041,7 +1011,7 @@ public final class CodeGenerator {
             }
         }
         plain.stream().filter(e -> e.kind() == Kind.CLICK && e.name().toLowerCase(Locale.ROOT).endsWith("button")).findFirst()
-                .ifPresent(e -> steps.add("click" + identifier(e.base(), true) + "()"));
+                .ifPresent(e -> steps.add("click" + JavaNames.identifier(e.base(), true) + "()"));
         if (!steps.isEmpty()) {
             sb.append("\n    // Next: fill in the form and check the result, e.g.\n");
             sb.append("    //   new ").append(cls).append("().open()\n");
@@ -1060,46 +1030,11 @@ public final class CodeGenerator {
     }
 
     static String className(Page page) {
-        String base = identifier(page.pageName(), true);
+        String base = JavaNames.identifier(page.pageName(), true);
         return base.endsWith("Page") ? base : base + "Page";
-    }
-
-    /** "Travel billable to client?" -> "travelBillableToClient" (or "TravelBillableToClient"). */
-    static String identifier(String text, boolean upperFirst) {
-        String[] words = text.replaceAll("[^A-Za-z0-9]+", " ").trim().split(" ");
-        StringBuilder sb = new StringBuilder();
-        for (String w : words) {
-            if (w.isEmpty()) {
-                continue;
-            }
-            sb.append(sb.isEmpty() && !upperFirst ? w.substring(0, 1).toLowerCase(Locale.ROOT) : w.substring(0, 1).toUpperCase(Locale.ROOT));
-            sb.append(w.length() > 1 && w.equals(w.toUpperCase(Locale.ROOT)) ? w.substring(1).toLowerCase(Locale.ROOT) : w.substring(1));
-        }
-        String id = sb.isEmpty() ? "element" : sb.toString();
-        if (Character.isDigit(id.charAt(0))) {
-            id = (upperFirst ? "E" : "e") + id;
-        }
-        return !upperFirst && RESERVED.contains(id) ? id + "Element" : id;
-    }
-
-    private static String unique(String name, Set<String> taken) {
-        String n = name;
-        for (int i = 2; !taken.add(n); i++) {
-            n = name + i;
-        }
-        return n;
-    }
-
-    private static String titleCase(String s) {
-        return Stream.of(s.trim().split("\\s+")).filter(w -> !w.isEmpty())
-                .map(w -> Character.toUpperCase(w.charAt(0)) + w.substring(1)).reduce((a, b) -> a + " " + b).orElse(s);
     }
 
     private static String pad(String s, int width) {
         return s + " ".repeat(Math.max(0, width - s.length()));
-    }
-
-    private static String escape(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

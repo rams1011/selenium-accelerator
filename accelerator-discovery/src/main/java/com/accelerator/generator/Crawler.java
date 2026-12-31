@@ -2,6 +2,7 @@ package com.accelerator.generator;
 
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.core.Waits;
+import com.accelerator.support.Text;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
@@ -154,7 +155,7 @@ final class Crawler {
             report.page(url, pageName, file, "diff: " + r.summary());
             report.diff(pageName, file, r);
         } catch (IllegalArgumentException | WebDriverException e) {
-            String why = e instanceof WebDriverException w ? Cli.brief(w) : e.getMessage();
+            String why = e instanceof WebDriverException w ? Text.brief(w) : e.getMessage();
             System.out.println("  diff failed: " + why);
             report.page(url, pageName, file, "diff failed: " + why);
         }
@@ -220,8 +221,7 @@ final class Crawler {
                 Scanner.waitUntilStable(driver);
                 List<RecordCompare.Change> changes = RecordCompare.check(driver, file);
                 for (RecordCompare.Change c : changes) {
-                    report.data(file, "'" + c.element() + "'" + (c.renamed().equals(c.element()) ? "" : " renamed to '" + c.renamed() + "'")
-                            + ": its text changes from record to record (" + c.oldText() + " / " + c.newText() + "), so it is no longer found by it");
+                    report.changesPerRecord(file, c);
                 }
                 System.out.println("  " + (changes.isEmpty() ? "no data in the element names of " : changes.size()
                         + " element(s) named after data fixed in ") + file.getFileName());
@@ -355,7 +355,7 @@ final class Crawler {
                             work(d, true, worker);
                         } catch (Exception e) {
                             PageOutput.release();
-                            System.out.println("Browser " + worker + " stopped: " + Cli.brief(e));
+                            System.out.println("Browser " + worker + " stopped: " + Text.brief(e));
                             synchronized (this) {
                                 if (failure == null && !(e instanceof WebDriverException)) {
                                     failure = e;
@@ -443,7 +443,7 @@ final class Crawler {
                         report.page(url, name, file, "skipped: no " + o.scope + " (--scope) on the page");
                     } catch (WebDriverException e) {
                         // A page the scanner can't read (a script on it broke the scan) shouldn't end the whole crawl
-                        String why = Cli.brief(e);
+                        String why = Text.brief(e);
                         System.out.println("Failed '" + name + "': the scan did not run (" + why + "); its links are still followed");
                         report.page(url, name, file, "failed: " + why);
                     }

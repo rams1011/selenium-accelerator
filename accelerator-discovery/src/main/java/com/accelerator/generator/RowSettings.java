@@ -1,9 +1,9 @@
 package com.accelerator.generator;
 
 import com.accelerator.config.ConfigManager;
+import com.accelerator.config.Resources;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,7 +51,7 @@ final class RowSettings {
         if (Files.isRegularFile(own)) {
             icons.addAll(icons(Files.readString(own, StandardCharsets.UTF_8)));
         }
-        icons.addAll(icons(builtIn()));
+        icons.addAll(icons(Resources.builtIn("generator/icons.txt")));
         out.put("icons", icons);
         return out;
     }
@@ -68,14 +68,5 @@ final class RowSettings {
             }
         });
         return out;
-    }
-
-    private static String builtIn() throws IOException {
-        try (InputStream in = RowSettings.class.getClassLoader().getResourceAsStream("generator/icons.txt")) {
-            if (in == null) {
-                throw new IllegalStateException("generator/icons.txt missing from the accelerator jar");
-            }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 }

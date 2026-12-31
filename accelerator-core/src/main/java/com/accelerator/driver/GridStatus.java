@@ -1,5 +1,6 @@
 package com.accelerator.driver;
 
+import com.accelerator.support.Pause;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -59,19 +60,10 @@ public final class GridStatus {
                     LOG.info("Waiting up to {}s for Selenium Grid at {} ...", timeoutSeconds, gridUrl);
                     logged = true;
                 }
-                sleep(2000);
+                Pause.millis(2000);
             }
             throw new IllegalStateException("Selenium Grid at " + gridUrl + " not ready after " + timeoutSeconds
                     + "s (last status: " + last + "). Start it with: docker compose -f docker/docker-compose.grid.yml up -d");
-        }
-    }
-
-    private static void sleep(long ms) {
-        try {
-            Thread.sleep(ms);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
         }
     }
 }

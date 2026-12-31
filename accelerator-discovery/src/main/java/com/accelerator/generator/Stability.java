@@ -2,13 +2,10 @@ package com.accelerator.generator;
 
 import com.accelerator.healing.HealingHistory;
 import com.accelerator.model.ElementModel;
-import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 
 import java.io.IOException;
 import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -58,10 +55,10 @@ public final class Stability {
         int min = -1;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
-                case "--pages" -> pages = Path.of(value(args, ++i));
-                case "--history" -> history = Path.of(value(args, ++i));
-                case "--out" -> report = Path.of(value(args, ++i));
-                case "--min" -> min = Integer.parseInt(value(args, ++i));
+                case "--pages" -> pages = Path.of(Options.value(args, ++i));
+                case "--history" -> history = Path.of(Options.value(args, ++i));
+                case "--out" -> report = Path.of(Options.value(args, ++i));
+                case "--min" -> min = Integer.parseInt(Options.value(args, ++i));
                 case "--help" -> {
                     out.println("""
                             accelerator stability [--pages <dir>] [--history <file>] [--out <file>] [--min <0-100>]
@@ -75,16 +72,11 @@ public final class Stability {
                 default -> throw new IllegalArgumentException("Unknown option " + args[i] + " for stability; see 'stability --help'");
             }
         }
-        if (!Files.isDirectory(pages)) {
-            throw new IOException("No pages folder " + pages.toAbsolutePath());
-        }
+        PageFiles.requireFolder(pages);
         HealingHistory h = history == null ? HealingHistory.current() : HealingHistory.read(history);
         List<Score> scores = check(pages, h);
         String md = markdown(scores, min);
-        if (report.toAbsolutePath().getParent() != null) {
-            Files.createDirectories(report.toAbsolutePath().getParent());
-        }
-        Files.writeString(report, md, StandardCharsets.UTF_8);
+        TextFile.write(report, md);
         long fragile = scores.stream().filter(s -> s.score() < 50).count();
         out.printf("%d element(s): average %d, %d stable, %d fair, %d fragile%n", scores.size(), average(scores),
                 scores.stream().filter(s -> s.score() >= 80).count(),
@@ -106,17 +98,11 @@ public final class Stability {
     /** Every element of every page file, weakest first. */
     static List<Score> check(Path pagesDir, HealingHistory history) throws IOException {
         List<Score> out = new ArrayList<>();
-        List<Path> files;
-        try (Stream<Path> s = Files.walk(pagesDir)) {
-            files = s.filter(p -> p.toString().endsWith(".yaml")).sorted().toList();
-        }
-        for (Path f : files) {
+        for (Path f : PageFiles.under(pagesDir)) {
             String base = f.getFileName().toString().replaceFirst("\\.yaml$", "");
-            PageModel page;
-            try {
-                page = PageFileReader.read(base, Files.readString(f, StandardCharsets.UTF_8), f.toString());
-            } catch (RuntimeException e) {
-                continue;   // a broken file: validate reports it
+            PageModel page = PageFiles.model(f);
+            if (page == null) {
+                continue;
             }
             for (Map.Entry<String, ElementModel> e : page.elements().entrySet()) {
                 List<String> locators = e.getValue().locators();
@@ -203,12 +189,5 @@ public final class Stability {
 
     private static int average(List<Score> scores) {
         return (int) Math.round(scores.stream().mapToInt(Score::score).average().orElse(0));
-    }
-
-    private static String value(String[] args, int i) {
-        if (i >= args.length) {
-            throw new IllegalArgumentException(args[i - 1] + " needs a value");
-        }
-        return args[i];
     }
 }

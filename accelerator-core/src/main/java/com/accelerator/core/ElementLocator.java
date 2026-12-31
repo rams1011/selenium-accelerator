@@ -4,6 +4,7 @@ import com.accelerator.driver.DriverManager;
 import com.accelerator.healing.Healer;
 import com.accelerator.healing.HealingReport;
 import com.accelerator.reporting.ReportManager;
+import com.accelerator.support.Text;
 import org.openqa.selenium.By;
 import org.openqa.selenium.InvalidSelectorException;
 import org.openqa.selenium.WebDriver;
@@ -106,7 +107,7 @@ final class ElementLocator {
                 found = driver.findElements(by);
             } catch (InvalidSelectorException e) {
                 if (WARNED.add("invalid|" + page + "|" + name + "|" + by)) {
-                    LOG.warn("'{}': locator {} can't be used on this page ({}); trying the next", name, by, firstLine(e.getMessage()));
+                    LOG.warn("'{}': locator {} can't be used on this page ({}); trying the next", name, by, Text.firstLine(e.getMessage()));
                 }
                 continue;
             }
@@ -172,13 +173,5 @@ final class ElementLocator {
     /** The locators as written in the page file, or as By strings. */
     List<String> raw() {
         return rawLocators != null ? rawLocators : locators.stream().map(Object::toString).toList();
-    }
-
-    private static String firstLine(String s) {
-        if (s == null) {
-            return "";
-        }
-        int nl = s.indexOf('\n');
-        return nl < 0 ? s : s.substring(0, nl);
     }
 }

@@ -3,6 +3,7 @@ package com.accelerator.generator;
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.config.ConfigManager;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.support.Text;
 import org.openqa.selenium.WebDriver;
 
 import java.io.IOException;
@@ -218,7 +219,7 @@ final class Cli {
             exit = 2;
         } catch (org.openqa.selenium.WebDriverException e) {
             // Selenium's message repeats the whole script and the browser's capabilities: one line says what failed
-            System.err.println("ERROR: " + brief(e));
+            System.err.println("ERROR: " + Text.brief(e));
             if (Boolean.getBoolean("generator.debug")) {
                 e.printStackTrace();
             } else {
@@ -231,17 +232,6 @@ final class Cli {
             exit = 1;
         }
         return exit;
-    }
-
-    /**
-     * The first line of what went wrong, e.g. "invalid element state: Failed to execute 'matches' on 'Element' ...",
-     * without the script, build info and capabilities Selenium adds to its messages.
-     */
-    static String brief(Throwable e) {
-        String m = e instanceof org.openqa.selenium.WebDriverException w && w.getRawMessage() != null
-                ? w.getRawMessage() : e.getMessage();
-        String first = m == null ? "" : m.lines().map(String::trim).filter(l -> !l.isEmpty()).findFirst().orElse("");
-        return first.isEmpty() ? e.getClass().getSimpleName() : first;
     }
 
     static int run(String[] args) throws IOException {

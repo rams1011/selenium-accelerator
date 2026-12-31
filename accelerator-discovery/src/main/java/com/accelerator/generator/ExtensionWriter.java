@@ -1,13 +1,13 @@
 package com.accelerator.generator;
 
 import com.accelerator.components.Modal;
+import com.accelerator.config.Resources;
 import com.accelerator.model.Kind;
 import com.accelerator.model.PageModel;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -69,9 +69,9 @@ public final class ExtensionWriter {
     static void write(Path dir, String version) throws IOException {
         Files.createDirectories(dir);
         for (String name : PLAIN) {
-            Files.writeString(dir.resolve(name), resource("extension/" + name), StandardCharsets.UTF_8);
+            Files.writeString(dir.resolve(name), Resources.builtIn("extension/" + name), StandardCharsets.UTF_8);
         }
-        ObjectNode manifest = (ObjectNode) JSON.readTree(resource("extension/manifest.json"));
+        ObjectNode manifest = (ObjectNode) JSON.readTree(Resources.builtIn("extension/manifest.json"));
         manifest.put("version", number(version));
         manifest.put("version_name", version);
         Files.writeString(dir.resolve("manifest.json"), JSON.writerWithDefaultPrettyPrinter().writeValueAsString(manifest));
@@ -82,8 +82,8 @@ public final class ExtensionWriter {
 
     /** page.js with the scanner, the frame and dialog scripts and pick mode put in. */
     static String pageScript() throws IOException {
-        String page = resource("extension/page.js").replace("/*PICK*/", resource("generator/pick.js"));
-        return Recorder.withScanHelpers(page)
+        String page = Resources.builtIn("extension/page.js").replace("/*PICK*/", Resources.builtIn("generator/pick.js"));
+        return Scanner.withScanHelpers(page)
                 .replace("/*SETTINGS*/", script(settings()))
                 .replace("/*SCANNER*/", Scanner.script())
                 .replace("/*FRAMES*/", Scanner.FRAMES)
@@ -114,14 +114,5 @@ public final class ExtensionWriter {
     static String number(String version) {
         Matcher m = VERSION.matcher(version);
         return m.find() ? m.group(1) : "0.0.1";
-    }
-
-    static String resource(String name) throws IOException {
-        try (InputStream in = ExtensionWriter.class.getClassLoader().getResourceAsStream(name)) {
-            if (in == null) {
-                throw new IllegalStateException(name + " missing from the accelerator jar");
-            }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 }

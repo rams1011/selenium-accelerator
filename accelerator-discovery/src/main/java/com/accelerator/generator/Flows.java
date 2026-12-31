@@ -65,15 +65,15 @@ public final class Flows {
         boolean test = false;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
-                case "--graph" -> graphFile = Path.of(value(args, ++i));
-                case "--pages" -> pagesDir = Path.of(value(args, ++i));
-                case "--out" -> target = Path.of(value(args, ++i));
+                case "--graph" -> graphFile = Path.of(Options.value(args, ++i));
+                case "--pages" -> pagesDir = Path.of(Options.value(args, ++i));
+                case "--out" -> target = Path.of(Options.value(args, ++i));
                 case "--force" -> force = true;
                 case "--test" -> test = true;
-                case "--java-out" -> javaOut = Path.of(value(args, ++i));
-                case "--package" -> pkg = value(args, ++i);
-                case "--test-package" -> testPkg = value(args, ++i);
-                case "--class" -> cls = value(args, ++i);
+                case "--java-out" -> javaOut = Path.of(Options.value(args, ++i));
+                case "--package" -> pkg = Options.value(args, ++i);
+                case "--test-package" -> testPkg = Options.value(args, ++i);
+                case "--class" -> cls = Options.value(args, ++i);
                 case "--help" -> {
                     out.println("""
                             accelerator flows [--graph target/crawl-graph.json] [--pages <dir>] [--out <file>] [--force]
@@ -106,7 +106,7 @@ public final class Flows {
                     + " (or the pages have no page files): nothing written");
             return 1;
         }
-        write(target, feature);
+        TextFile.write(target, feature);
         long scenarios = feature.lines().filter(l -> l.trim().startsWith("Scenario:")).count();
         out.printf("%s: %d scenario(s)%n", target.toAbsolutePath(), scenarios);
         return 0;
@@ -187,7 +187,7 @@ public final class Flows {
             if (startFile.url() != null && !UrlPattern.isPattern(startFile.url())) {
                 sb.append("    Given I am on the \"").append(start.name()).append("\" page\n");
             } else {
-                sb.append("    Given I open the url \"").append(q(Urls.relative(start.url()))).append("\"\n");
+                sb.append("    Given I open the url \"").append(JavaNames.escape(Urls.relative(start.url()))).append("\"\n");
                 sb.append("    And I am working on the \"").append(start.name()).append("\" page\n");
             }
             for (NavGraph.Link l : e.getValue()) {
@@ -195,11 +195,11 @@ public final class Flows {
                 Map<String, String> row = values(t, files.byName().get(l.from()), files.common(), l);
                 String and = "When";
                 for (Map.Entry<String, String> v : row.entrySet()) {
-                    sb.append("    ").append(and).append(" I set the variable \"").append(q(v.getKey())).append("\" to \"")
-                            .append(q(v.getValue())).append("\"\n");
+                    sb.append("    ").append(and).append(" I set the variable \"").append(JavaNames.escape(v.getKey())).append("\" to \"")
+                            .append(JavaNames.escape(v.getValue())).append("\"\n");
                     and = "And";
                 }
-                sb.append("    ").append(and).append(" I click \"").append(q(t.element() != null ? t.element() : t.inline().get(0))).append("\"\n");
+                sb.append("    ").append(and).append(" I click \"").append(JavaNames.escape(t.element() != null ? t.element() : t.inline().get(0))).append("\"\n");
                 sb.append("    Then I should be on the \"").append(l.to()).append("\" page\n");
             }
         }
@@ -340,7 +340,7 @@ public final class Flows {
                     + ", or the start page has no page object in " + pkgDir + " (run codegen first): nothing written");
             return 1;
         }
-        write(target, text);
+        TextFile.write(target, text);
         long tests = text.lines().filter(l -> l.trim().startsWith("@Test")).count();
         out.printf("%s: %d test(s)%n", target.toAbsolutePath(), tests);
         return 0;
@@ -381,7 +381,7 @@ public final class Flows {
                 body.append("        ").append(startCls).append(' ').append(var).append(" = new ").append(startCls).append("().open();\n");
             } else {
                 imports.add("com.accelerator.config.ConfigManager");
-                body.append("        driver().get(ConfigManager.baseUrl() + \"").append(q(Urls.relative(start.url()))).append("\");\n");
+                body.append("        driver().get(ConfigManager.baseUrl() + \"").append(JavaNames.escape(Urls.relative(start.url()))).append("\");\n");
                 body.append("        ").append(startCls).append(' ').append(var).append(" = new ").append(startCls).append("().whenLoaded();\n");
             }
             String missing = null;
@@ -404,9 +404,9 @@ public final class Flows {
                 noClass.add(missing);
                 continue;
             }
-            String method = unique("reach" + CodeGenerator.identifier(e.getKey(), true), names);
-            tests.append("\n    @Test(groups = \"navigation\", description = \"Reach ").append(q(e.getKey())).append(" from ")
-                    .append(q(start.name())).append("\")\n")
+            String method = JavaNames.unique("reach" + JavaNames.identifier(e.getKey(), true), names);
+            tests.append("\n    @Test(groups = \"navigation\", description = \"Reach ").append(JavaNames.escape(e.getKey())).append(" from ")
+                    .append(JavaNames.escape(start.name())).append("\")\n")
                     .append("    public void ").append(method).append("() {\n").append(body).append("    }\n");
         }
         if (tests.isEmpty()) {
@@ -452,10 +452,10 @@ public final class Flows {
     private static String click(Target t, Map<String, String> row, CodeGenerator.Page from, String var, CodeGenerator.Page commonPage, String pkg,
                                 java.util.function.Predicate<String> hasClass, Map<String, Set<String>> methods,
                                 Set<String> imports) {
-        String args = String.join(", ", row.values().stream().map(v -> "\"" + q(v) + "\"").toList());
+        String args = String.join(", ", row.values().stream().map(v -> "\"" + JavaNames.escape(v) + "\"").toList());
         if (t.element() != null) {
             CodeGenerator.Page owner = t.common() ? commonPage : from;
-            String method = "click" + CodeGenerator.identifier(CodeGenerator.kind(t.element())[0], true);
+            String method = "click" + JavaNames.identifier(JavaNames.kind(t.element())[0], true);
             if (owner != null && hasClass.test(CodeGenerator.className(owner)) && clickMethods(owner, pkg, methods).contains(row.isEmpty() ? method : method + "/" + row.size())) {
                 if (t.common()) {
                     String commonCls = CodeGenerator.className(owner);
@@ -467,8 +467,8 @@ public final class Flows {
             imports.add("com.accelerator.repository.ObjectRepository");
             imports.add("java.util.Map");
             String pageName = owner == null ? "Common" : owner.pageName();
-            return "        ObjectRepository.element(\"" + q(pageName) + "\", \"" + q(t.element()) + "\", Map.of(" + String.join(", ", row.entrySet().stream()
-                            .map(e -> "\"" + q(e.getKey()) + "\", \"" + q(e.getValue()) + "\"").toList()) + ")).click();"
+            return "        ObjectRepository.element(\"" + JavaNames.escape(pageName) + "\", \"" + JavaNames.escape(t.element()) + "\", Map.of(" + String.join(", ", row.entrySet().stream()
+                            .map(e -> "\"" + JavaNames.escape(e.getKey()) + "\", \"" + JavaNames.escape(e.getValue()) + "\"").toList()) + ")).click();"
                     + "   // its page object has no " + method + "()\n";
         }
         imports.add("com.accelerator.repository.ObjectRepository");
@@ -482,11 +482,11 @@ public final class Flows {
             return filled;
         }).toList();
         for (String l : inline) {
-            locs.append(locs.isEmpty() ? "" : ", ").append('"').append(q(l)).append('"');
+            locs.append(locs.isEmpty() ? "" : ", ").append('"').append(JavaNames.escape(l)).append('"');
         }
         String where = from == null ? "its page file" : "pages/" + from.fileName() + ".yaml";
         return "        // not in " + where + ": add it (Capture during --watch), then use the page object's method\n"
-                + "        ObjectRepository.toElement(\"" + q(inline.get(0)) + "\", List.of(" + locs + ")).click();\n";
+                + "        ObjectRepository.toElement(\"" + JavaNames.escape(inline.get(0)) + "\", List.of(" + locs + ")).click();\n";
     }
 
     /** The click methods codegen writes for a page: {@code clickSave}, or {@code clickEditRow/1} for one with a value. */
@@ -513,11 +513,7 @@ public final class Flows {
         if (!Files.isDirectory(pagesDir)) {
             return pages;
         }
-        List<Path> all;
-        try (Stream<Path> s = Files.list(pagesDir)) {
-            all = s.filter(p -> p.toString().endsWith(".yaml")).sorted().toList();
-        }
-        for (Path f : all) {
+        for (Path f : PageFiles.in(pagesDir)) {
             CodeGenerator.Page p = CodeGenerator.read(f);
             pages.put(p.fileName(), p);
         }
@@ -544,32 +540,6 @@ public final class Flows {
 
     private static String variable(String cls) {
         String base = cls.endsWith("Page") && cls.length() > 4 ? cls.substring(0, cls.length() - 4) : cls;
-        return CodeGenerator.identifier(base, false);
-    }
-
-    private static String unique(String name, Set<String> taken) {
-        String n = name;
-        for (int i = 2; !taken.add(n); i++) {
-            n = name + i;
-        }
-        return n;
-    }
-
-    private static void write(Path target, String text) throws IOException {
-        if (target.toAbsolutePath().getParent() != null) {
-            Files.createDirectories(target.toAbsolutePath().getParent());
-        }
-        Files.writeString(target, text, StandardCharsets.UTF_8);
-    }
-
-    private static String q(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
-    }
-
-    private static String value(String[] args, int i) {
-        if (i >= args.length) {
-            throw new IllegalArgumentException(args[i - 1] + " needs a value");
-        }
-        return args[i];
+        return JavaNames.identifier(base, false);
     }
 }

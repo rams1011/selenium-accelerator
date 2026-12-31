@@ -1,6 +1,7 @@
 package com.accelerator.driver;
 
 import com.accelerator.config.ConfigManager;
+import com.accelerator.config.Resources;
 import com.accelerator.secrets.SecretMasker;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.openqa.selenium.JavascriptExecutor;
@@ -17,9 +18,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -43,7 +41,6 @@ public final class Replay {
     private static final Logger LOG = LoggerFactory.getLogger(Replay.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<WebDriver, Recording> RECORDINGS = new ConcurrentHashMap<>();
-    private static volatile String template;
 
     private record Frame(long t, String src) {
     }
@@ -175,7 +172,7 @@ public final class Replay {
             // Text is masked; the images are added afterwards so masking never touches their base64 data.
             String text = SecretMasker.mask(JSON.writeValueAsString(data));
             String json = text.substring(0, text.length() - 1) + ",\"frames\":" + JSON.writeValueAsString(frames) + "}";
-            return template().replace("/*DATA*/{}", json.replace("</", "<\\/"));
+            return Resources.builtIn("accelerator/replay.html").replace("/*DATA*/{}", json.replace("</", "<\\/"));
         } catch (IOException e) {
             LOG.warn("Could not build the replay: {}", e.getMessage());
             return null;
@@ -211,21 +208,5 @@ public final class Replay {
         } catch (RuntimeException e) {
             return List.of();
         }
-    }
-
-    private static String template() {
-        String t = template;
-        if (t == null) {
-            try (InputStream in = Replay.class.getClassLoader().getResourceAsStream("accelerator/replay.html")) {
-                if (in == null) {
-                    throw new IllegalStateException("accelerator/replay.html missing from the accelerator jar");
-                }
-                t = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-            template = t;
-        }
-        return t;
     }
 }

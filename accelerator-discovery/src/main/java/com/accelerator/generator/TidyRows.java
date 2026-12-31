@@ -5,6 +5,7 @@ import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.model.UrlPattern;
+import com.accelerator.support.Text;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 
@@ -54,7 +55,7 @@ final class TidyRows {
                 replaced += tidy(driver, o, file, files.size() == 1, sources);
             } catch (WebDriverException | IllegalArgumentException e) {
                 failed++;
-                System.out.println(file.getFileName() + ": failed: " + Cli.brief(e));
+                System.out.println(file.getFileName() + ": failed: " + Text.brief(e));
             }
         }
         System.out.printf("%n%d entr%s %s%s%n", replaced, replaced == 1 ? "y" : "ies",
@@ -182,13 +183,13 @@ final class TidyRows {
      */
     /** A page object call of the entry {@code name}: clickPimLink(, pimLink(, setRememberMe( ... */
     static Pattern callOf(String name) {
-        String base = CodeGenerator.identifier(CodeGenerator.kind(name)[0], true);
+        String base = JavaNames.identifier(JavaNames.kind(name)[0], true);
         return Pattern.compile("\\b(?:(?:click|set|is|fill|enter|select)" + base + "|"
                 + base.substring(0, 1).toLowerCase(Locale.ROOT) + base.substring(1) + ")(?:Text|Button|Link|Checkbox)?\\s*\\(");
     }
 
     static String usedIn(String name, String stem, Map<Path, String> sources) {
-        String page = CodeGenerator.identifier(stem, true);
+        String page = JavaNames.identifier(stem, true);
         Pattern call = callOf(name);
         for (Map.Entry<Path, String> s : sources.entrySet()) {
             String text = s.getValue();

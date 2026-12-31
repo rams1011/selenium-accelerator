@@ -2,6 +2,7 @@ package com.accelerator.generator;
 
 import com.accelerator.core.Waits;
 import com.accelerator.repository.ObjectRepository;
+import com.accelerator.support.Text;
 import org.openqa.selenium.ElementClickInterceptedException;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
@@ -139,7 +140,7 @@ final class Explorer {
             try {
                 exploreOne(pageUrl, name, file, mayMerge, path, label, baseline, before);
             } catch (WebDriverException e) {
-                System.out.println("  explore: '" + label + "' could not be tried: " + Cli.brief(e));
+                System.out.println("  explore: '" + label + "' could not be tried: " + Text.brief(e));
                 reset(pageUrl);
             }
         }

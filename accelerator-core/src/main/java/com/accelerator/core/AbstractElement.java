@@ -5,7 +5,9 @@ import com.accelerator.core.Actionability.Check;
 import com.accelerator.core.ElementLocator.Resolution;
 import com.accelerator.driver.DriverManager;
 import com.accelerator.model.Kind;
+import com.accelerator.model.Locator;
 import com.accelerator.reporting.ReportManager;
+import com.accelerator.support.Text;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.By;
 import org.openqa.selenium.ElementClickInterceptedException;
@@ -434,7 +436,7 @@ public abstract sealed class AbstractElement<E extends AbstractElement<E>> imple
             el.click();
             return null;
         });
-        String literal = xpathLiteral(text);
+        String literal = Locator.xpathLiteral(text);
         String cond = exact ? "normalize-space()=" + literal : "contains(normalize-space(), " + literal + ")";
         List<By> where = List.of(
                 By.xpath("//*[@role='option'][" + cond + "]"),
@@ -486,13 +488,6 @@ public abstract sealed class AbstractElement<E extends AbstractElement<E>> imple
             }
         }
         return null;
-    }
-
-    private static String xpathLiteral(String s) {
-        if (!s.contains("'")) {
-            return "'" + s + "'";
-        }
-        return "concat('" + s.replace("'", "', \"'\", '") + "')";
     }
 
     /** Ticks a checkbox or radio (clicking it, or its label); does nothing if it is already ticked. */
@@ -937,7 +932,7 @@ public abstract sealed class AbstractElement<E extends AbstractElement<E>> imple
                 } catch (ElementNotInteractableException e) {
                     last = "not interactable (hidden or no size)";
                 } catch (InvalidElementStateException e) {
-                    last = "read-only or disabled (" + firstLine(e.getMessage()) + ")";
+                    last = "read-only or disabled (" + Text.firstLine(e.getMessage()) + ")";
                 } catch (NotYet e) {
                     last = e.getMessage();
                 }
@@ -957,7 +952,7 @@ public abstract sealed class AbstractElement<E extends AbstractElement<E>> imple
         if (at >= 0) {
             String rest = m.substring(at + "Other element would receive the click: ".length());
             int end = rest.indexOf('>');
-            return "covered by " + (end >= 0 ? rest.substring(0, end + 1) : firstLine(rest));
+            return "covered by " + (end >= 0 ? rest.substring(0, end + 1) : Text.firstLine(rest));
         }
         return "covered (the click went to another element)";
     }
@@ -985,14 +980,6 @@ public abstract sealed class AbstractElement<E extends AbstractElement<E>> imple
 
     private static int actionTimeout() {
         return ConfigManager.getInt("timeout.action", ConfigManager.explicitTimeout());
-    }
-
-    private static String firstLine(String s) {
-        if (s == null) {
-            return "";
-        }
-        int nl = s.indexOf('\n');
-        return nl < 0 ? s : s.substring(0, nl);
     }
 
     // ---------------------------------------------------------------- frames

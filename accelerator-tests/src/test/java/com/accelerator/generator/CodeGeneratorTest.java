@@ -17,15 +17,15 @@ public class CodeGeneratorTest {
 
     @Test
     public void namesBecomeJavaIdentifiers() {
-        Assert.assertEquals(CodeGenerator.identifier("Travel billable to client?", false), "travelBillableToClient");
-        Assert.assertEquals(CodeGenerator.identifier("1 Trip and business case", true), "E1TripAndBusinessCase");
-        Assert.assertEquals(CodeGenerator.identifier("Class", false), "classElement");
-        Assert.assertEquals(CodeGenerator.identifier("PNR number", false), "pnrNumber");
-        Assert.assertEquals(CodeGenerator.kind("Login button"), new String[]{"Login", "CLICK"});
-        Assert.assertEquals(CodeGenerator.kind("Hotel needed checkbox"), new String[]{"Hotel needed", "CHECK"});
-        Assert.assertEquals(CodeGenerator.kind("Form error"), new String[]{"Form error", "READ"});
-        Assert.assertEquals(CodeGenerator.kind("Username"), new String[]{"Username", "FIELD"});
-        Assert.assertEquals(CodeGenerator.kind("Table"), new String[]{"Table", "READ"});
+        Assert.assertEquals(JavaNames.identifier("Travel billable to client?", false), "travelBillableToClient");
+        Assert.assertEquals(JavaNames.identifier("1 Trip and business case", true), "E1TripAndBusinessCase");
+        Assert.assertEquals(JavaNames.identifier("Class", false), "classElement");
+        Assert.assertEquals(JavaNames.identifier("PNR number", false), "pnrNumber");
+        Assert.assertEquals(JavaNames.kind("Login button"), new String[]{"Login", "CLICK"});
+        Assert.assertEquals(JavaNames.kind("Hotel needed checkbox"), new String[]{"Hotel needed", "CHECK"});
+        Assert.assertEquals(JavaNames.kind("Form error"), new String[]{"Form error", "READ"});
+        Assert.assertEquals(JavaNames.kind("Username"), new String[]{"Username", "FIELD"});
+        Assert.assertEquals(JavaNames.kind("Table"), new String[]{"Table", "READ"});
     }
 
     /** Sets system properties for the length of {@code body} (the suite's LocalSiteSetup sets auth.* too). */
@@ -383,7 +383,7 @@ public class CodeGeneratorTest {
     }
 
     private static CodeGenerator.Element element(String name, String... locators) {
-        String[] kind = CodeGenerator.kind(name);
+        String[] kind = JavaNames.kind(name);
         java.util.Set<String> placeholders = new java.util.LinkedHashSet<>();
         for (String l : locators) {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\$\\{(\\w+)}").matcher(l);

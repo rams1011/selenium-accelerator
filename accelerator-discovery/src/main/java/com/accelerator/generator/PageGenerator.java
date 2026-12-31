@@ -30,7 +30,7 @@ public final class PageGenerator {
     }
 
     /** As {@link #main}, returning the exit code instead of exiting (for tests). */
-    static int run(String[] args) throws IOException {
+    public static int run(String[] args) throws IOException {
         return Cli.run(args);
     }
 }

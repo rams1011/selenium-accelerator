@@ -91,9 +91,7 @@ public record NavGraph(String site, String created, List<Node> pages, List<Link>
     }
 
     public void write(Path file) throws IOException {
-        if (file.toAbsolutePath().getParent() != null) {
-            Files.createDirectories(file.toAbsolutePath().getParent());
-        }
+        TextFile.makeFolder(file);
         JSON.writeValue(file.toFile(), this);
     }
 

@@ -179,7 +179,7 @@ public class CommonElementsTest {
                 page(pages, s, "  PIM link: text=PIM");
             }
             CommonElements.Plan plan = CommonElements.find(pages, null);
-            String cls = CodeGenerator.identifier("s3-a", true) + "Page";
+            String cls = JavaNames.identifier("s3-a", true) + "Page";
             List<String> found = CommonElements.callers(plan, Map.of(
                     Path.of("ATest.java"), "new " + cls + "().clickPimLink();",
                     Path.of("BTest.java"), "page.common().clickPimLink(); // " + cls,

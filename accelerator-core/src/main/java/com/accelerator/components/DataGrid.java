@@ -2,6 +2,7 @@ package com.accelerator.components;
 
 import com.accelerator.core.PageElement;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.support.Pause;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
@@ -97,7 +98,7 @@ public class DataGrid {
                             "No row where '" + column + "' is '" + value + "'")).findElement(inner);
                     // Scrolling makes a virtual grid render its rows again: find the row once more afterwards.
                     js.executeScript("arguments[0].scrollIntoView({block:'nearest'});", target);
-                    sleep(60);
+                    Pause.millis(60);
                     WebElement root = grid.element();
                     com.accelerator.core.Actionability.click(rowOnScreen(root, column, value).orElseThrow().findElement(inner),
                             "the row with " + column + " '" + value + "'");
@@ -135,7 +136,7 @@ public class DataGrid {
             if (!Boolean.TRUE.equals(moved)) {
                 return rowOnScreen(root, column, value);
             }
-            sleep(40);   // let the grid render the rows that scrolled into view
+            Pause.millis(40);   // let the grid render the rows that scrolled into view
         }
         return Optional.empty();
     }
@@ -149,7 +150,7 @@ public class DataGrid {
                 if (attempt == 3) {
                     throw e;
                 }
-                sleep(60);
+                Pause.millis(60);
             }
         }
     }
@@ -208,13 +209,5 @@ public class DataGrid {
 
     private static int headerRowCount(WebElement root) {
         return (int) root.findElements(ROWS).stream().filter(r -> !r.findElements(HEADERS).isEmpty()).count();
-    }
-
-    private static void sleep(long ms) {
-        try {
-            Thread.sleep(ms);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 }

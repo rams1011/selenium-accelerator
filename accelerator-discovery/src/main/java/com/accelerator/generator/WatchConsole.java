@@ -1,5 +1,6 @@
 package com.accelerator.generator;
 
+import com.accelerator.support.Text;
 import org.openqa.selenium.WebDriver;
 
 import java.io.IOException;
@@ -23,7 +24,7 @@ final class WatchConsole {
         try {
             return PickPanel.open(driver, o);
         } catch (IllegalArgumentException | IllegalStateException | org.openqa.selenium.WebDriverException e) {
-            System.out.println("Watching without the panel (" + Cli.brief(e) + ")");
+            System.out.println("Watching without the panel (" + Text.brief(e) + ")");
             return null;
         }
     }
@@ -123,7 +124,7 @@ final class WatchConsole {
             } catch (IOException | RuntimeException e) {
                 // Anything else that goes wrong in one step ends neither the watch nor the report: say it once
                 next = System.currentTimeMillis() + 500;
-                String why = Cli.brief(e);
+                String why = Text.brief(e);
                 if (errorsShown.add(why)) {
                     System.out.println("  this step failed (" + why + "); still watching");
                 }

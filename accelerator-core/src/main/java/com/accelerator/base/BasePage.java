@@ -12,9 +12,7 @@ import org.openqa.selenium.WebDriver;
 
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Parent of every page object. Gives navigation, page-ready waits and window/frame helpers
@@ -234,12 +232,7 @@ public abstract class BasePage {
 
     /** Switches to the most recently opened window/tab. */
     public void switchToNewWindow() {
-        String current = driver().getWindowHandle();
-        Waits.until(d -> d.getWindowHandles().size() > 1);
-        driver().getWindowHandles().stream()
-                .filter(h -> !h.equals(current))
-                .reduce((first, second) -> second)
-                .ifPresent(h -> driver().switchTo().window(h));
+        DriverManager.switchToNewWindow();
     }
 
     public String acceptAlert() {

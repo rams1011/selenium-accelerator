@@ -132,7 +132,7 @@ public class LabelsAndPagersTest {
     public void thePanelUsesTheSameNames() throws Exception {
         ScanBrowser.start();
         JavascriptExecutor js = (JavascriptExecutor) DriverManager.getDriver();
-        String model = ExtensionWriter.resource("extension/model.js");
+        String model = com.accelerator.config.Resources.builtIn("extension/model.js");
         for (String url : List.of("https://a.test/web/index.php/pim/addEmployee", "https://a.test/orders/17", "https://a.test/viewPDFList",
                 "https://a.test/pim/viewPersonalDetails/empNumber/7", "https://a.test/orders/order_id/17", "https://a.test/id/5",
                 "https://a.test/customers/5/orders/17", "https://a.test/order-no/5/lines", "https://a.test/", "https://a.test/#/my_settings", "https://a.test/web/index.php/dashboard/index")) {

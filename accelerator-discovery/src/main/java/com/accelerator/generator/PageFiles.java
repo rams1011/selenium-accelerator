@@ -1,6 +1,8 @@
 package com.accelerator.generator;
 
 
+import com.accelerator.model.PageFileReader;
+import com.accelerator.model.PageModel;
 import com.accelerator.repository.ObjectRepository;
 
 import java.io.IOException;
@@ -16,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * The one place that reads and writes page files (src/test/resources/pages/*.yaml) for the generator, the recorder,
@@ -106,12 +109,44 @@ final class PageFiles {
         }
     }
 
+    /** The page files directly in the folder, by name. */
+    static List<Path> in(Path dir) throws IOException {
+        try (Stream<Path> files = Files.list(dir)) {
+            return files.filter(p -> p.toString().endsWith(".yaml")).sorted().toList();
+        }
+    }
+
+    /** The page files in the folder and the folders in it; none when there is no such folder. */
+    static List<Path> under(Path dir) throws IOException {
+        if (dir == null || !Files.isDirectory(dir)) {
+            return List.of();
+        }
+        try (Stream<Path> files = Files.walk(dir)) {
+            return files.filter(p -> p.toString().endsWith(".yaml")).sorted().toList();
+        }
+    }
+
+    static void requireFolder(Path pages) throws IOException {
+        if (!Files.isDirectory(pages)) {
+            throw new IOException("No pages folder " + pages.toAbsolutePath());
+        }
+    }
+
+    /** The page file as the tests read it, or null for a broken one: validate reports those. */
+    static PageModel model(Path file) throws IOException {
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+        try {
+            return PageFileReader.read(file.getFileName().toString().replaceFirst("\\.yaml$", ""), text, file.toString());
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     // ---------------------------------------------------------------- writing
 
     /** Writes a page file, creating its folder. */
     static void write(Path file, String text) throws IOException {
-        Files.createDirectories(file.getParent());
-        Files.writeString(file, text, StandardCharsets.UTF_8);
+        TextFile.write(file, text);
     }
 
     /**

@@ -2,6 +2,7 @@ package com.accelerator.generator;
 
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.core.Waits;
+import com.accelerator.support.Text;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 
@@ -363,7 +364,7 @@ public final class Watcher {
                 return null;
             }
             failed.add(Urls.key(now));
-            String why = Cli.brief(e);
+            String why = Text.brief(e);
             report.page(now, name, file, "failed: " + why);
             String line = "  " + Urls.relativeTo(now, origin) + ": not saved, the scan failed " + WatchRetries.TRIES + " times (" + why + ")";
             System.out.println(line);
@@ -438,7 +439,7 @@ public final class Watcher {
             }
         } catch (WebDriverException e) {
             // The fields seen now are kept as seen (above), so a capture that fails is not repeated by itself
-            String reason = Cli.brief(e);
+            String reason = Text.brief(e);
             report.state(url, why, "failed: " + reason);
             String line = "  " + (why.equals("Capture") ? "capture" : why.toLowerCase(Locale.ROOT)) + " on " + Urls.relativeTo(url, origin)
                     + ": not added (" + reason + ")";

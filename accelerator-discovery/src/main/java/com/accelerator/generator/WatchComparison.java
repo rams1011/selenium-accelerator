@@ -1,5 +1,6 @@
 package com.accelerator.generator;
 
+import com.accelerator.support.Text;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 
@@ -53,14 +54,13 @@ final class WatchComparison {
                 return null;
             }
             String line = "  compare " + Urls.relativeTo(url, origin) + " with " + Urls.relativeTo(firstUrl, origin)
-                    + ": failed " + WatchRetries.TRIES + " times (" + Cli.brief(e) + ")";
+                    + ": failed " + WatchRetries.TRIES + " times (" + Text.brief(e) + ")";
             System.out.println(line);
             return line;
         }
         String fileName = file.getFileName().toString();
         for (RecordCompare.Change c : changes) {
-            report.data(file, "'" + c.element() + "'" + (c.renamed().equals(c.element()) ? "" : " renamed to '" + c.renamed() + "'")
-                    + ": its text changes from record to record (" + c.oldText() + " / " + c.newText() + "), so it is no longer found by it");
+            report.changesPerRecord(file, c);
         }
         String line = "  compared " + Urls.relativeTo(url, origin) + " with " + Urls.relativeTo(firstUrl, origin) + ": "
                 + (changes.isEmpty() ? "no data in the element names" : changes.size() + " element(s) named after data fixed in " + fileName);

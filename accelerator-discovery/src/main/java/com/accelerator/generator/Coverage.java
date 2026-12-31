@@ -1,6 +1,5 @@
 package com.accelerator.generator;
 
-import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import com.accelerator.repository.ObjectRepository;
 
@@ -77,11 +76,11 @@ public final class Coverage {
         Path report = Path.of("target", "coverage.md");
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
-                case "--pages" -> pages = Path.of(value(args, ++i));
-                case "--features" -> features = Path.of(value(args, ++i));
-                case "--java" -> java = Path.of(value(args, ++i));
-                case "--graph" -> graph = Path.of(value(args, ++i));
-                case "--out" -> report = Path.of(value(args, ++i));
+                case "--pages" -> pages = Path.of(Options.value(args, ++i));
+                case "--features" -> features = Path.of(Options.value(args, ++i));
+                case "--java" -> java = Path.of(Options.value(args, ++i));
+                case "--graph" -> graph = Path.of(Options.value(args, ++i));
+                case "--out" -> report = Path.of(Options.value(args, ++i));
                 case "--help" -> {
                     out.println("""
                             accelerator coverage [--pages <dir>] [--features <dir>] [--java <dir>] [--graph <file>] [--out <file>]
@@ -92,15 +91,10 @@ public final class Coverage {
                 default -> throw new IllegalArgumentException("Unknown option " + args[i] + " for coverage; see 'coverage --help'");
             }
         }
-        if (!Files.isDirectory(pages)) {
-            throw new IOException("No pages folder " + pages.toAbsolutePath());
-        }
+        PageFiles.requireFolder(pages);
         Result r = check(pages, features, java, Files.isRegularFile(graph) ? NavGraph.read(graph) : null);
         String md = markdown(r);
-        if (report.toAbsolutePath().getParent() != null) {
-            Files.createDirectories(report.toAbsolutePath().getParent());
-        }
-        Files.writeString(report, md, StandardCharsets.UTF_8);
+        TextFile.write(report, md);
         out.printf("%d page file(s): %d used by features or page objects, %d not used%n", r.pages().size(),
                 r.usedPages(), r.pages().size() - r.usedPages());
         out.printf("%d element(s): %d used, %d not used%n", r.elements(), r.elements() - r.unusedElements(), r.unusedElements());
@@ -137,14 +131,12 @@ public final class Coverage {
         }
         List<PageUse> uses = new ArrayList<>();
         Set<String> fileNames = new HashSet<>();
-        for (Path f : files(pagesDir, ".yaml")) {
+        for (Path f : PageFiles.under(pagesDir)) {
             String base = f.getFileName().toString().replaceFirst("\\.yaml$", "");
             fileNames.add(f.getFileName().toString());
-            PageModel page;
-            try {
-                page = PageFileReader.read(base, Files.readString(f, StandardCharsets.UTF_8), f.toString());
-            } catch (RuntimeException e) {
-                continue;   // a broken file: validate reports it
+            PageModel page = PageFiles.model(f);
+            if (page == null) {
+                continue;
             }
             List<String> elements = new ArrayList<>(page.elements().keySet());
             List<String> unused = elements.stream()
@@ -205,12 +197,5 @@ public final class Coverage {
         try (Stream<Path> s = Files.walk(dir)) {
             return s.filter(p -> p.toString().endsWith(ext)).sorted().toList();
         }
-    }
-
-    private static String value(String[] args, int i) {
-        if (i >= args.length) {
-            throw new IllegalArgumentException(args[i - 1] + " needs a value");
-        }
-        return args[i];
     }
 }

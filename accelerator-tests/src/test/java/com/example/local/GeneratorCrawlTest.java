@@ -29,7 +29,7 @@ public class GeneratorCrawlTest {
         Path out = Files.createTempDirectory("crawl");
         Path reports = Files.createTempDirectory("reports");
         Path saved = reports.resolve("kept/urls.txt");
-        int exit = (int) invoke("--url", "/home.html", "--name", "Home", "--crawl", "--max-pages", "1",
+        int exit = (int) ToolRuns.run("--url", "/home.html", "--name", "Home", "--crawl", "--max-pages", "1",
                 "--save-urls", saved.toString(), "--out", out.toString(),
                 "-Dhealing.store.update=false", "-Dsummary.dir=" + reports);
         Assert.assertEquals(exit, 0);
@@ -54,7 +54,7 @@ public class GeneratorCrawlTest {
         Assert.assertTrue(list.lines().anyMatch(l -> l.startsWith("# ") && l.endsWith("/items.html")), "leftovers as comments: " + list);
 
         // The saved list is input for the next run: the same pages, merged
-        int again = (int) invoke("--urls", saved.toString(), "--merge", "--out", out.toString(),
+        int again = (int) ToolRuns.run("--urls", saved.toString(), "--merge", "--out", out.toString(),
                 "-Dhealing.store.update=false", "-Dsummary.dir=" + reports);
         Assert.assertEquals(again, 0);
         String second = Files.readString(reports.resolve("crawl-report.md"));
@@ -64,7 +64,7 @@ public class GeneratorCrawlTest {
     @Test
     public void crawlWritesAPageFilePerPage() throws Exception {
         Path out = Files.createTempDirectory("crawl");
-        int exit = (int) invoke("--url", "/home.html", "--name", "Home", "--crawl", "--max-pages", "3",
+        int exit = (int) ToolRuns.run("--url", "/home.html", "--name", "Home", "--crawl", "--max-pages", "3",
                 "--out", out.toString(), "-Dhealing.store.update=false");
         Assert.assertEquals(exit, 0);
         List<String> files = files(out);
@@ -89,7 +89,7 @@ public class GeneratorCrawlTest {
         LocalSite.membersTogether = new java.util.concurrent.CountDownLatch(2);
         int exit;
         try {
-            exit = (int) invoke("--url", "/members.html", "--name", "Members", "--crawl", "--workers", "2",
+            exit = (int) ToolRuns.run("--url", "/members.html", "--name", "Members", "--crawl", "--workers", "2",
                 "--delay", "1500", "--max-pages", "4", "--no-shots", "--out", out.toString(), "-Dhealing.store.update=false",
                 "-Dtimeout.pageload=180", "-Dsummary.dir=" + reports);
         } finally {
@@ -106,8 +106,8 @@ public class GeneratorCrawlTest {
         String report = Files.readString(reports.resolve("crawl-report.md"));
         Assert.assertEquals(report.lines().filter(l -> l.contains("written: ")).count(), 4, report);
 
-        Assert.assertTrue(Assert.expectThrows(java.lang.reflect.InvocationTargetException.class,
-                () -> invoke("--url", "/home.html", "--explore", "--workers", "2")).getCause().getMessage()
+        Assert.assertTrue(Assert.expectThrows(IllegalArgumentException.class,
+                () -> ToolRuns.run("--url", "/home.html", "--explore", "--workers", "2")).getMessage()
                 .contains("--workers is for --crawl"));
     }
 
@@ -115,7 +115,7 @@ public class GeneratorCrawlTest {
     public void scopeLimitsTheScanNotTheLinks() throws Exception {
         Path out = Files.createTempDirectory("crawl");
         // Every page has an h1 but no links in it: the Items link outside it is still followed
-        invoke("--url", "/home.html", "--name", "Home", "--crawl", "--scope", "h1", "--max-pages", "3",
+        ToolRuns.run("--url", "/home.html", "--name", "Home", "--crawl", "--scope", "h1", "--max-pages", "3",
                 "--out", out.toString(), "-Dhealing.store.update=false");
         Assert.assertTrue(files(out).contains("items.yaml"), files(out).toString());
         Assert.assertFalse(Files.readString(out.resolve("home.yaml")).contains("Items"), "the scan stayed inside --scope");
@@ -125,7 +125,7 @@ public class GeneratorCrawlTest {
     public void pagesWithoutTheScopeAreSkippedNotFatal() throws Exception {
         Path out = Files.createTempDirectory("crawl");
         // Only home.html has #who: Items is visited but skipped, and the crawl finishes normally
-        int exit = (int) invoke("--url", "/home.html", "--name", "Home", "--crawl", "--scope", "#who", "--max-pages", "3",
+        int exit = (int) ToolRuns.run("--url", "/home.html", "--name", "Home", "--crawl", "--scope", "#who", "--max-pages", "3",
                 "--out", out.toString(), "-Dhealing.store.update=false");
         Assert.assertEquals(exit, 0);
         Assert.assertEquals(files(out), List.of("home.yaml"));
@@ -135,7 +135,7 @@ public class GeneratorCrawlTest {
     public void followLimitsTheLinks() throws Exception {
         Path out = Files.createTempDirectory("crawl");
         // Only the download link is inside #download, and downloads aren't followed: one page only
-        invoke("--url", "/home.html", "--name", "Home", "--crawl", "--follow", "#download", "--max-pages", "3",
+        ToolRuns.run("--url", "/home.html", "--name", "Home", "--crawl", "--follow", "#download", "--max-pages", "3",
                 "--out", out.toString(), "-Dhealing.store.update=false");
         Assert.assertEquals(files(out), List.of("home.yaml"));
     }
@@ -152,7 +152,7 @@ public class GeneratorCrawlTest {
                 https://elsewhere.example/page
                 /files/report.csv
                 """);
-        int exit = (int) invoke("--urls", list.toString(), "--out", out.toString(), "-Dhealing.store.update=false");
+        int exit = (int) ToolRuns.run("--urls", list.toString(), "--out", out.toString(), "-Dhealing.store.update=false");
         Assert.assertEquals(exit, 0);
         // No --url: the first listed page is opened first. Duplicates, other sites and downloads are left out.
         Assert.assertEquals(files(out), List.of("shadow.yaml", "widgets.yaml"));
@@ -162,7 +162,7 @@ public class GeneratorCrawlTest {
     public void sitemapWithSignInPage() throws Exception {
         Path out = Files.createTempDirectory("crawl");
         // --url is the page where sign-in actions would run; it is scanned too, then the sitemap's pages
-        int exit = (int) invoke("--url", "/home.html", "--name", "Home", "--sitemap", "--out", out.toString(),
+        int exit = (int) ToolRuns.run("--url", "/home.html", "--name", "Home", "--sitemap", "--out", out.toString(),
                 "-Dhealing.store.update=false");
         Assert.assertEquals(exit, 0);
         Assert.assertEquals(files(out), List.of("home.yaml", "shadow.yaml", "widgets.yaml"));
@@ -173,10 +173,10 @@ public class GeneratorCrawlTest {
         Path out = Files.createTempDirectory("crawl");
         Path list = Files.createTempFile("urls", ".txt");
         Files.writeString(list, "/home.html\n");
-        invoke("--urls", list.toString(), "--out", out.toString(), "-Dhealing.store.update=false");
+        ToolRuns.run("--urls", list.toString(), "--out", out.toString(), "-Dhealing.store.update=false");
         Assert.assertEquals(files(out), List.of("home.yaml"), "the Items link on home is not followed");
         Path out2 = Files.createTempDirectory("crawl");
-        invoke("--urls", list.toString(), "--crawl", "--out", out2.toString(), "-Dhealing.store.update=false");
+        ToolRuns.run("--urls", list.toString(), "--crawl", "--out", out2.toString(), "-Dhealing.store.update=false");
         Assert.assertTrue(files(out2).contains("items.yaml"), "with --crawl it is: " + files(out2));
     }
 
@@ -185,7 +185,7 @@ public class GeneratorCrawlTest {
         Path out = Files.createTempDirectory("explore");
         int dangerBefore = LocalSite.DANGEROUS_CLICKS.get();
         int notesBefore = LocalSite.NOTE_POSTS.get();
-        int exit = (int) invoke("--url", "/app/home", "--name", "App Home", "--explore", "--max-pages", "6",
+        int exit = (int) ToolRuns.run("--url", "/app/home", "--name", "App Home", "--explore", "--max-pages", "6",
                 "--out", out.toString(), "-Dhealing.store.update=false");
         Assert.assertEquals(exit, 0);
 
@@ -201,7 +201,7 @@ public class GeneratorCrawlTest {
     @Test
     public void exploreKeepsToTheMaxPages() throws Exception {
         Path out = Files.createTempDirectory("explore");
-        invoke("--url", "/app/home", "--name", "App Home", "--explore", "--max-pages", "1",
+        ToolRuns.run("--url", "/app/home", "--name", "App Home", "--explore", "--max-pages", "1",
                 "--out", out.toString(), "-Dhealing.store.update=false");
         Assert.assertEquals(files(out), List.of("app-home.yaml"));
     }
@@ -216,9 +216,7 @@ public class GeneratorCrawlTest {
         System.setProperty("summary.dir", reports.toString());
         com.accelerator.driver.DriverManager.start();
         try {
-            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
-            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/home");
-            com.accelerator.core.Waits.pageReady();
+            WebDriver d = ToolRuns.browserAt("/app/home");
             Watcher w = Watcher.start(d, "--url", "/app/home", "--name", "App Home", "--out", out.toString(),
                     "--save-urls", saved.toString());
 
@@ -358,7 +356,7 @@ public class GeneratorCrawlTest {
             }
         });
         try {
-            int exit = (int) invoke("--url", "/app/home", "--watch", "--out", out.toString(),
+            int exit = (int) ToolRuns.run("--url", "/app/home", "--watch", "--out", out.toString(),
                     "-Dhealing.store.update=false", "-Dsummary.dir=" + reports);
             Assert.assertEquals(exit, 0);
             Assert.assertTrue(Files.exists(page), "the start page was written while watching");
@@ -371,13 +369,10 @@ public class GeneratorCrawlTest {
 
     @Test
     public void watchMergesIntoExistingFiles() throws Exception {
-        Path out = Files.createTempDirectory("watch");
-        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        Path out = ToolRuns.watchFolder();
         com.accelerator.driver.DriverManager.start();
         try {
-            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
-            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/reports");
-            com.accelerator.core.Waits.pageReady();
+            WebDriver d = ToolRuns.browserAt("/app/reports");
             String first = String.valueOf(Watcher.start(d, "--url", "/app/reports", "--out", out.toString()).step());
             Assert.assertTrue(first.contains("App Reports: written"), first);
             Path file = out.resolve("app-reports.yaml");
@@ -394,7 +389,7 @@ public class GeneratorCrawlTest {
     @Test
     public void dataInAListBecomesParametersAndIsKeptOutOfNames() throws Exception {
         Path out = Files.createTempDirectory("inbox");
-        int exit = (int) invoke("--url", "/inbox.html", "--name", "Inbox", "--out", out.toString(),
+        int exit = (int) ToolRuns.run("--url", "/inbox.html", "--name", "Inbox", "--out", out.toString(),
                 "-Dhealing.store.update=false", "-Dgenerator.data.values=Priya Nair; Ravi Kumar");
         Assert.assertEquals(exit, 0);
         String yaml = Files.readString(out.resolve("inbox.yaml"));
@@ -419,13 +414,10 @@ public class GeneratorCrawlTest {
 
     @Test
     public void watchFindsDataByComparingTwoRecords() throws Exception {
-        Path out = Files.createTempDirectory("watch");
-        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        Path out = ToolRuns.watchFolder();
         com.accelerator.driver.DriverManager.start();
         try {
-            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
-            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/people/1");
-            com.accelerator.core.Waits.pageReady();
+            WebDriver d = ToolRuns.browserAt("/app/people/1");
             Watcher w = Watcher.start(d, "--url", "/app/people/1", "--out", out.toString());
             w.step();
             Path file = out.resolve("app-people-details.yaml");
@@ -448,13 +440,10 @@ public class GeneratorCrawlTest {
 
     @Test
     public void watchAddsAMessageThatAppearsAfterAnAction() throws Exception {
-        Path out = Files.createTempDirectory("watch");
-        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        Path out = ToolRuns.watchFolder();
         com.accelerator.driver.DriverManager.start();
         try {
-            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
-            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/reports");
-            com.accelerator.core.Waits.pageReady();
+            WebDriver d = ToolRuns.browserAt("/app/reports");
             Watcher w = Watcher.start(d, "--url", "/app/reports", "--out", out.toString());
             w.step();
             Path file = out.resolve("app-reports.yaml");
@@ -474,13 +463,10 @@ public class GeneratorCrawlTest {
 
     @Test
     public void watchPutsTheSignInFormInLoginYamlAndScansThePageOnceSignedIn() throws Exception {
-        Path out = Files.createTempDirectory("watch");
-        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        Path out = ToolRuns.watchFolder();
         com.accelerator.driver.DriverManager.start();
         try {
-            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
-            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/signin.html");
-            com.accelerator.core.Waits.pageReady();
+            WebDriver d = ToolRuns.browserAt("/signin.html");
             Watcher w = Watcher.start(d, "--url", "/signin.html", "--name", "Dashboard", "--out", out.toString());
             String first = String.valueOf(w.step());
             Assert.assertTrue(first.contains("sign-in form at /signin.html -> login.yaml"), first);
@@ -510,13 +496,10 @@ public class GeneratorCrawlTest {
 
     @Test
     public void thePageTakesNoInputWhileTheWatchIsBusy() throws Exception {
-        Path out = Files.createTempDirectory("watch");
-        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        Path out = ToolRuns.watchFolder();
         com.accelerator.driver.DriverManager.start();
         try {
-            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
-            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/inbox.html");
-            com.accelerator.core.Waits.pageReady();
+            WebDriver d = ToolRuns.browserAt("/inbox.html");
             Watcher w = Watcher.start(d, "--url", "/inbox.html", "--out", out.toString());
             w.step();
             org.openqa.selenium.JavascriptExecutor js = (org.openqa.selenium.JavascriptExecutor) d;
@@ -543,7 +526,7 @@ public class GeneratorCrawlTest {
     public void busyControlsAreSkippedAndAPlaceholderFileIsReplaced() throws Exception {
         Path out = Files.createTempDirectory("busy");
         Files.writeString(out.resolve("busy.yaml"), "# placeholder: the first scan replaces this file\nurl: /\nelements:\n  Page body: tag=body\n");
-        int exit = (int) invoke("--url", "/busy.html", "--name", "Busy", "--out", out.toString(), "-Dhealing.store.update=false");
+        int exit = (int) ToolRuns.run("--url", "/busy.html", "--name", "Busy", "--out", out.toString(), "-Dhealing.store.update=false");
         Assert.assertEquals(exit, 0, "a placeholder file is not 'already exists'");
         String yaml = Files.readString(out.resolve("busy.yaml"));
         Assert.assertFalse(yaml.contains("Page body") || yaml.contains("placeholder"), "replaced, not merged: " + yaml);
@@ -553,14 +536,11 @@ public class GeneratorCrawlTest {
 
     @Test
     public void watchLeavesTheBrowsersDialogsToThePerson() throws Exception {
-        Path out = Files.createTempDirectory("watch");
-        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        Path out = ToolRuns.watchFolder();
         Watcher.leaveDialogsToThePerson();   // as --watch does before it starts the browser
         com.accelerator.driver.DriverManager.start();
         try {
-            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
-            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/dialogs.html");
-            com.accelerator.core.Waits.pageReady();
+            WebDriver d = ToolRuns.browserAt("/dialogs.html");
             Watcher w = Watcher.start(d, "--url", "/dialogs.html", "--name", "Records", "--out", out.toString());
             Assert.assertTrue(String.valueOf(w.step()).contains("-> Records: written"));
 
@@ -597,7 +577,7 @@ public class GeneratorCrawlTest {
     @Test
     public void aPageThatReplacesArrayFromIsStillScanned() throws Exception {
         Path out = Files.createTempDirectory("legacy");
-        int exit = (int) invoke("--url", "/legacy.html", "--name", "Requests", "--out", out.toString(),
+        int exit = (int) ToolRuns.run("--url", "/legacy.html", "--name", "Requests", "--out", out.toString(),
                 "-Dhealing.store.update=false");
         Assert.assertEquals(exit, 0);
         String yaml = Files.readString(out.resolve("requests.yaml"));
@@ -607,13 +587,10 @@ public class GeneratorCrawlTest {
 
     @Test
     public void watchCapturesAFormAfterThePageReplacesArrayFrom() throws Exception {
-        Path out = Files.createTempDirectory("watch");
-        System.setProperty("summary.dir", Files.createTempDirectory("watch-reports").toString());
+        Path out = ToolRuns.watchFolder();
         com.accelerator.driver.DriverManager.start();
         try {
-            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
-            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/legacy.html");
-            com.accelerator.core.Waits.pageReady();
+            WebDriver d = ToolRuns.browserAt("/legacy.html");
             Watcher w = Watcher.start(d, "--url", "/legacy.html", "--name", "Requests", "--out", out.toString());
             Assert.assertTrue(String.valueOf(w.step()).contains("-> Requests: written"));
             // like Prototype.js: a Set becomes an empty array
@@ -640,9 +617,7 @@ public class GeneratorCrawlTest {
         System.setProperty("summary.dir", reports.toString());
         com.accelerator.driver.DriverManager.start();
         try {
-            WebDriver d = com.accelerator.driver.DriverManager.getDriver();
-            d.get(com.accelerator.config.ConfigManager.baseUrl() + "/broken.html");
-            com.accelerator.core.Waits.pageReady();
+            WebDriver d = ToolRuns.browserAt("/broken.html");
             Watcher w = Watcher.start(d, "--url", "/broken.html", "--out", out.toString());
             Assert.assertNull(w.step(), "first failure: tried again at the next step");
             Assert.assertNull(w.step());
@@ -669,7 +644,7 @@ public class GeneratorCrawlTest {
     public void aCrawlSkipsAPageItCannotScan() throws Exception {
         Path out = Files.createTempDirectory("crawl");
         System.setProperty("summary.dir", Files.createTempDirectory("crawl-reports").toString());
-        int exit = (int) invoke("--url", "/broken.html", "--crawl", "--max-pages", "2", "--out", out.toString(),
+        int exit = (int) ToolRuns.run("--url", "/broken.html", "--crawl", "--max-pages", "2", "--out", out.toString(),
                 "-Dhealing.store.update=false");
         Assert.assertEquals(exit, 0, "one page failing doesn't end the crawl");
         Assert.assertEquals(files(out), List.of("legacy.yaml"), "its links are still followed");
@@ -680,7 +655,7 @@ public class GeneratorCrawlTest {
     public void aWizardStepAtTheSameUrlGetsAPageFileOfItsOwn() throws Exception {
         Path out = Files.createTempDirectory("wizard");
         Path reports = Files.createTempDirectory("wizard-reports");
-        Assert.assertEquals(invoke("--url", "/wizard.html", "--name", "Wizard", "--explore", "--max-pages", "1",
+        Assert.assertEquals(ToolRuns.run("--url", "/wizard.html", "--name", "Wizard", "--explore", "--max-pages", "1",
                 "--out", out.toString(), "-Dhealing.store.update=false", "-Dsummary.dir=" + reports), 0);
         com.accelerator.model.PageModel first = com.accelerator.model.PageFileReader.read("Wizard", Files.readString(out.resolve("wizard.yaml")), "wizard.yaml");
         Assert.assertTrue(first.has("Full name"), first.elementNames().toString());
@@ -703,7 +678,7 @@ public class GeneratorCrawlTest {
     public void aCrawlWritesTheGraphAnHtmlReportFlowsAndCoverage() throws Exception {
         Path out = Files.createTempDirectory("graph");
         Path reports = Files.createTempDirectory("graph-reports");
-        Assert.assertEquals(invoke("--url", "/home.html", "--name", "Home", "--crawl", "--max-pages", "2",
+        Assert.assertEquals(ToolRuns.run("--url", "/home.html", "--name", "Home", "--crawl", "--max-pages", "2",
                 "--out", out.toString(), "-Dhealing.store.update=false", "-Dsummary.dir=" + reports), 0);
 
         com.accelerator.generator.NavGraph graph = com.accelerator.generator.NavGraph.read(reports.resolve("crawl-graph.json"));
@@ -751,7 +726,7 @@ public class GeneratorCrawlTest {
                   Moved link: [id=moved-away, id=items-link]
                 """;
         Files.writeString(file, yaml);
-        Assert.assertEquals(invoke("--url", "/home.html", "--name", "Home", "--diff", "--out", out.toString(),
+        Assert.assertEquals(ToolRuns.run("--url", "/home.html", "--name", "Home", "--diff", "--out", out.toString(),
                 "-Dhealing.store.update=false", "-Dsummary.dir=" + reports), 1, "an element is missing");
 
         Assert.assertEquals(Files.readString(file), yaml, "--diff writes nothing");
@@ -777,7 +752,7 @@ public class GeneratorCrawlTest {
                 maxPages: 5
                 block: ["items"]
                 """);
-        Assert.assertEquals(invoke("--crawl", "--config", config.toString(), "--out", out.toString(),
+        Assert.assertEquals(ToolRuns.run("--crawl", "--config", config.toString(), "--out", out.toString(),
                 "-Dhealing.store.update=false", "-Dsummary.dir=" + reports), 0);
         Assert.assertTrue(files(out).contains("home.yaml"), "the start page from the config: " + files(out));
         Assert.assertFalse(files(out).contains("items.yaml"), "blocked: " + files(out));
@@ -794,7 +769,7 @@ public class GeneratorCrawlTest {
     @Test
     public void textThatShowsRecordDataIsNotUsedForNamesOrLocators() throws Exception {
         Path out = Files.createTempDirectory("person");
-        int exit = (int) invoke("--url", "/person.html", "--name", "Person", "--out", out.toString(),
+        int exit = (int) ToolRuns.run("--url", "/person.html", "--name", "Person", "--out", out.toString(),
                 "-Dhealing.store.update=false");
         Assert.assertEquals(exit, 0);
         String yaml = Files.readString(out.resolve("person.yaml"));
@@ -806,12 +781,5 @@ public class GeneratorCrawlTest {
         Assert.assertFalse(yaml.contains("CS-2026-00017") || yaml.contains("Open13"), yaml);
         Assert.assertTrue(yaml.contains("Case heading:") && yaml.contains("//h2[contains(normalize-space(), 'Case')]"), yaml);
         Assert.assertTrue(yaml.contains("Open heading:") && yaml.contains("//h3[contains(normalize-space(), 'Open')]"), yaml);
-    }
-
-    /** PageGenerator.run is package-private: call it the way generate-page.ps1 would, without System.exit. */
-    private static Object invoke(String... args) throws Exception {
-        var run = Class.forName("com.accelerator.generator.PageGenerator").getDeclaredMethod("run", String[].class);
-        run.setAccessible(true);
-        return run.invoke(null, (Object) args);
     }
 }

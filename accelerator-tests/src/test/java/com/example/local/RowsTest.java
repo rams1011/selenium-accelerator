@@ -46,9 +46,7 @@ public class RowsTest {
         if (merge) {
             args.add("--merge");
         }
-        var run = Class.forName("com.accelerator.generator.PageGenerator").getDeclaredMethod("run", String[].class);
-        run.setAccessible(true);
-        Assert.assertEquals(run.invoke(null, (Object) args.toArray(new String[0])), 0);
+        Assert.assertEquals(ToolRuns.run(args.toArray(new String[0])), 0);
     }
 
     private PageModel page(String name) throws Exception {
@@ -169,25 +167,11 @@ public class RowsTest {
         Assert.assertEquals(Files.readString(out.resolve("rows-table.yaml")) + Files.readString(out.resolve("rows-kanban.yaml")), before);
     }
 
-    private static String cli(String... args) throws Exception {
-        java.io.PrintStream console = System.out;
-        var bytes = new java.io.ByteArrayOutputStream();
-        System.setOut(new java.io.PrintStream(bytes, true, java.nio.charset.StandardCharsets.UTF_8));
-        try {
-            var run = Class.forName("com.accelerator.generator.PageGenerator").getDeclaredMethod("run", String[].class);
-            run.setAccessible(true);
-            Assert.assertEquals(run.invoke(null, (Object) args), 0, bytes.toString(java.nio.charset.StandardCharsets.UTF_8));
-        } finally {
-            System.setOut(console);
-        }
-        return bytes.toString(java.nio.charset.StandardCharsets.UTF_8);
-    }
-
     @Test(dependsOnMethods = "aRescanAddsNothing")
     public void buttonsShownOnHoverAreFoundWithTheSetting() throws Exception {
         Path dir = Files.createTempDirectory("rows-hover");
         try {
-            cli("--url", "/rows/hover.html", "--name", "Files", "--out", dir.toString(), "-Dgenerator.rows.hover=true",
+            ToolRuns.output("--url", "/rows/hover.html", "--name", "Files", "--out", dir.toString(), "-Dgenerator.rows.hover=true",
                     "-Dhealing.store.update=false");
         } finally {
             System.clearProperty("generator.rows.hover");
@@ -201,7 +185,7 @@ public class RowsTest {
         Path dir = Files.createTempDirectory("rows-tidy");
         Path file = dir.resolve("statuses.yaml");
         try {
-            cli("--url", "/rows/div-table.html", "--name", "Statuses", "--out", dir.toString(), "-Dgenerator.rows=false",
+            ToolRuns.output("--url", "/rows/div-table.html", "--name", "Statuses", "--out", dir.toString(), "-Dgenerator.rows=false",
                     "-Dhealing.store.update=false");
         } finally {
             System.clearProperty("generator.rows");
@@ -210,16 +194,16 @@ public class RowsTest {
         Assert.assertTrue(old.contains("Edit button 4:") && !old.contains("${"), "as before the rows: " + old);
 
         // --url is where to sign in: the file's own page is opened after it
-        String dry = cli("--tidy-rows", file.toString(), "--dry-run", "--url", "/rows/cards.html");
+        String dry = ToolRuns.output("--tidy-rows", file.toString(), "--dry-run", "--url", "/rows/cards.html");
         Assert.assertTrue(dry.contains("12 entries would be replaced"), dry);
         Assert.assertEquals(Files.readString(file), old, "--dry-run writes nothing");
 
-        String diff = cli("--diff", "--url", "/rows/div-table.html", "--name", "Statuses", "--out", dir.toString(), "--no-shots");
+        String diff = ToolRuns.output("--diff", "--url", "/rows/div-table.html", "--name", "Statuses", "--out", dir.toString(), "--no-shots");
         Assert.assertTrue(diff.contains("12 entries in statuses.yaml look like rows of 'Employment Status'"), diff);
 
         Assert.assertFalse(diff.contains("new: Select all"), "the file has it as Checkbox: " + diff);
 
-        String done = cli("--tidy-rows", "statuses.yaml", "--out", dir.toString());
+        String done = ToolRuns.output("--tidy-rows", "statuses.yaml", "--out", dir.toString());
         Assert.assertTrue(done.contains("12 entries replaced"), done);
         PageModel page = PageFileReader.read("Statuses", Files.readString(file), "statuses.yaml");
         Assert.assertTrue(page.elementNames().containsAll(List.of("Select row checkbox", "Delete row button", "Edit row button", "Add button")),
@@ -227,7 +211,7 @@ public class RowsTest {
         Assert.assertTrue(page.elementNames().stream().noneMatch(n -> n.matches("(Edit|Delete) button( \\d+)?|Checkbox \\d+")), page.elementNames().toString());
         Assert.assertTrue(page.elementNames().contains("Checkbox"), "the header's select-all stays: " + page.elementNames());
 
-        Assert.assertTrue(cli("--tidy-rows", file.toString()).contains("nothing to tidy"));
+        Assert.assertTrue(ToolRuns.output("--tidy-rows", file.toString()).contains("nothing to tidy"));
     }
 
     @Test(dependsOnMethods = "aRescanAddsNothing")

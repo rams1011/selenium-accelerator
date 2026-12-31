@@ -1,5 +1,6 @@
 package com.accelerator.generator;
 
+import com.accelerator.config.Resources;
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.config.ConfigManager;
 import com.accelerator.core.Waits;
@@ -12,7 +13,6 @@ import org.openqa.selenium.remote.Augmenter;
 
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -25,7 +25,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Stream;
 
 /**
  * Records what you do in a browser as a feature file, and adds the elements you used to the page files.
@@ -324,19 +323,17 @@ public final class Recorder {
         if (!Files.isDirectory(dir)) {
             return out;
         }
-        try (Stream<Path> s = Files.list(dir)) {
-            for (Path f : s.filter(p -> p.toString().endsWith(".yaml")).sorted().toList()) {
-                PageFiles.Contents page = PageFiles.read(Files.readString(f, StandardCharsets.UTF_8));
-                Object url = page.url();
-                if (url == null) {
-                    continue;
-                }
-                String path = String.valueOf(url).replaceAll("^https?://[^/]+", "");
-                Map<String, List<String>> elements = page.elements();
-                String name = titleCase(f.getFileName().toString().replaceAll("\\.yaml$", "").replace('-', ' '));
-                out.putIfAbsent(Urls.key("http://x" + (path.startsWith("/") ? path : "/" + path)),
-                        new PageFile(name, String.valueOf(url), f, elements));
+        for (Path f : PageFiles.in(dir)) {
+            PageFiles.Contents page = PageFiles.read(Files.readString(f, StandardCharsets.UTF_8));
+            Object url = page.url();
+            if (url == null) {
+                continue;
             }
+            String path = String.valueOf(url).replaceAll("^https?://[^/]+", "");
+            Map<String, List<String>> elements = page.elements();
+            String name = JavaNames.titleCase(f.getFileName().toString().replaceAll("\\.yaml$", "").replace('-', ' '));
+            out.putIfAbsent(Urls.key("http://x" + (path.startsWith("/") ? path : "/" + path)),
+                    new PageFile(name, String.valueOf(url), f, elements));
         }
         return out;
     }
@@ -436,40 +433,8 @@ public final class Recorder {
         return s == null ? "" : s.replace("\"", "\\\"");
     }
 
-    private static String titleCase(String s) {
-        return Stream.of(s.trim().split("\\s+")).filter(w -> !w.isEmpty())
-                .map(w -> Character.toUpperCase(w.charAt(0)) + w.substring(1)).reduce((a, b) -> a + " " + b).orElse(s);
-    }
-
     /** recorder.js with the page scanner's naming and locator helpers inside. */
     private static String script() throws IOException {
-        return withScanHelpers(resource("generator/recorder.js"));
-    }
-
-    /**
-     * A browser script with the page scanner's naming and locator helpers put in place of its SCAN placeholder
-     * comment (recorder.js, watch.js): the same names and locators as the page files get.
-     */
-    static String withScanHelpers(String script) throws IOException {
-        String scan = Scanner.script();
-        int start = scan.indexOf("const opts = arguments[0]");
-        int end = scan.indexOf("// ------------------------------------------------------------------ scan");
-        if (start < 0 || end < 0) {
-            throw new IllegalStateException("generator/scan.js has changed: the recorder can't find its helpers");
-        }
-        String helpers = scan.substring(start, end)
-                .replace("const opts = arguments[0] || {};", "const opts = { rows: "
-                        + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(RowSettings.options())
-                        + ", generic: " + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(Scanner.genericClasses()) + " };");
-        return script.replace("/*SCAN*/", helpers);
-    }
-
-    private static String resource(String name) throws IOException {
-        try (InputStream in = Recorder.class.getClassLoader().getResourceAsStream(name)) {
-            if (in == null) {
-                throw new IllegalStateException(name + " missing from the accelerator jar");
-            }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
+        return Scanner.withScanHelpers(Resources.builtIn("generator/recorder.js"));
     }
 }

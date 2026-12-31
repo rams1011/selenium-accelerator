@@ -1,6 +1,8 @@
 package com.accelerator.core;
 
 import com.accelerator.config.ConfigManager;
+import com.accelerator.support.Pause;
+import com.accelerator.support.Text;
 import org.openqa.selenium.WebDriverException;
 
 import java.util.Objects;
@@ -36,7 +38,7 @@ public final class Verify {
             }
             if (System.currentTimeMillis() >= deadline) {
                 String detail = lastError != null
-                        ? "last error: " + lastError.getClass().getSimpleName() + ": " + firstLine(lastError.getMessage())
+                        ? "last error: " + lastError.getClass().getSimpleName() + ": " + Text.firstLine(lastError.getMessage())
                         : "actual: " + quote(last);
                 AssertionError error = new AssertionError(description + " (after " + timeoutSeconds + "s, " + detail + ")");
                 if (lastError != null) {
@@ -44,7 +46,7 @@ public final class Verify {
                 }
                 throw error;
             }
-            sleep(ConfigManager.pollingMs());
+            Pause.millis(ConfigManager.pollingMs());
         }
     }
 
@@ -62,22 +64,5 @@ public final class Verify {
 
     private static String quote(Object o) {
         return o instanceof String ? "'" + o + "'" : String.valueOf(o);
-    }
-
-    private static String firstLine(String s) {
-        if (s == null) {
-            return "";
-        }
-        int nl = s.indexOf('\n');
-        return nl < 0 ? s : s.substring(0, nl);
-    }
-
-    private static void sleep(long ms) {
-        try {
-            Thread.sleep(ms);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
     }
 }

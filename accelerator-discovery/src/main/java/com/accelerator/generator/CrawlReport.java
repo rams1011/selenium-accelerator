@@ -143,6 +143,12 @@ final class CrawlReport {
         data.add(code(file.getFileName().toString()) + ": " + what);
     }
 
+    /** An element whose text is another one on another record of the page, so that it isn't found by it any more. */
+    void changesPerRecord(Path file, RecordCompare.Change c) {
+        data(file, "'" + c.element() + "'" + (c.renamed().equals(c.element()) ? "" : " renamed to '" + c.renamed() + "'")
+                + ": its text changes from record to record (" + c.oldText() + " / " + c.newText() + "), so it is no longer found by it");
+    }
+
     /** Entries a page file has once per row ({@link RowEntries#hint}); null for none. */
     synchronized void rows(String hint) {
         if (hint != null) {
@@ -184,9 +190,7 @@ final class CrawlReport {
         String list = urlList(o, notVisited);
         replace(dir.resolve("crawl-urls.txt"), list);
         if (o.saveUrls != null) {
-            if (o.saveUrls.toAbsolutePath().getParent() != null) {
-                Files.createDirectories(o.saveUrls.toAbsolutePath().getParent());
-            }
+            TextFile.makeFolder(o.saveUrls);
             replace(o.saveUrls, list);
         }
         return report;

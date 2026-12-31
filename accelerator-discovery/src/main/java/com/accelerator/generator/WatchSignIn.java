@@ -1,6 +1,7 @@
 package com.accelerator.generator;
 
 import com.accelerator.core.Waits;
+import com.accelerator.support.Text;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 
@@ -98,7 +99,7 @@ final class WatchSignIn {
             }
             done = true;             // not tried again: the pages behind it are still scanned
             String line = "  sign-in form at " + Urls.relativeTo(now, origin) + ": not saved, the scan failed "
-                    + WatchRetries.TRIES + " times (" + Cli.brief(e) + ")";
+                    + WatchRetries.TRIES + " times (" + Text.brief(e) + ")";
             System.out.println(line);
             browser.status("Page generator: the sign-in form could not be scanned, see the console", "warn");
             return line;

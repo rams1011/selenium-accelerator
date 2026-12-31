@@ -6,6 +6,7 @@ import com.accelerator.locator.LocatorParser;
 import com.accelerator.model.ElementModel;
 import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
+import com.accelerator.support.Text;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
@@ -276,7 +277,7 @@ final class SignInSetup {
         } catch (WebDriverException e) {
             tried.remove(pageName);   // the page moved on: looked at again when it is back
         } catch (IOException | RuntimeException e) {
-            System.out.println("  sign-in settings: no signed-in element from " + pageName + " (" + Cli.brief(e) + ")");
+            System.out.println("  sign-in settings: no signed-in element from " + pageName + " (" + Text.brief(e) + ")");
         }
     }
 

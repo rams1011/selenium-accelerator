@@ -1,15 +1,15 @@
 package com.accelerator.generator;
 
 import com.accelerator.config.ConfigManager;
+import com.accelerator.config.Resources;
 import com.accelerator.locator.LocatorParser;
+import com.accelerator.support.Text;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -135,7 +135,7 @@ final class Scanner {
                 elements.addAll(kept);
                 found.put(frameName, locator);
             } catch (WebDriverException | IllegalArgumentException | IllegalStateException e) {
-                System.out.printf("  skipped frame '%s': %s%n", frameName, Cli.brief(e));
+                System.out.printf("  skipped frame '%s': %s%n", frameName, Text.brief(e));
             } finally {
                 driver.switchTo().defaultContent();
             }
@@ -197,7 +197,7 @@ final class Scanner {
                         .pause(java.time.Duration.ofMillis(200)).perform();
                 js.executeScript(MARK_HOVER, row, false);
             } catch (WebDriverException e) {
-                System.out.println("  note: a row could not be hovered: " + Cli.brief(e));
+                System.out.println("  note: a row could not be hovered: " + Text.brief(e));
             }
         }
     }
@@ -210,16 +210,25 @@ final class Scanner {
 
     /** scan.js with the row detection (rows.js) put in. */
     static String script() throws IOException {
-        return resource("generator/scan.js").replace("/*ROWS*/", resource("generator/rows.js"));
+        return Resources.builtIn("generator/scan.js").replace("/*ROWS*/", Resources.builtIn("generator/rows.js"));
     }
 
-    private static String resource(String name) throws IOException {
-        try (InputStream in = Scanner.class.getClassLoader().getResourceAsStream(name)) {
-            if (in == null) {
-                throw new IllegalStateException(name + " missing from the accelerator jar");
-            }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    /**
+     * A browser script with the page scanner's naming and locator helpers put in place of its SCAN placeholder
+     * comment (recorder.js, watch.js): the same names and locators as the page files get.
+     */
+    static String withScanHelpers(String script) throws IOException {
+        String scan = script();
+        int start = scan.indexOf("const opts = arguments[0]");
+        int end = scan.indexOf("// ------------------------------------------------------------------ scan");
+        if (start < 0 || end < 0) {
+            throw new IllegalStateException("generator/scan.js has changed: withScanHelpers can't find its helpers");
         }
+        String helpers = scan.substring(start, end)
+                .replace("const opts = arguments[0] || {};", "const opts = { rows: "
+                        + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(RowSettings.options())
+                        + ", generic: " + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(genericClasses()) + " };");
+        return script.replace("/*SCAN*/", helpers);
     }
 
     @SuppressWarnings("unchecked")

@@ -1,5 +1,7 @@
 package com.accelerator.generator;
 
+import com.accelerator.config.Resources;
+import com.accelerator.support.Text;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.NoAlertPresentException;
 import org.openqa.selenium.NoSuchSessionException;
@@ -8,8 +10,6 @@ import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,7 +35,7 @@ final class WatchPage {
 
     WatchPage(WebDriver driver) throws IOException {
         this.driver = driver;
-        this.script = Recorder.withScanHelpers(resource("generator/watch.js"));
+        this.script = Scanner.withScanHelpers(Resources.builtIn("generator/watch.js"));
         windows.addAll(driver.getWindowHandles());
         // with BiDi the script is in every page before it shows, and a click reaches the generator at once
         com.accelerator.driver.Bidi.preload(driver, script, m -> {
@@ -302,7 +302,7 @@ final class WatchPage {
                 return true;
             }
         }
-        String first = Cli.brief(e).toLowerCase(Locale.ROOT);
+        String first = Text.brief(e).toLowerCase(Locale.ROOT);
         return first.contains("not reachable") || first.contains("disconnected") || first.contains("connection refused")
                 || first.contains("target window already closed") || first.contains("invalid session id");
     }
@@ -345,14 +345,5 @@ final class WatchPage {
     String lastStatus() {
         Object t = js("return window.__accWatchLast || null;");
         return t == null ? null : String.valueOf(t);
-    }
-
-    private static String resource(String name) throws IOException {
-        try (InputStream in = Watcher.class.getClassLoader().getResourceAsStream(name)) {
-            if (in == null) {
-                throw new IllegalStateException(name + " missing from the accelerator jar");
-            }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 }

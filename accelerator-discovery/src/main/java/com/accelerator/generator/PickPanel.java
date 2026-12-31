@@ -1,9 +1,11 @@
 package com.accelerator.generator;
 
 import com.accelerator.config.ConfigManager;
+import com.accelerator.config.Resources;
 import com.accelerator.driver.Bidi;
 import com.accelerator.healing.Fingerprints;
 import com.accelerator.repository.ObjectRepository;
+import com.accelerator.support.Text;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -122,7 +124,7 @@ final class PickPanel implements AutoCloseable {
     private PickPanel(WebDriver driver, Options o) throws IOException {
         this.driver = driver;
         this.o = o;
-        this.inject = MESSAGES + ExtensionWriter.resource("extension/resolve.js") + "\n" + ExtensionWriter.pageScript();
+        this.inject = MESSAGES + Resources.builtIn("extension/resolve.js") + "\n" + ExtensionWriter.pageScript();
         this.server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
         server.setExecutor(threads);
         server.createContext("/", this::serve);
@@ -150,7 +152,7 @@ final class PickPanel implements AutoCloseable {
                     return p;
                 } catch (IOException | RuntimeException e) {
                     System.out.println("The panel gets a window of its own, beside the browser: it couldn't open inside it ("
-                            + Cli.brief(e) + ")");
+                            + Text.brief(e) + ")");
                     p.deleteFolder();
                 }
             }
@@ -287,14 +289,14 @@ final class PickPanel implements AutoCloseable {
         }
         folder = Files.createTempDirectory("pick-panel-extension");
         for (String name : FILES.keySet()) {
-            Files.writeString(folder.resolve(name), ExtensionWriter.resource("extension/" + name));
+            Files.writeString(folder.resolve(name), Resources.builtIn("extension/" + name));
         }
         Files.writeString(folder.resolve("panel.html"), panelPage("<script src=\"connect.js\"></script>\n  "));
         Files.writeString(folder.resolve("connect.js"), "window.accBase = " + JSON.writeValueAsString(address()) + ";");
         Files.writeString(folder.resolve("settings.js"), settings());
-        Files.writeString(folder.resolve("host.js"), ExtensionWriter.resource("generator/panel-host.js"));
-        Files.writeString(folder.resolve("worker.js"), ExtensionWriter.resource("generator/panel-worker.js"));
-        Files.writeString(folder.resolve("open.js"), ExtensionWriter.resource("generator/panel-open.js"));
+        Files.writeString(folder.resolve("host.js"), Resources.builtIn("generator/panel-host.js"));
+        Files.writeString(folder.resolve("worker.js"), Resources.builtIn("generator/panel-worker.js"));
+        Files.writeString(folder.resolve("open.js"), Resources.builtIn("generator/panel-open.js"));
         Files.writeString(folder.resolve("manifest.json"), JSON.writeValueAsString(Map.of(
                 "manifest_version", 3, "name", "Accelerator Picker", "version", "1.0", "minimum_chrome_version", "116",
                 "permissions", List.of("sidePanel"), "host_permissions", List.of("http://127.0.0.1/*"),
@@ -347,7 +349,7 @@ final class PickPanel implements AutoCloseable {
     }
 
     private static String panelPage(String first) throws IOException {
-        return ExtensionWriter.resource("extension/panel.html")
+        return Resources.builtIn("extension/panel.html")
                 .replace("<script src=\"settings.js\">", first + "<script src=\"host.js\"></script>\n  <script src=\"settings.js\">");
     }
 
@@ -493,13 +495,13 @@ final class PickPanel implements AutoCloseable {
             switch (name) {
                 case "panel.html" -> send(x, "text/html", panelPage(""));
                 case "start.html" -> send(x, "text/html", "<!doctype html><title>Accelerator Picker</title><p>Opening the panel…</p>");
-                case "host.js" -> send(x, "text/javascript", ExtensionWriter.resource("generator/panel-host.js"));
+                case "host.js" -> send(x, "text/javascript", Resources.builtIn("generator/panel-host.js"));
                 case "settings.js" -> send(x, "text/javascript", settings());
                 case "events" -> send(x, "application/json", JSON.writeValueAsString(nextEvents()));
                 case "call" -> send(x, "application/json", JSON.writeValueAsString(answer(JSON.readTree(x.getRequestBody()))));
                 default -> {
                     if (FILES.containsKey(name)) {
-                        send(x, FILES.get(name), ExtensionWriter.resource("extension/" + name));
+                        send(x, FILES.get(name), Resources.builtIn("extension/" + name));
                     } else {
                         x.sendResponseHeaders(404, -1);
                     }
@@ -544,7 +546,7 @@ final class PickPanel implements AutoCloseable {
         } catch (UnhandledAlertException e) {
             out.put("error", "The browser shows a dialog: answer it, then try again.");
         } catch (JavascriptException e) {
-            out.put("error", "This page can't be read: " + Cli.brief(e));
+            out.put("error", "This page can't be read: " + Text.brief(e));
         } catch (WebDriverException e) {
             out.put("error", "The page didn't answer. Try again when it has loaded.");
         } catch (IOException | RuntimeException e) {

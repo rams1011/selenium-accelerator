@@ -104,6 +104,17 @@ public final class DriverManager {
         PageReadiness.pageReady(driver);
     }
 
+    /** Waits for a second tab or window and switches to the most recently opened one. */
+    public static void switchToNewWindow() {
+        WebDriver driver = getDriver();
+        String current = driver.getWindowHandle();
+        PageReadiness.fluent(driver, ConfigManager.explicitTimeout()).until(d -> d.getWindowHandles().size() > 1);
+        driver.getWindowHandles().stream()
+                .filter(h -> !h.equals(current))
+                .reduce((first, second) -> second)
+                .ifPresent(h -> driver.switchTo().window(h));
+    }
+
     /** Switches to the first tab or window whose title or url contains {@code text}; waits for it to appear. */
     public static void switchToTab(String text) {
         WebDriver driver = getDriver();
