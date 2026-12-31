@@ -1,12 +1,12 @@
 package com.accelerator.bdd.steps;
 
 import com.accelerator.bdd.context.ScenarioContext;
-import com.accelerator.repository.ObjectRepository;
-import com.accelerator.core.FormFiller;
 import com.accelerator.data.DataSource;
-import com.accelerator.core.FormRules;
 import com.accelerator.data.FormData;
+import com.accelerator.element.FormFiller;
+import com.accelerator.element.FormRules;
 import com.accelerator.model.PageModel;
+import com.accelerator.repository.ObjectRepository;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;

@@ -1,4 +1,4 @@
-package com.accelerator.core;
+package com.accelerator.element;
 
 import org.testng.Assert;
 import org.testng.annotations.Test;

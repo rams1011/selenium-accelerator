@@ -2,7 +2,7 @@ package ${package}.pages;
 
 import com.accelerator.base.BasePage;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.PageElement;
+import com.accelerator.element.PageElement;
 
 /**
  * The Home page. Elements and url: pages/home.yaml.

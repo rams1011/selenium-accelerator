@@ -1,7 +1,7 @@
 package ${package}.tests;
 
 import com.accelerator.base.BaseTest;
-import com.accelerator.core.Verify;
+import com.accelerator.element.Verify;
 import io.qameta.allure.Feature;
 import ${package}.pages.HomePage;
 import org.testng.annotations.Test;

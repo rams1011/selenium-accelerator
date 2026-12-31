@@ -1,4 +1,4 @@
-package com.accelerator.core;
+package com.accelerator.element;
 
 import com.accelerator.data.FormData;
 import com.accelerator.driver.DriverManager;

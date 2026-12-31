@@ -1,6 +1,6 @@
 package com.accelerator.components;
 
-import com.accelerator.core.Waits;
+import com.accelerator.element.Waits;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.Select;

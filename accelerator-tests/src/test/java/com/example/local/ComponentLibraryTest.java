@@ -1,6 +1,5 @@
 package com.example.local;
 
-import com.accelerator.repository.ObjectRepository;
 import com.accelerator.components.Autocomplete;
 import com.accelerator.components.DataGrid;
 import com.accelerator.components.DatePicker;
@@ -9,9 +8,10 @@ import com.accelerator.components.Modal;
 import com.accelerator.components.RichTextEditor;
 import com.accelerator.components.Toast;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.Verify;
-import com.accelerator.core.Waits;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.Verify;
+import com.accelerator.element.Waits;
+import com.accelerator.repository.ObjectRepository;
 import io.qameta.allure.Feature;
 import org.openqa.selenium.By;
 import org.testng.Assert;

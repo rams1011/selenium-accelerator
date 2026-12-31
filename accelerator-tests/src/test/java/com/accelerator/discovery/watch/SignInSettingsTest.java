@@ -2,9 +2,9 @@ package com.accelerator.discovery.watch;
 
 import com.accelerator.auth.Auth;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Waits;
 import com.accelerator.discovery.pagefile.PageFiles;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.Waits;
 import com.accelerator.repository.ObjectRepository;
 import com.example.local.LocalSite;
 import org.openqa.selenium.By;

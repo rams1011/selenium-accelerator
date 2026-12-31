@@ -1,7 +1,7 @@
 package com.accelerator.components;
 
-import com.accelerator.core.PageElement;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.PageElement;
 import com.accelerator.support.Pause;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.By;
@@ -100,7 +100,7 @@ public class DataGrid {
                     js.executeScript("arguments[0].scrollIntoView({block:'nearest'});", target);
                     Pause.millis(60);
                     WebElement root = grid.element();
-                    com.accelerator.core.Actionability.click(rowOnScreen(root, column, value).orElseThrow().findElement(inner),
+                    com.accelerator.element.Actionability.click(rowOnScreen(root, column, value).orElseThrow().findElement(inner),
                             "the row with " + column + " '" + value + "'");
                     return;
                 } catch (org.openqa.selenium.StaleElementReferenceException e) {
@@ -114,7 +114,7 @@ public class DataGrid {
 
     /** Clicks a column header, which sorts the grid in most libraries. */
     public void sortBy(String column) {
-        Allure.step("Sort by '" + column + "'", () -> com.accelerator.core.Actionability.click(grid.element().findElements(HEADERS).stream()
+        Allure.step("Sort by '" + column + "'", () -> com.accelerator.element.Actionability.click(grid.element().findElements(HEADERS).stream()
                 .filter(h -> h.getText().trim().equals(column)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("No column '" + column + "' in " + headers())),
                 "column header '" + column + "'"));

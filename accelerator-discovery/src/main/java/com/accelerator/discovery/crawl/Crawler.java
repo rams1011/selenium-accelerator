@@ -1,6 +1,5 @@
 package com.accelerator.discovery.crawl;
 
-import com.accelerator.core.Waits;
 import com.accelerator.discovery.options.Options;
 import com.accelerator.discovery.pagefile.Capture;
 import com.accelerator.discovery.pagefile.CommonElements;
@@ -12,6 +11,7 @@ import com.accelerator.discovery.scan.ScanRequest;
 import com.accelerator.discovery.scan.ScannedElement;
 import com.accelerator.discovery.scan.Scanner;
 import com.accelerator.discovery.support.Urls;
+import com.accelerator.element.Waits;
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.support.Text;
 import org.openqa.selenium.JavascriptExecutor;

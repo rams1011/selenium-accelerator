@@ -1,4 +1,4 @@
-package com.accelerator.core;
+package com.accelerator.element;
 
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;

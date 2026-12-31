@@ -1,8 +1,8 @@
 package com.accelerator.components;
 
-import com.accelerator.core.PageElement;
-import com.accelerator.core.Verify;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.Verify;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
@@ -49,7 +49,7 @@ public class Autocomplete {
                         return null;
                     }
                     String text = m.get().getText().trim();
-                    com.accelerator.core.Actionability.click(m.get(), "suggestion '" + text + "'");
+                    com.accelerator.element.Actionability.click(m.get(), "suggestion '" + text + "'");
                     return text;
                 } catch (org.openqa.selenium.StaleElementReferenceException
                          | org.openqa.selenium.ElementNotInteractableException e) {

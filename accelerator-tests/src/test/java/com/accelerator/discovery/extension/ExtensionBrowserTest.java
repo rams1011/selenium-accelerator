@@ -1,13 +1,13 @@
 package com.accelerator.discovery.extension;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Waits;
 import com.accelerator.discovery.options.Options;
 import com.accelerator.discovery.pagefile.PageFiles;
 import com.accelerator.discovery.scan.ScanRequest;
 import com.accelerator.discovery.scan.Scanner;
 import com.accelerator.discovery.support.Urls;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.Waits;
 import com.accelerator.model.PageFileReader;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;

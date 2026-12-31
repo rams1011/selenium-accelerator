@@ -295,7 +295,7 @@ public class GeneratorCrawlTest {
             WebDriver d = com.accelerator.driver.DriverManager.getDriver();
             String base = com.accelerator.config.ConfigManager.baseUrl();
             d.get(base + "/app/home");
-            com.accelerator.core.Waits.pageReady();
+            com.accelerator.element.Waits.pageReady();
             Watcher w = Watcher.start(d, "--url", "/app/home", "--name", "App Home", "--out", out.toString(), "--no-shots",
                     "--no-auto-capture", "-Dhealing.store.update=false");
             Assert.assertTrue(String.valueOf(w.step()).contains("App Home: written"));
@@ -424,7 +424,7 @@ public class GeneratorCrawlTest {
             Assert.assertTrue(Files.readString(file).contains("Dana Weiss heading:"), "one record alone can't tell: " + Files.readString(file));
 
             d.get(com.accelerator.config.ConfigManager.baseUrl() + "/app/people/2");
-            com.accelerator.core.Waits.pageReady();
+            com.accelerator.element.Waits.pageReady();
             String compared = String.valueOf(w.step());
             Assert.assertTrue(compared.contains("1 element(s) named after data fixed"), compared);
             String yaml = Files.readString(file);
@@ -630,7 +630,7 @@ public class GeneratorCrawlTest {
             Assert.assertNull(w.step(), "nothing to add to a page that could not be scanned");
 
             d.findElement(By.linkText("Requests")).click();
-            com.accelerator.core.Waits.pageReady();
+            com.accelerator.element.Waits.pageReady();
             Assert.assertTrue(String.valueOf(w.step()).contains("/legacy.html -> Legacy: written"), "the watch goes on");
             String report = Files.readString(w.finish());
             Assert.assertTrue(report.contains("failed: ") && report.contains("matches is broken"), report);

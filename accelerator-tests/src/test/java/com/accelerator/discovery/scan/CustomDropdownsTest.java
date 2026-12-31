@@ -1,8 +1,8 @@
 package com.accelerator.discovery.scan;
 
-import com.accelerator.core.PageElement;
-import com.accelerator.core.SmartElement;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.SmartElement;
 import com.accelerator.model.PageModel;
 import org.openqa.selenium.By;
 import org.testng.Assert;

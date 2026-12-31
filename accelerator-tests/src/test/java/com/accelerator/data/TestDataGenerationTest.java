@@ -1,6 +1,5 @@
 package com.accelerator.data;
 
-import com.accelerator.bdd.context.ValueResolver;
 import org.testng.Assert;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;

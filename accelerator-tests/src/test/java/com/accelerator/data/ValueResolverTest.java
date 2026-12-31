@@ -1,6 +1,6 @@
-package com.accelerator.bdd.context;
+package com.accelerator.data;
 
-import com.accelerator.data.RunContext;
+import com.accelerator.bdd.context.ScenarioContext;
 import com.accelerator.secrets.SecretMasker;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;

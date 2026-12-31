@@ -1,7 +1,7 @@
 package com.example.pages;
 
 import com.accelerator.base.BasePage;
-import com.accelerator.core.PageElement;
+import com.accelerator.element.PageElement;
 
 /** A local form page (src/test/resources/html/sample-form.html) for the form-filling tests. */
 public class SampleFormPage extends BasePage {

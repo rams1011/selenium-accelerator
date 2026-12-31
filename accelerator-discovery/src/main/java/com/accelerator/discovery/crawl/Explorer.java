@@ -1,6 +1,5 @@
 package com.accelerator.discovery.crawl;
 
-import com.accelerator.core.Waits;
 import com.accelerator.discovery.options.Options;
 import com.accelerator.discovery.pagefile.Capture;
 import com.accelerator.discovery.pagefile.WritePolicy;
@@ -8,6 +7,7 @@ import com.accelerator.discovery.scan.PageState;
 import com.accelerator.discovery.scan.ScanRequest;
 import com.accelerator.discovery.scan.Scanner;
 import com.accelerator.discovery.support.Urls;
+import com.accelerator.element.Waits;
 import com.accelerator.repository.ObjectRepository;
 import com.accelerator.support.Text;
 import org.openqa.selenium.ElementClickInterceptedException;

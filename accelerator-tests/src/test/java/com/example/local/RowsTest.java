@@ -225,7 +225,7 @@ public class RowsTest {
         try {
             var d = com.accelerator.driver.DriverManager.getDriver();
             d.get(com.accelerator.config.ConfigManager.baseUrl() + "/rows/cards.html");
-            com.accelerator.core.Waits.pageReady();
+            com.accelerator.element.Waits.pageReady();
             var w = com.accelerator.discovery.watch.Watcher.start(d, "--url", "/rows/cards.html", "--name", "Projects", "--out",
                     dir.resolve("pages").toString(), "--no-shots", "-Dhealing.store.update=false");
             w.step();

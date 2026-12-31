@@ -1,7 +1,7 @@
 package com.example.local;
 
 import com.accelerator.base.BasePage;
-import com.accelerator.core.PageElement;
+import com.accelerator.element.PageElement;
 
 /** Pages of {@link LocalSite}, from pages/local-home.yaml. */
 public class LocalHomePage extends BasePage {
@@ -21,7 +21,7 @@ public class LocalHomePage extends BasePage {
 
     public LocalHomePage go(String path) {
         driver().get(com.accelerator.config.ConfigManager.baseUrl() + path);
-        com.accelerator.core.Waits.pageReady();
+        com.accelerator.element.Waits.pageReady();
         return this;
     }
 

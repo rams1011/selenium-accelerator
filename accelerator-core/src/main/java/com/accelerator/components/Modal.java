@@ -1,8 +1,8 @@
 package com.accelerator.components;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Waits;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.Waits;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
@@ -74,7 +74,7 @@ public final class Modal {
 
     /** Clicks the button or link in the dialog whose text (or aria-label) is {@code label}. */
     public void click(String label) {
-        Allure.step("Click '" + label + "' in the dialog", () -> com.accelerator.core.Actionability.click(button(label)
+        Allure.step("Click '" + label + "' in the dialog", () -> com.accelerator.element.Actionability.click(button(label)
                 .orElseThrow(() -> new org.openqa.selenium.NoSuchElementException("No '" + label + "' in the dialog: " + text())),
                 "'" + label + "' in the dialog"));
     }
@@ -91,7 +91,7 @@ public final class Modal {
                     + "[data-dismiss=modal], [data-bs-dismiss=modal], .modal-close")).stream().filter(WebElement::isDisplayed).findFirst();
             Optional<WebElement> b = x.or(() -> button("Close")).or(() -> button("Cancel"));
             if (b.isPresent()) {
-                com.accelerator.core.Actionability.click(b.get(), "the dialog's close button");
+                com.accelerator.element.Actionability.click(b.get(), "the dialog's close button");
             } else {
                 new Actions(DriverManager.getDriver()).sendKeys(Keys.ESCAPE).perform();
             }

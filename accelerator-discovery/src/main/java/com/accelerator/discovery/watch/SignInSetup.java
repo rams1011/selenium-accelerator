@@ -1,7 +1,6 @@
 package com.accelerator.discovery.watch;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Waits;
 import com.accelerator.discovery.crawl.CrawlReport;
 import com.accelerator.discovery.options.Options;
 import com.accelerator.discovery.pagefile.Capture;
@@ -12,6 +11,7 @@ import com.accelerator.discovery.scan.DataValues;
 import com.accelerator.discovery.scan.ScanRequest;
 import com.accelerator.discovery.scan.ScannedElement;
 import com.accelerator.discovery.scan.Scanner;
+import com.accelerator.element.Waits;
 import com.accelerator.locator.LocatorParser;
 import com.accelerator.model.ElementModel;
 import com.accelerator.model.PageFileReader;

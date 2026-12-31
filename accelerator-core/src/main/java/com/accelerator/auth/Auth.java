@@ -1,8 +1,8 @@
 package com.accelerator.auth;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Waits;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.Waits;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.Cookie;
 import org.openqa.selenium.JavascriptExecutor;

@@ -1,6 +1,6 @@
 package com.accelerator.components;
 
-import com.accelerator.core.Waits;
+import com.accelerator.element.Waits;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
 
@@ -23,7 +23,7 @@ public class WebTable {
     }
 
     /** The table a page file names (its frame, fallbacks and healing included). */
-    public WebTable(com.accelerator.core.PageElement table) {
+    public WebTable(com.accelerator.element.PageElement table) {
         this.table = () -> table.waitUntilVisible().element();
     }
 
@@ -82,7 +82,7 @@ public class WebTable {
         for (WebElement row : bodyRows()) {
             List<WebElement> cells = row.findElements(By.tagName("td"));
             if (cells.size() > col && matchValue.equals(cells.get(col).getText().trim())) {
-                com.accelerator.core.Actionability.click(row.findElement(inner), inner + " in the row with " + matchHeader
+                com.accelerator.element.Actionability.click(row.findElement(inner), inner + " in the row with " + matchHeader
                         + " '" + matchValue + "'");
                 return;
             }

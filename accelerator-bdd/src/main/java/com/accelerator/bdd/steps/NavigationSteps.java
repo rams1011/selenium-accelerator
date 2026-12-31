@@ -1,12 +1,12 @@
 package com.accelerator.bdd.steps;
 
+import com.accelerator.config.ConfigManager;
 import com.accelerator.data.Variables;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.Verify;
+import com.accelerator.element.Waits;
 import com.accelerator.model.PageModel;
 import com.accelerator.model.UrlPattern;
-import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Verify;
-import com.accelerator.core.Waits;
 import com.accelerator.repository.ObjectRepository;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;

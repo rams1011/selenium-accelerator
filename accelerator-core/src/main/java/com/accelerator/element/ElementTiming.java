@@ -1,4 +1,4 @@
-package com.accelerator.core;
+package com.accelerator.element;
 
 import com.accelerator.config.ConfigManager;
 import org.slf4j.Logger;

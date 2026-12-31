@@ -13,6 +13,6 @@ public class ProjectSteps extends StepSupport {
     @Given("the application is open")
     public void applicationIsOpen() {
         driver().get(com.accelerator.config.ConfigManager.baseUrl());
-        com.accelerator.core.Waits.pageReady();
+        com.accelerator.element.Waits.pageReady();
     }
 }

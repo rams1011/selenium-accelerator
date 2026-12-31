@@ -1,4 +1,4 @@
-package com.accelerator.core;
+package com.accelerator.element;
 
 /**
  * A locator matched several elements, so it is unclear which one is meant. Thrown at once (not retried): fix the

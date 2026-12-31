@@ -1,8 +1,8 @@
 package com.accelerator.bdd.steps;
 
-import com.accelerator.core.FormFiller;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.Waits;
+import com.accelerator.element.FormFiller;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.Waits;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.When;
 import org.openqa.selenium.Keys;

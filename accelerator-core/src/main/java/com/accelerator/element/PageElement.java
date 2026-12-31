@@ -1,4 +1,4 @@
-package com.accelerator.core;
+package com.accelerator.element;
 
 import com.accelerator.model.Kind;
 import org.openqa.selenium.By;

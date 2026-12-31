@@ -2,7 +2,6 @@ package com.accelerator.discovery.record;
 
 import com.accelerator.config.ConfigManager;
 import com.accelerator.config.Resources;
-import com.accelerator.core.Waits;
 import com.accelerator.discovery.pagefile.PageFiles;
 import com.accelerator.discovery.scan.ScannedElement;
 import com.accelerator.discovery.scan.Scanner;
@@ -10,6 +9,7 @@ import com.accelerator.discovery.support.JavaNames;
 import com.accelerator.discovery.support.Urls;
 import com.accelerator.discovery.watch.Watcher;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.Waits;
 import com.accelerator.repository.ObjectRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.openqa.selenium.JavascriptExecutor;

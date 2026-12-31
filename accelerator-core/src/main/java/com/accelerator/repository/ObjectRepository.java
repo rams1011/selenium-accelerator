@@ -1,10 +1,10 @@
 package com.accelerator.repository;
 
 import com.accelerator.config.Resources;
-import com.accelerator.core.ActionWait;
-import com.accelerator.core.ElementEngine;
-import com.accelerator.core.PageElement;
 import com.accelerator.data.ValueResolver;
+import com.accelerator.element.ActionWait;
+import com.accelerator.element.ElementEngine;
+import com.accelerator.element.PageElement;
 import com.accelerator.locator.LocatorParser;
 import com.accelerator.model.ElementModel;
 import com.accelerator.model.PageFileReader;

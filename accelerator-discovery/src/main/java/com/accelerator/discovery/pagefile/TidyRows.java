@@ -1,12 +1,12 @@
 package com.accelerator.discovery.pagefile;
 
-import com.accelerator.core.Waits;
 import com.accelerator.discovery.options.Options;
 import com.accelerator.discovery.scan.ScanRequest;
 import com.accelerator.discovery.scan.ScannedElement;
 import com.accelerator.discovery.scan.Scanner;
 import com.accelerator.discovery.support.JavaNames;
 import com.accelerator.discovery.support.Urls;
+import com.accelerator.element.Waits;
 import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import com.accelerator.model.UrlPattern;

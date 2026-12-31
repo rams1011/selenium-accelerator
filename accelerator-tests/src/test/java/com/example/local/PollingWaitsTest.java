@@ -1,10 +1,10 @@
 package com.example.local;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.SmartElement;
-import com.accelerator.core.Waits;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.SmartElement;
+import com.accelerator.element.Waits;
 import io.qameta.allure.Feature;
 import org.openqa.selenium.By;
 import org.testng.Assert;

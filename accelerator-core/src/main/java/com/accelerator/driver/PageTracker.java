@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * The accelerator's script inside the page ({@code accelerator/tracker.js}): requests in flight and DOM changes
- * for {@link com.accelerator.core.Waits}, and JavaScript errors and failed requests for {@link BrowserErrors} and the
+ * for {@link com.accelerator.element.Waits}, and JavaScript errors and failed requests for {@link BrowserErrors} and the
  * replay. With WebDriver BiDi (Chrome, Edge, Firefox; {@link Bidi}) it is a preload script, before the page's own
  * scripts, and the browser itself reports JavaScript errors and failed requests; without it, Chrome and Edge get it
  * through the DevTools Protocol, and other browsers when the framework first waits on a page.

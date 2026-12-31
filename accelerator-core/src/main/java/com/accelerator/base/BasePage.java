@@ -1,11 +1,11 @@
 package com.accelerator.base;
 
-import com.accelerator.repository.ObjectRepository;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.FormFiller;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.Waits;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.FormFiller;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.Waits;
+import com.accelerator.repository.ObjectRepository;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
@@ -101,12 +101,12 @@ public abstract class BasePage {
 
     /**
      * Checks that the form enforces its page file's {@code rules:}: each value that breaks a rule must leave its field
-     * invalid, and the valid values must be accepted ({@link com.accelerator.core.FormRules}). Fails listing every
+     * invalid, and the valid values must be accepted ({@link com.accelerator.element.FormRules}). Fails listing every
      * rule not enforced. The form is not submitted; the fields end with valid values.
      */
     @SuppressWarnings("unchecked")
     public <T extends BasePage> T assertRulesEnforced() {
-        com.accelerator.core.FormRules.assertEnforced(ObjectRepository.page(requirePageFile("check its rules")), null,
+        com.accelerator.element.FormRules.assertEnforced(ObjectRepository.page(requirePageFile("check its rules")), null,
                 name -> element(name));
         return (T) this;
     }

@@ -2,8 +2,8 @@ package com.example.local;
 
 import com.accelerator.base.BasePage;
 import com.accelerator.base.BaseTest;
-import com.accelerator.core.FormFiller;
-import com.accelerator.core.PageElement;
+import com.accelerator.element.FormFiller;
+import com.accelerator.element.PageElement;
 import com.accelerator.repository.ObjectRepository;
 import io.qameta.allure.Feature;
 import org.openqa.selenium.By;

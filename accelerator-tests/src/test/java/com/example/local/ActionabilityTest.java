@@ -1,9 +1,9 @@
 package com.example.local;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.AmbiguousElementException;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.SmartElement;
+import com.accelerator.element.AmbiguousElementException;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.SmartElement;
 import com.accelerator.healing.HealingReport;
 import io.qameta.allure.Feature;
 import org.openqa.selenium.By;

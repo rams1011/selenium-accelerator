@@ -1,9 +1,9 @@
-package com.accelerator.core;
+package com.accelerator.element;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Actionability.Check;
-import com.accelerator.core.ElementLocator.Resolution;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.Actionability.Check;
+import com.accelerator.element.ElementLocator.Resolution;
 import com.accelerator.model.Kind;
 import com.accelerator.model.Locator;
 import com.accelerator.reporting.ReportManager;

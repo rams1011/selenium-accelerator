@@ -1,10 +1,10 @@
 package com.accelerator.discovery.pagefile;
 
-import com.accelerator.core.SmartElement;
-import com.accelerator.core.Waits;
 import com.accelerator.discovery.options.Options;
 import com.accelerator.discovery.scan.Scanner;
 import com.accelerator.discovery.support.Urls;
+import com.accelerator.element.SmartElement;
+import com.accelerator.element.Waits;
 import com.accelerator.locator.LocatorParser;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;

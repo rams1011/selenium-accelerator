@@ -1,9 +1,9 @@
 package com.accelerator.auth;
 
-import com.accelerator.repository.ObjectRepository;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.Waits;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.Waits;
+import com.accelerator.repository.ObjectRepository;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.support.ui.ExpectedCondition;

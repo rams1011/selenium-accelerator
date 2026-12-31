@@ -1,7 +1,7 @@
-package com.accelerator.core;
+package com.accelerator.element;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Actionability.Check;
+import com.accelerator.element.Actionability.Check;
 import com.accelerator.model.Kind;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;

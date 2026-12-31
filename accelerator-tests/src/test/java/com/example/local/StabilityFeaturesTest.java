@@ -1,14 +1,14 @@
 package com.example.local;
 
 import com.accelerator.base.BaseTest;
-import com.accelerator.repository.ObjectRepository;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.SmartElement;
-import com.accelerator.core.Waits;
 import com.accelerator.driver.BrowserErrors;
 import com.accelerator.driver.Replay;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.SmartElement;
+import com.accelerator.element.Waits;
 import com.accelerator.healing.HealingReport;
+import com.accelerator.repository.ObjectRepository;
 import io.qameta.allure.Description;
 import io.qameta.allure.Feature;
 import org.openqa.selenium.By;

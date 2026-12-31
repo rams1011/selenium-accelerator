@@ -1,8 +1,8 @@
 package com.example.pages;
 
 import com.accelerator.base.BasePage;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.SmartElement;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.SmartElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.By;
 

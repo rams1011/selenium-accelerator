@@ -16,7 +16,7 @@ import java.util.stream.Stream;
 /** The command line is read once: nothing changes the options afterwards. */
 public class OptionsTest {
 
-    private static final Path SOURCES = Path.of("..", "accelerator-discovery", "src", "main", "java", "com", "accelerator", "generator");
+    private static final Path SOURCES = Path.of("..", "accelerator-discovery", "src", "main", "java", "com", "accelerator", "discovery");
 
     @Test
     public void onlyTheParserSetsOptions() throws IOException {
@@ -28,7 +28,7 @@ public class OptionsTest {
         }
         Pattern assignment = Pattern.compile("\\bo\\.(" + String.join("|", fields) + ")\\s*(=(?!=)|\\+=|-=|\\+\\+)");
         List<String> found = new ArrayList<>();
-        try (Stream<Path> files = Files.list(SOURCES)) {
+        try (Stream<Path> files = Files.walk(SOURCES)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
                 // CrawlConfig is part of the parsing: Options.parse applies crawl.yaml before it returns
                 if (List.of("Options.java", "CrawlConfig.java").contains(file.getFileName().toString())) {

@@ -426,7 +426,7 @@ public final class CodeGenerator {
         if (anchor != null) {
             sb.append("import com.accelerator.config.ConfigManager;\n");
         }
-        sb.append("import com.accelerator.core.PageElement;\n");
+        sb.append("import com.accelerator.element.PageElement;\n");
         boolean dates = page.elements().stream().anyMatch(e -> e.kind() == Kind.FIELD && e.attr("type").equals("date"));
         boolean files = page.elements().stream().anyMatch(e -> e.kind() == Kind.FIELD && e.attr("type").equals("file"));
         if (files) {
@@ -932,7 +932,7 @@ public final class CodeGenerator {
         if (signInTest.startsWith("\n    @Test")) {
             sb.append("import com.accelerator.config.ConfigManager;\n");
         }
-        sb.append("import com.accelerator.core.Verify;\n");
+        sb.append("import com.accelerator.element.Verify;\n");
         if (!urlValues.isEmpty()) {
             sb.append("import com.accelerator.data.Variables;\n");
         }

@@ -2,8 +2,8 @@ package com.example.tests;
 
 import com.accelerator.base.BaseTest;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.SmartElement;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.SmartElement;
 import com.example.pages.DropdownPage;
 import com.example.pages.TablesPage;
 import io.qameta.allure.Description;

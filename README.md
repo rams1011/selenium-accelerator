@@ -17,8 +17,8 @@ accelerator-model/        page file format (version 2), JSON Schema, locator gra
 accelerator-core/         the Selenium runtime
   config/ConfigManager              layered config: default -> {env} -> -Dkey=value
   driver/DriverFactory, DriverManager   local/Grid browsers, ThreadLocal for parallel runs
-  core/PageElement                  the element API; SmartElement (checks first) and StandardElement (acts first)
-  core/Waits, Verify                explicit waits; assertions that retry until timeout
+  element/PageElement               the element API; SmartElement (checks first) and StandardElement (acts first)
+  element/Waits, Verify             explicit waits; assertions that retry until timeout
   base/BasePage, BaseTest           page/test parents (navigation, frames, windows, alerts, browser lifecycle)
   repository/ObjectRepository       page files on the classpath -> elements (extends, common.yaml)
   locator/LocatorParser             locator strings -> Selenium By
@@ -28,9 +28,14 @@ accelerator-core/         the Selenium runtime
   resources/config/                 accelerator-defaults.properties (framework defaults, in the jar)
 accelerator-bdd/          the Cucumber layer
   bdd/steps/                        generic Cucumber steps (navigation, actions, checks, tables, variables)
-  bdd/context/                      per-scenario state, ${placeholder} resolver
+  bdd/context/                      per-scenario state
   bdd/hooks/BrowserHooks            browser per scenario, evidence on failure
-accelerator-discovery/    scan, crawl, explore, watch, record, heal and code generation (generator/)
+accelerator-discovery/    the page tools; internal, used through the command line
+  discovery/command, options        what runs for each command, and its options
+  discovery/scan, pagefile          reading the elements of a page; writing, merging and tidying page files
+  discovery/crawl, watch, record    many pages in one run; page files or a feature while a person uses the application
+  discovery/extension               the browser extension
+  discovery/codegen, heal, report   page objects and tests; healed locators into page files; coverage and stability
 accelerator-cli/          one command line for all tools; also a fat jar (accelerator-cli-<version>-all.jar)
 accelerator-tests/        the framework's own checks and the samples (not published)
   src/test/resources/config/        the samples' own default.properties, qa.properties
