@@ -1,9 +1,9 @@
 package com.example.local;
 
 import com.accelerator.base.BasePage;
-import com.accelerator.core.FormRules;
-import com.accelerator.core.PageElement;
 import com.accelerator.data.DataSource;
+import com.accelerator.element.FormRules;
+import com.accelerator.element.PageElement;
 import com.accelerator.repository.ObjectRepository;
 import io.qameta.allure.Feature;
 import org.testng.Assert;

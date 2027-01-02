@@ -92,6 +92,15 @@ public final class ConfigManager {
         return value == null || value.isEmpty() ? defaultValue : value;
     }
 
+    /** A setting that must be there; {@code neededBy} is what needs it, for the message ("mail.provider=imap"). */
+    public static String required(String key, String neededBy) {
+        String value = get(key);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(neededBy + " needs " + key);
+        }
+        return value;
+    }
+
     public static int getInt(String key, int defaultValue) {
         String value = get(key);
         return value == null || value.isEmpty() ? defaultValue : Integer.parseInt(value);

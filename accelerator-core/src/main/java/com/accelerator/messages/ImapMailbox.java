@@ -43,8 +43,8 @@ public class ImapMailbox implements Mailbox {
         props.put("mail." + protocol + ".timeout", "20000");
         Session session = Session.getInstance(props);
         try (Store store = session.getStore(protocol)) {
-            store.connect(required("mail.imap.host"), ConfigManager.getInt("mail.imap.port", ssl ? 993 : 143),
-                    required("mail.imap.user"), Secrets.get("mail.imap.password"));
+            store.connect(ConfigManager.required("mail.imap.host", "mail.provider=imap"), ConfigManager.getInt("mail.imap.port", ssl ? 993 : 143),
+                    ConfigManager.required("mail.imap.user", "mail.provider=imap"), Secrets.get("mail.imap.password"));
             Folder folder = store.getFolder(ConfigManager.get("mail.imap.folder", "INBOX"));
             folder.open(Folder.READ_ONLY);
             try {
@@ -91,13 +91,5 @@ public class ImapMailbox implements Mailbox {
         String s = a[0].toString();
         int lt = s.indexOf('<');
         return lt >= 0 ? s.substring(lt + 1, s.indexOf('>', lt)) : s;
-    }
-
-    private static String required(String key) {
-        String v = ConfigManager.get(key);
-        if (v == null || v.isBlank()) {
-            throw new IllegalStateException("mail.provider=imap needs " + key);
-        }
-        return v;
     }
 }

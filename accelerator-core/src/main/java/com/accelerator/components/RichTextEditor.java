@@ -1,7 +1,7 @@
 package com.accelerator.components;
 
-import com.accelerator.core.PageElement;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.PageElement;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;

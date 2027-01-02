@@ -2,8 +2,8 @@ package com.accelerator.bdd.steps;
 
 import com.accelerator.bdd.context.ScenarioContext;
 import com.accelerator.data.ValueResolver;
-import com.accelerator.core.PageElement;
 import com.accelerator.driver.DriverManager;
+import com.accelerator.element.PageElement;
 import org.openqa.selenium.WebDriver;
 
 /** Shared helpers for step definition classes (generic ones and project-specific ones). */

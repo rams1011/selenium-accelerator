@@ -7,7 +7,7 @@ import com.accelerator.components.FileDropZone;
 import com.accelerator.components.Modal;
 import com.accelerator.components.RichTextEditor;
 import com.accelerator.components.Toast;
-import com.accelerator.core.Verify;
+import com.accelerator.element.Verify;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 

@@ -1,5 +1,6 @@
 package com.accelerator.healing;
 
+import com.accelerator.config.Resources;
 import com.accelerator.locator.LocatorParser;
 import com.accelerator.config.ConfigManager;
 import org.openqa.selenium.By;
@@ -9,10 +10,6 @@ import org.openqa.selenium.WebElement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,7 +32,6 @@ public final class Healer {
 
     private static final Logger LOG = LoggerFactory.getLogger(Healer.class);
     private static final Set<String> REMEMBERED = ConcurrentHashMap.newKeySet();
-    private static final Map<String, String> SCRIPTS = new ConcurrentHashMap<>();
 
     /**
      * A successful heal: the element, a verified unique locator for it, and how good the match was.
@@ -131,17 +127,9 @@ public final class Healer {
         return Optional.of(new Healed(el, by, locator, score, second, String.valueOf(r.get("why")), compared));
     }
 
-    static String script(String name) {
-        return SCRIPTS.computeIfAbsent(name, n -> {
-            try (InputStream in = Healer.class.getClassLoader().getResourceAsStream("accelerator/" + n)) {
-                if (in == null) {
-                    throw new IllegalStateException("accelerator/" + n + " missing from the accelerator jar");
-                }
-                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        });
+    /** The script after the functions that describe an element: a fingerprint and a candidate are read the same way. */
+    private static String script(String name) {
+        return Resources.builtIn("accelerator/describe.js") + Resources.builtIn("accelerator/" + name);
     }
 
     /** For tests of the framework itself. */

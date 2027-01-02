@@ -22,7 +22,7 @@ public class GeneratorDiscoveryTest {
     @Test
     public void fieldRulesAreWrittenWithTheElement() throws Exception {
         Path out = Files.createTempDirectory("rules");
-        Assert.assertEquals(invoke("--url", "/forms.html", "--name", "Checkout", "--out", out.toString(),
+        Assert.assertEquals(ToolRuns.run("--url", "/forms.html", "--name", "Checkout", "--out", out.toString(),
                 "-Dhealing.store.update=false"), 0);
         String yaml = Files.readString(out.resolve("checkout.yaml"));
         PageModel page = PageFileReader.read("Checkout", yaml, "checkout.yaml");
@@ -55,7 +55,7 @@ public class GeneratorDiscoveryTest {
     @Test
     public void elementsInIframesNameTheirFrame() throws Exception {
         Path out = Files.createTempDirectory("frames");
-        Assert.assertEquals(invoke("--url", "/forms.html", "--name", "Checkout", "--out", out.toString(),
+        Assert.assertEquals(ToolRuns.run("--url", "/forms.html", "--name", "Checkout", "--out", out.toString(),
                 "-Dhealing.store.update=false"), 0);
         String yaml = Files.readString(out.resolve("checkout.yaml"));
         PageModel page = PageFileReader.read("Checkout", yaml, "checkout.yaml");
@@ -70,13 +70,13 @@ public class GeneratorDiscoveryTest {
     @Test
     public void mergeAddsTheFrameSection() throws Exception {
         Path out = Files.createTempDirectory("merge-frames");
-        Assert.assertEquals(invoke("--url", "/forms.html", "--name", "Checkout", "--no-frames", "--out", out.toString(),
+        Assert.assertEquals(ToolRuns.run("--url", "/forms.html", "--name", "Checkout", "--no-frames", "--out", out.toString(),
                 "-Dhealing.store.update=false"), 0);
         String first = Files.readString(out.resolve("checkout.yaml"));
         Assert.assertFalse(first.contains("frames:"), first);
         Assert.assertFalse(first.contains("Card number"), "--no-frames: " + first);
 
-        Assert.assertEquals(invoke("--url", "/forms.html", "--name", "Checkout", "--merge", "--out", out.toString(),
+        Assert.assertEquals(ToolRuns.run("--url", "/forms.html", "--name", "Checkout", "--merge", "--out", out.toString(),
                 "-Dhealing.store.update=false"), 0);
         String merged = Files.readString(out.resolve("checkout.yaml"));
         PageModel page = PageFileReader.read("Checkout", merged, "checkout.yaml");
@@ -88,25 +88,19 @@ public class GeneratorDiscoveryTest {
     @Test
     public void elementsInsideWebComponents() throws Exception {
         Path out = Files.createTempDirectory("shadow");
-        Assert.assertEquals(invoke("--url", "/shadow.html", "--name", "Shadow", "--out", out.toString(),
+        Assert.assertEquals(ToolRuns.run("--url", "/shadow.html", "--name", "Shadow", "--out", out.toString(),
                 "-Dhealing.store.update=false"), 0);
         String yaml = Files.readString(out.resolve("shadow.yaml"));
         PageModel page = PageFileReader.read("Shadow", yaml, "shadow.yaml");
         Assert.assertEquals(page.locators("Sign out button"), List.of("shadow=app-shell >> user-menu >> button"), yaml);
 
         Path none = Files.createTempDirectory("no-shadow");
-        Assert.assertEquals(invoke("--url", "/shadow.html", "--name", "Shadow", "--no-shadow", "--out", none.toString(),
+        Assert.assertEquals(ToolRuns.run("--url", "/shadow.html", "--name", "Shadow", "--no-shadow", "--out", none.toString(),
                 "-Dhealing.store.update=false"), 0);
         Assert.assertFalse(Files.readString(none.resolve("shadow.yaml")).contains("shadow="), "--no-shadow");
     }
 
     private static ElementModel element(PageModel page, String name) {
         return page.element(name).orElseThrow(() -> new AssertionError("no '" + name + "' in " + page.elementNames()));
-    }
-
-    private static int invoke(String... args) throws Exception {
-        var run = Class.forName("com.accelerator.generator.PageGenerator").getDeclaredMethod("run", String[].class);
-        run.setAccessible(true);
-        return (int) run.invoke(null, (Object) args);
     }
 }

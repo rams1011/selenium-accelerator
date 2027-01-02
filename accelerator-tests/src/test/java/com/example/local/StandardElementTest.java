@@ -1,11 +1,11 @@
 package com.example.local;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.AmbiguousElementException;
-import com.accelerator.core.ElementTiming;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.SmartElement;
-import com.accelerator.core.StandardElement;
+import com.accelerator.element.AmbiguousElementException;
+import com.accelerator.element.ElementTiming;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.SmartElement;
+import com.accelerator.element.StandardElement;
 import com.accelerator.repository.ObjectRepository;
 import io.qameta.allure.Feature;
 import org.openqa.selenium.By;

@@ -12,22 +12,6 @@ import java.nio.file.Path;
 @Test(singleThreaded = true)
 public class CommonScanTest {
 
-    private static String cli(String... args) throws Exception {
-        java.io.PrintStream console = System.out;
-        var bytes = new java.io.ByteArrayOutputStream();
-        System.setOut(new java.io.PrintStream(bytes, true, java.nio.charset.StandardCharsets.UTF_8));
-        try {
-            var run = Class.forName("com.accelerator.generator.PageGenerator").getDeclaredMethod("run", String[].class);
-            run.setAccessible(true);
-            Assert.assertEquals(run.invoke(null, (Object) args), 0, bytes.toString(java.nio.charset.StandardCharsets.UTF_8));
-        } finally {
-            System.setOut(console);
-        }
-        String out = bytes.toString(java.nio.charset.StandardCharsets.UTF_8);
-        console.print(out);
-        return out;
-    }
-
     private static PageModel read(Path f) throws Exception {
         return PageFileReader.read("Help", Files.readString(f), f.toString());
     }
@@ -37,7 +21,7 @@ public class CommonScanTest {
         Path dir = Files.createTempDirectory("common-scan");
         String[] scan = {"--url", "/rows/list.html", "--name", "Help", "--out", dir.toString(), "--no-shots",
                 "-Dhealing.store.update=false"};
-        cli(scan);
+        ToolRuns.output(scan);
         Path file = dir.resolve("help.yaml");
         PageModel first = read(file);
         Assert.assertTrue(first.elementNames().containsAll(java.util.List.of("About link", "Contact link")), first.elementNames().toString());
@@ -45,7 +29,7 @@ public class CommonScanTest {
                 + "  About link: " + first.locators("About link").get(0) + "\n"
                 + "  Contact link: " + first.locators("Contact link").get(0) + "\n");
 
-        String out = cli(with(scan, "--force"));
+        String out = ToolRuns.output(with(scan, "--force"));
         PageModel again = read(file);
         Assert.assertFalse(again.elementNames().contains("About link"), again.elementNames().toString());
         Assert.assertFalse(again.elementNames().contains("Contact link"), again.elementNames().toString());
@@ -53,7 +37,7 @@ public class CommonScanTest {
         Assert.assertTrue(out.contains("2 element(s) are in common.yaml: left out"), out);
 
         try {
-            cli(with(scan, "--force", "-Dgenerator.common.skip=false"));
+            ToolRuns.output(with(scan, "--force", "-Dgenerator.common.skip=false"));
         } finally {
             System.clearProperty("generator.common.skip");
         }

@@ -1,9 +1,10 @@
 package com.accelerator.bdd.context;
 
+import com.accelerator.data.ValueResolver;
+import com.accelerator.element.PageElement;
 import com.accelerator.locator.LocatorParser;
-import com.accelerator.repository.ObjectRepository;
 import com.accelerator.model.PageModel;
-import com.accelerator.core.PageElement;
+import com.accelerator.repository.ObjectRepository;
 
 import java.util.HashMap;
 import java.util.List;

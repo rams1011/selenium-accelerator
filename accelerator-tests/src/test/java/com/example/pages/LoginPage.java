@@ -1,9 +1,9 @@
 package com.example.pages;
 
 import com.accelerator.base.BasePage;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.SmartElement;
-import com.accelerator.core.Waits;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.SmartElement;
+import com.accelerator.element.Waits;
 import io.qameta.allure.Step;
 import org.openqa.selenium.By;
 

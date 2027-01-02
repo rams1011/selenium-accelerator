@@ -7,6 +7,8 @@ Each release lists what test projects must change under "Upgrade notes".
 ## [Unreleased]
 
 ### Fixed
+- **The browser extension has its own icon**, a pointer in the shape of an A. It had none, so the browser showed a plain
+  letter A.
 - **All pages in the browser extension** mixed the pages of every app, and **Download all** and **Delete all** took them
   all. It now has the pages of the app in the tab (its site address), and the others under **Other apps**, each with its
   own download and delete. In `watch` and `pick` every page is the project's, as before.
@@ -50,6 +52,16 @@ Each release lists what test projects must change under "Upgrade notes".
 - Cards and list items line up a control with no name even when one item wraps it in an extra `div` or `span`.
 
 ### Changed
+- **Packages say what is in them.** `com.accelerator.core` is now `com.accelerator.element` (`PageElement`,
+  `SmartElement`, `Waits`, `Verify` ...). The page tools moved from the one package `com.accelerator.generator` to
+  `com.accelerator.discovery.*` (`scan`, `pagefile`, `crawl`, `watch`, `codegen` ...). Commands, `generate-page` scripts
+  and `generator.*` settings are the same.
+  **Upgrade notes:** in your tests, replace `com.accelerator.core.` with `com.accelerator.element.` in the imports.
+  Removed: `com.accelerator.utils.TestDataReader` (use `com.accelerator.data.DataSource`) and the deprecated
+  `com.accelerator.bdd.context.ValueResolver` (use `com.accelerator.data.ValueResolver`).
+- Code that was copied between classes is in one place. New: `DriverManager.switchToNewWindow()` and
+  `ConfigManager.required(key, neededBy)`. An option of `coverage`, `stability` and `flows` followed by another option
+  instead of its value is now reported.
 - **Scans leave less to edit by hand.** A class or role that only says what an element is (`button.button`, `a.link`,
   `div[role='button']`) is no locator any more, nor an id that only counts (`item0`, `item1`, `item2`), unless it is a
   field with a label of its own. `generator.generic.classes` adds a project's own class names. An element with nothing

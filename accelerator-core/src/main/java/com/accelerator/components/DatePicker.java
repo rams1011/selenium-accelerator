@@ -1,9 +1,9 @@
 package com.accelerator.components;
 
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.Verify;
-import com.accelerator.core.Waits;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.Verify;
+import com.accelerator.element.Waits;
 import io.qameta.allure.Allure;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
@@ -92,11 +92,11 @@ public class DatePicker {
                     break;
                 }
                 By move = shown.isBefore(target) ? calendar.next() : calendar.previous();
-                com.accelerator.core.Actionability.click(visible(popup, move), "the calendar's " + (shown.isBefore(target) ? "next" : "previous") + " button");
+                com.accelerator.element.Actionability.click(visible(popup, move), "the calendar's " + (shown.isBefore(target) ? "next" : "previous") + " button");
                 Waits.until(d -> !shownMonth(popup).equals(shown));
             }
             By day = By.xpath(String.format(calendar.dayXpath(), date.getDayOfMonth()));
-            com.accelerator.core.Actionability.click(visible(popup, day), "day " + date.getDayOfMonth());
+            com.accelerator.element.Actionability.click(visible(popup, day), "day " + date.getDayOfMonth());
         });
         return this;
     }

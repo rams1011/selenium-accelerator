@@ -15,7 +15,7 @@ import java.util.Map;
 /**
  * When a browser's page is ready to use: loaded, and the application settled (no requests in flight, jQuery and
  * Angular idle, the DOM quiet). Reads what {@link PageTracker} records in the page. Tests use these through
- * {@code com.accelerator.core.Waits}.
+ * {@code com.accelerator.element.Waits}.
  */
 public final class PageReadiness {
 

@@ -2,8 +2,8 @@ package com.example.local;
 
 import com.accelerator.base.BaseTest;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Waits;
-import com.accelerator.generator.Recorder;
+import com.accelerator.discovery.record.Recorder;
+import com.accelerator.element.Waits;
 import org.openqa.selenium.By;
 import org.testng.Assert;
 import org.testng.annotations.Test;

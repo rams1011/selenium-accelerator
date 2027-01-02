@@ -50,7 +50,7 @@ public class MessageSteps extends StepSupport {
     @When("I open the link in the email containing {string}")
     public void openLink(String containing) {
         driver().get(email().link(v(containing)));
-        com.accelerator.core.Waits.pageReady();
+        com.accelerator.element.Waits.pageReady();
     }
 
     @When("I store the link in the email containing {string} as {string}")

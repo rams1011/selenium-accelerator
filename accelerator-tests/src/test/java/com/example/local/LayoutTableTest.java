@@ -1,7 +1,7 @@
 package com.example.local;
 
-import com.accelerator.generator.ScanBrowser;
-import com.accelerator.generator.Watcher;
+import com.accelerator.discovery.scan.ScanBrowser;
+import com.accelerator.discovery.watch.Watcher;
 import com.accelerator.model.PageFileReader;
 import com.accelerator.model.PageModel;
 import org.openqa.selenium.By;
@@ -63,7 +63,7 @@ public class LayoutTableTest {
         try {
             WebDriver d = com.accelerator.driver.DriverManager.getDriver();
             d.get(com.accelerator.config.ConfigManager.baseUrl() + "/jsp/login.html");
-            com.accelerator.core.Waits.pageReady();
+            com.accelerator.element.Waits.pageReady();
             Watcher w = Watcher.start(d, "--url", "/jsp/login.html", "--name", "Welcome", "--out", out.toString(), "--no-shots",
                     "--no-auto-capture", "--watch-first-scan", "none", "-Dhealing.store.update=false");
             String first = String.valueOf(w.step());

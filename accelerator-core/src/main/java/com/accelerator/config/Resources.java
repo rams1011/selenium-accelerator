@@ -1,7 +1,12 @@
 package com.accelerator.config;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Finds the test project's files on the classpath: config, page files, test data. Looks in the thread's context class
@@ -9,6 +14,8 @@ import java.net.URL;
  * accelerator's own class loader.
  */
 public final class Resources {
+
+    private static final Map<String, String> BUILT_IN = new ConcurrentHashMap<>();
 
     private Resources() {
     }
@@ -23,6 +30,20 @@ public final class Resources {
             }
         }
         return Resources.class.getClassLoader().getResourceAsStream(name);
+    }
+
+    /** The text of a file that comes with the accelerator (a browser script, a template), never the project's; read once. */
+    public static String builtIn(String name) {
+        return BUILT_IN.computeIfAbsent(name, n -> {
+            try (InputStream in = Resources.class.getClassLoader().getResourceAsStream(n)) {
+                if (in == null) {
+                    throw new IllegalStateException(n + " missing from the accelerator jar");
+                }
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
     }
 
     /** Where the resource is, or null. */

@@ -1,7 +1,7 @@
 package com.accelerator.bdd.steps;
 
-import com.accelerator.core.Verify;
 import com.accelerator.data.Database;
+import com.accelerator.element.Verify;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;

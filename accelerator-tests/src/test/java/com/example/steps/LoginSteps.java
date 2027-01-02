@@ -2,8 +2,8 @@ package com.example.steps;
 
 import com.accelerator.bdd.steps.StepSupport;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Verify;
-import com.accelerator.core.Waits;
+import com.accelerator.element.Verify;
+import com.accelerator.element.Waits;
 import io.cucumber.java.en.Given;
 
 /**

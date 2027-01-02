@@ -2,13 +2,13 @@ package com.example.local;
 
 import com.accelerator.auth.Auth;
 import com.accelerator.base.BaseTest;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.SmartElement;
-import com.accelerator.core.Verify;
 import com.accelerator.data.DataSource;
 import com.accelerator.driver.Downloads;
 import com.accelerator.driver.DriverManager;
 import com.accelerator.driver.Network;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.SmartElement;
+import com.accelerator.element.Verify;
 import com.accelerator.reporting.ReportManager;
 import com.accelerator.reporting.TestLog;
 import com.accelerator.secrets.SecretMasker;

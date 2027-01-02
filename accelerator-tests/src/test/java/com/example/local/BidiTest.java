@@ -2,9 +2,9 @@ package com.example.local;
 
 import com.accelerator.base.BaseTest;
 import com.accelerator.config.ConfigManager;
-import com.accelerator.core.Waits;
 import com.accelerator.driver.Bidi;
 import com.accelerator.driver.BrowserErrors;
+import com.accelerator.element.Waits;
 import io.qameta.allure.Description;
 import io.qameta.allure.Feature;
 import org.openqa.selenium.By;

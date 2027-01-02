@@ -31,7 +31,7 @@ public class GraphMailbox implements Mailbox {
 
     @Override
     public List<Message> search(MailQuery query) {
-        String user = required("mail.graph.user");
+        String user = ConfigManager.required("mail.graph.user", "mail.provider=graph");
         String url = api + "/users/" + enc(user) + "/messages?$top=" + ConfigManager.getInt("mail.search.limit", 25)
                 + "&$orderby=receivedDateTime%20desc&$select=id,subject,from,toRecipients,receivedDateTime,body";
         JsonNode list = Http.get(url, "Bearer " + token());
@@ -51,22 +51,14 @@ public class GraphMailbox implements Mailbox {
     private synchronized String token() {
         if (token == null || Instant.now().isAfter(tokenExpires)) {
             String secret = Secrets.get("mail.graph.client.secret");
-            JsonNode r = Http.postForm(login + "/" + enc(required("mail.graph.tenant")) + "/oauth2/v2.0/token",
-                    "grant_type=client_credentials&client_id=" + enc(required("mail.graph.client.id"))
+            JsonNode r = Http.postForm(login + "/" + enc(ConfigManager.required("mail.graph.tenant", "mail.provider=graph")) + "/oauth2/v2.0/token",
+                    "grant_type=client_credentials&client_id=" + enc(ConfigManager.required("mail.graph.client.id", "mail.provider=graph"))
                             + "&client_secret=" + enc(secret) + "&scope=" + enc("https://graph.microsoft.com/.default"));
             token = r.path("access_token").asText();
             SecretMasker.register(token);
             tokenExpires = Instant.now().plusSeconds(Math.max(60, r.path("expires_in").asLong(3600) - 120));
         }
         return token;
-    }
-
-    private static String required(String key) {
-        String v = ConfigManager.get(key);
-        if (v == null || v.isBlank()) {
-            throw new IllegalStateException("mail.provider=graph needs " + key);
-        }
-        return v;
     }
 
     private static String enc(String s) {

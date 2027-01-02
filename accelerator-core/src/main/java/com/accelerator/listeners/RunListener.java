@@ -111,7 +111,7 @@ public class RunListener implements ITestListener, IInvokedMethodListener, IExec
     public void onExecutionFinish() {
         com.accelerator.healing.Fingerprints.save();
         com.accelerator.healing.HealingReport.write();
-        com.accelerator.core.ElementTiming.report();
+        com.accelerator.element.ElementTiming.report();
         Notifier.finish(RunSummary.get());
     }
 

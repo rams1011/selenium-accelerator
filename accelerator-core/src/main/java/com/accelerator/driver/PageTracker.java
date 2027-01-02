@@ -1,6 +1,7 @@
 package com.accelerator.driver;
 
 import com.accelerator.config.ConfigManager;
+import com.accelerator.config.Resources;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
@@ -10,16 +11,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
 /**
  * The accelerator's script inside the page ({@code accelerator/tracker.js}): requests in flight and DOM changes
- * for {@link com.accelerator.core.Waits}, and JavaScript errors and failed requests for {@link BrowserErrors} and the
+ * for {@link com.accelerator.element.Waits}, and JavaScript errors and failed requests for {@link BrowserErrors} and the
  * replay. With WebDriver BiDi (Chrome, Edge, Firefox; {@link Bidi}) it is a preload script, before the page's own
  * scripts, and the browser itself reports JavaScript errors and failed requests; without it, Chrome and Edge get it
  * through the DevTools Protocol, and other browsers when the framework first waits on a page.
@@ -28,8 +27,6 @@ public final class PageTracker {
 
     private static final Logger LOG = LoggerFactory.getLogger(PageTracker.class);
     private static final ObjectMapper JSON = new ObjectMapper();
-    /** tracker.js as in the jar, read once. */
-    private static volatile String template;
     /** The script with the settings filled in, by settings: a changed wait.ignore.urls takes effect. */
     private static final Map<String, String> SCRIPTS = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -79,7 +76,7 @@ public final class PageTracker {
         String key = ignoreSetting + "|" + errorsFrom + "|" + nativeErrors + "|" + early;
         return SCRIPTS.computeIfAbsent(key, k -> {
             try {
-                return template()
+                return Resources.builtIn("accelerator/tracker.js")
                         .replace("/*IGNORE*/[]", JSON.writeValueAsString(ignoreList(ignoreSetting)))
                         .replace("/*HTTP_ERROR_FROM*/500", errorsFrom)
                         .replace("/*NATIVE*/false", String.valueOf(nativeErrors))
@@ -93,18 +90,5 @@ public final class PageTracker {
     /** wait.ignore.urls as a list of url fragments. */
     static List<String> ignoreList(String setting) {
         return Arrays.stream(String.valueOf(setting).split(",")).map(String::trim).filter(x -> !x.isEmpty()).toList();
-    }
-
-    private static String template() throws IOException {
-        String t = template;
-        if (t == null) {
-            try (InputStream in = PageTracker.class.getClassLoader().getResourceAsStream("accelerator/tracker.js")) {
-                if (in == null) {
-                    throw new IllegalStateException("accelerator/tracker.js missing from the accelerator jar");
-                }
-                t = template = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            }
-        }
-        return t;
     }
 }

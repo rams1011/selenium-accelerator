@@ -1,8 +1,8 @@
 package com.accelerator.bdd.steps;
 
 import com.accelerator.components.WebTable;
-import com.accelerator.core.PageElement;
-import com.accelerator.core.Verify;
+import com.accelerator.element.PageElement;
+import com.accelerator.element.Verify;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Then;
 import org.openqa.selenium.By;
