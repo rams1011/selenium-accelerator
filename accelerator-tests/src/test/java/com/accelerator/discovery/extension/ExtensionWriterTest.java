@@ -5,12 +5,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -32,6 +35,14 @@ public class ExtensionWriterTest {
         Assert.assertEquals(manifest.get("permissions").toString(), "[\"activeTab\",\"scripting\",\"sidePanel\",\"storage\"]");
         Assert.assertFalse(manifest.has("host_permissions"), "no site is read without a click");
         Assert.assertTrue(Files.exists(dir.resolve(manifest.at("/background/service_worker").asText())));
+
+        for (String place : List.of("/icons", "/action/default_icon")) {
+            Assert.assertFalse(manifest.at(place).isEmpty(), place + ": without one the browser shows the name's first letter");
+            for (Map.Entry<String, JsonNode> icon : manifest.at(place).properties()) {
+                BufferedImage image = ImageIO.read(dir.resolve(icon.getValue().asText()).toFile());
+                Assert.assertEquals(image.getWidth() + "x" + image.getHeight(), icon.getKey() + "x" + icon.getKey());
+            }
+        }
 
         String panel = Files.readString(dir.resolve(manifest.at("/side_panel/default_path").asText()));
         Matcher used = Pattern.compile("(?:src|href)=\"([^\"]+)\"").matcher(panel);

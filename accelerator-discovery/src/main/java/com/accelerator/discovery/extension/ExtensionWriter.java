@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -33,6 +34,8 @@ public final class ExtensionWriter {
     /** Files taken as they are from {@code extension/}. */
     private static final List<String> PLAIN = List.of("worker.js", "resolve.js", "model.js", "export-yaml.js", "export-java.js", "export-zip.js",
             "panel.html", "panel.css", "panel.js");
+    /** The icon's sizes in the browser; drawn from {@code extension/icon.svg}. */
+    private static final List<String> ICONS = List.of("icon-16.png", "icon-32.png", "icon-48.png", "icon-128.png");
     private static final Pattern VERSION = Pattern.compile("^(\\d+(?:\\.\\d+){0,2})");
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -74,6 +77,14 @@ public final class ExtensionWriter {
         Files.createDirectories(dir);
         for (String name : PLAIN) {
             Files.writeString(dir.resolve(name), Resources.builtIn("extension/" + name), StandardCharsets.UTF_8);
+        }
+        for (String name : ICONS) {
+            try (InputStream in = ExtensionWriter.class.getResourceAsStream("/extension/" + name)) {
+                if (in == null) {
+                    throw new IllegalStateException(name + " missing from the accelerator jar");
+                }
+                Files.write(dir.resolve(name), in.readAllBytes());
+            }
         }
         ObjectNode manifest = (ObjectNode) JSON.readTree(Resources.builtIn("extension/manifest.json"));
         manifest.put("version", number(version));

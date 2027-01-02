@@ -7,6 +7,8 @@ Each release lists what test projects must change under "Upgrade notes".
 ## [Unreleased]
 
 ### Fixed
+- **The browser extension has its own icon**, a pointer in the shape of an A. It had none, so the browser showed a plain
+  letter A.
 - **All pages in the browser extension** mixed the pages of every app, and **Download all** and **Delete all** took them
   all. It now has the pages of the app in the tab (its site address), and the others under **Other apps**, each with its
   own download and delete. In `watch` and `pick` every page is the project's, as before.
